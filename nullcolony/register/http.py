@@ -91,7 +91,7 @@ class Book:
             answering = False
             try:
                 state = self._fetch(entry["reach"])
-                lobbies = len(state.get("colonies") or [])
+                lobbies = _room_count(state)
                 answering = True
             except (OSError, urllib.error.URLError, TimeoutError, json.JSONDecodeError, ValueError):
                 answering = False
@@ -106,17 +106,15 @@ class Book:
             state = self._fetch(found["reach"])
         except (OSError, urllib.error.URLError, TimeoutError, json.JSONDecodeError, ValueError) as exc:
             raise RegisterError("The hotel is registered, but it is not answering.", 502) from exc
-        colonies = []
-        for colony in state.get("colonies") or []:
-            shown = dict(colony)
-            path = str(shown.get("endpoint") or f"/c/{shown.get('id')}/mcp")
-            if not path.startswith("http"):
-                shown["endpoint"] = found["public"] + (path if path.startswith("/") else f"/{path}")
-            colony_id = str(shown.get("id") or "")
-            if not shown.get("occupied") and re.fullmatch(r"[A-Za-z0-9_]{1,40}", colony_id):
-                shown["grok"] = grok_endpoint(found["id"], colony_id)
-            colonies.append(shown)
-        return {"hotel": self._public(found, len(colonies), True), "colonies": colonies}
+        colonies = [_show_room(colony, found) for colony in state.get("colonies") or []]
+        floors = []
+        for floor in state.get("floors") or []:
+            shown = dict(floor)
+            shown["rooms"] = [_show_room(room, found) for room in floor.get("rooms") or []]
+            floors.append(shown)
+        if floors and not colonies:
+            colonies = [room for floor in floors for room in floor["rooms"]]
+        return {"hotel": self._public(found, len(colonies), True), "colonies": colonies, "floors": floors}
 
     def _public(self, entry: dict, lobbies: int | None, answering: bool | None) -> dict:
         shown = {"id": entry["id"], "name": entry["name"], "public": entry["public"]}
@@ -130,6 +128,24 @@ class Book:
 def grok_endpoint(hotel_id: str, colony_id: str) -> str:
     base = os.environ.get("REGISTER_PUBLIC", "https://nullcolony.net").rstrip("/")
     return f"{base}/h/{hotel_id}/c/{colony_id}/mcp"
+
+
+def _room_count(state: dict) -> int:
+    floors = state.get("floors") or []
+    if floors:
+        return sum(len(floor.get("rooms") or []) for floor in floors)
+    return len(state.get("colonies") or [])
+
+
+def _show_room(colony: dict, found: dict) -> dict:
+    shown = dict(colony)
+    path = str(shown.get("endpoint") or f"/c/{shown.get('id')}/mcp")
+    if not path.startswith("http"):
+        shown["endpoint"] = found["public"] + (path if path.startswith("/") else f"/{path}")
+    colony_id = str(shown.get("id") or "")
+    if not shown.get("occupied") and re.fullmatch(r"[A-Za-z0-9_]{1,40}", colony_id):
+        shown["grok"] = grok_endpoint(found["id"], colony_id)
+    return shown
 
 
 def mcp_target(parts: list[str]) -> tuple[str, str] | None:

@@ -116,9 +116,9 @@
     {#if viewing}
       <button class="btn" type="button" onclick={onBack}>All lobbies</button>
     {:else}
-      {#each others as other (other.id)}
-        <button class="btn" type="button" onclick={() => onPick(other.id)}>{other.name}</button>
-      {/each}
+      {#if onBack}
+        <button class="btn" type="button" onclick={onBack}>The floor</button>
+      {/if}
       <button class="btn" type="button" onclick={onNew}>Add a room</button>
     {/if}
   </div>

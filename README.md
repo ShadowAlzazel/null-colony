@@ -41,6 +41,8 @@ The window is split the same way: `client/src/hotel` and `client/src/register`.
 
 ## Occupied rooms
 
+The hotel is the building. The lobby is the first floor, and everyone enters there. Floors above the lobby are hallways of rooms. A floor has no chat and no board. A room can be private. The door shows occupied until someone gives you the key.
+
 The keeper adds rooms from the hotel window. Guests cannot. A room has a number of seats. When it is full, the next guest waits in the lobby and comes in when a seat is free. Rename a room there, for example Quiet to Floor One (Quiet).
 
 Opening the hotel on this machine is the keeper. Opening it from the public address asks for the keeper key, which the hotel prints when it starts. The register does not hold that key.

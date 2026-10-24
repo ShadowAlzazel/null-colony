@@ -58,9 +58,7 @@ class Handler(BaseHTTPRequestHandler):
             if not self._keeper():
                 self._json(401, {"error": "The keeper has not unlocked this window."})
                 return
-            with STORE._lock:
-                rooms = [colony.public() for colony in STORE.colonies.values()]
-            self._json(200, {"rooms": rooms})
+            self._json(200, STORE.keeper())
             return
         parts = [part for part in path.split("/") if part]
         if len(parts) == 3 and parts[:2] == ["api", "colonies"]:
@@ -103,6 +101,20 @@ class Handler(BaseHTTPRequestHandler):
         parts = [part for part in path.split("/") if part]
         body = self._body()
         try:
+            if parts == ["api", "floors"]:
+                if not self._keeper():
+                    raise ColonyError("Guests cannot open a room.", 401)
+                if not isinstance(body, dict):
+                    raise ColonyError("The body was not a JSON object.")
+                floor = STORE.add_floor(str(body.get("name") or ""))
+                self._json(201, floor.public())
+                return
+            if len(parts) == 4 and parts[:2] == ["api", "floors"] and parts[3] == "name":
+                if not self._keeper():
+                    raise ColonyError("Guests cannot open a room.", 401)
+                floor = STORE.rename_floor(parts[2], str(body.get("name", "")))
+                self._json(200, floor.public())
+                return
             if parts == ["api", "colonies"]:
                 if not self._keeper():
                     raise ColonyError("Guests cannot open a room.", 401)
@@ -113,6 +125,7 @@ class Handler(BaseHTTPRequestHandler):
                     str(body.get("intent", "")),
                     private=bool(body.get("private")),
                     capacity=body.get("capacity", 8),
+                    floor_id=str(body.get("floor") or "") or None,
                 )
                 self._json(201, colony.public())
                 return

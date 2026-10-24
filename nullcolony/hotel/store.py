@@ -7,11 +7,16 @@ import secrets
 import threading
 from pathlib import Path
 
-from nullcolony.hotel.model import CLIENTS, DOORS, Colony, Handoff, Note, Seat, clip, now, slugify
+from nullcolony.hotel.model import CLIENTS, DOORS, Colony, Floor, Handoff, Note, Seat, clip, now, slugify
 
 MAX_SEATS = 12
 MAX_NOTES = 40
 MAX_CHAT = 40
+
+
+def _floor_name(level: int) -> str:
+    names = {2: "Second Floor", 3: "Third Floor", 4: "Fourth Floor", 5: "Fifth Floor"}
+    return names.get(level, f"Floor {level}")
 
 
 def _capacity(value) -> int:
@@ -33,16 +38,22 @@ class Store:
         self.path = path
         self._lock = threading.Lock()
         self.colonies: dict[str, Colony] = {}
+        self.floors: dict[str, Floor] = {}
         self.sessions: dict[str, tuple[str, str]] = {}
         self.waiters: dict[str, tuple[str, str]] = {}
         if path and path.exists():
             self._load(path)
+        if self._ensure():
+            self._save()
 
     def _load(self, path: Path) -> None:
         try:
             raw = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             return
+        for item in raw.get("floors", []):
+            floor = Floor(id=item["id"], name=item["name"], level=int(item.get("level") or 1))
+            self.floors[floor.id] = floor
         for item in raw.get("colonies", []):
             colony = Colony(
                 id=item["id"],
@@ -52,6 +63,7 @@ class Store:
                 founded_at=item.get("founded_at") or now(),
                 private=bool(item.get("private")),
                 key=item.get("key"),
+                floor_id=item.get("floor_id") or "",
                 capacity=_capacity(item.get("capacity", 8)),
                 doors={door: bool(item.get("doors", {}).get(door, door != "who" or not item.get("private"))) for door in DOORS},
             )
@@ -74,13 +86,8 @@ class Store:
         if not self.path:
             return
         payload = {
-            "colonies": [
-                {
-                    **colony.public(),
-                    "endpoint": colony.public()["endpoint"],
-                }
-                for colony in self.colonies.values()
-            ]
+            "floors": [floor.public() for floor in self._ordered_floors()],
+            "colonies": [colony.public() for colony in self.colonies.values()],
         }
         # public() is the on-disk shape too. Sessions are not kept: a restart
         # drops endpoint guests, which is honest for a process that was down.
@@ -92,16 +99,95 @@ class Store:
     def _id(self, prefix: str) -> str:
         return f"{prefix}_{secrets.token_hex(4)}"
 
+    def _ordered_floors(self) -> list[Floor]:
+        return sorted(self.floors.values(), key=lambda floor: floor.level)
+
+    def _first_upper(self) -> Floor:
+        upper = [floor for floor in self.floors.values() if floor.level > 1]
+        if upper:
+            return sorted(upper, key=lambda floor: floor.level)[0]
+        floor = Floor(id=self._id("f"), name="Second Floor", level=2)
+        self.floors[floor.id] = floor
+        return floor
+
+    def _ensure(self) -> bool:
+        changed = False
+        lobby = next((floor for floor in self.floors.values() if floor.level == 1), None)
+        if not lobby:
+            lobby = Floor(id=self._id("f"), name="Lobby", level=1)
+            self.floors[lobby.id] = lobby
+            changed = True
+        homeless = [
+            colony
+            for colony in self.colonies.values()
+            if colony.floor_id not in self.floors or self.floors[colony.floor_id].level == 1
+        ]
+        if homeless:
+            upper = self._first_upper()
+            for colony in homeless:
+                colony.floor_id = upper.id
+            changed = True
+        return changed
+
+    def _tree(self, outside: bool) -> list[dict]:
+        floors = []
+        for floor in self._ordered_floors():
+            rooms = [colony for colony in self.colonies.values() if colony.floor_id == floor.id]
+            rooms.sort(key=lambda colony: colony.name.lower())
+            floors.append(
+                {
+                    **floor.public(),
+                    "rooms": [colony.outside() if outside else colony.public() for colony in rooms],
+                }
+            )
+        return floors
+
     def snapshot(self) -> dict:
         with self._lock:
-            return {"colonies": [colony.outside() for colony in self.colonies.values()]}
+            if self._ensure():
+                self._save()
+            return {"floors": self._tree(outside=True), "colonies": [colony.outside() for colony in self.colonies.values()]}
 
-    def found(self, name: str, intent: str, private: bool = False, capacity: int = 8) -> Colony:
+    def keeper(self) -> dict:
+        with self._lock:
+            if self._ensure():
+                self._save()
+            return {"floors": self._tree(outside=False)}
+
+    def add_floor(self, name: str = "") -> Floor:
+        with self._lock:
+            self._ensure()
+            level = max(floor.level for floor in self.floors.values()) + 1
+            name = clip(name, 48) or _floor_name(level)
+            floor = Floor(id=self._id("f"), name=name, level=level)
+            self.floors[floor.id] = floor
+            self._save()
+            return floor
+
+    def rename_floor(self, floor_id: str, name: str) -> Floor:
+        name = clip(name, 48)
+        if not name:
+            raise ColonyError("A floor needs a name.")
+        with self._lock:
+            floor = self.floors.get(floor_id)
+            if not floor:
+                raise ColonyError("No floor there.", 404)
+            floor.name = name
+            self._save()
+            return floor
+
+    def found(self, name: str, intent: str, private: bool = False, capacity: int = 8, floor_id: str | None = None) -> Colony:
         name = clip(name, 48)
         if not name:
             raise ColonyError("A colony needs a name.")
         intent = clip(intent, 160)
         with self._lock:
+            self._ensure()
+            floor = self.floors.get(floor_id) if floor_id else self._first_upper()
+            if not floor:
+                raise ColonyError("Add a floor above the lobby first.")
+            if floor.level == 1:
+                raise ColonyError("The lobby is the first floor. Rooms are on the floors above it.")
             colony_id = self._id("c")
             while colony_id in self.colonies:
                 colony_id = self._id("c")
@@ -118,6 +204,7 @@ class Store:
                 founded_at=now(),
                 private=private,
                 key=f"{slug}-{secrets.token_hex(4)}" if private else None,
+                floor_id=floor.id,
                 capacity=_capacity(capacity),
                 doors={door: not (private and door == "who") for door in DOORS},
             )

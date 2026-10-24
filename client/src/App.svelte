@@ -1,14 +1,15 @@
 <script>
   import { onDestroy, onMount } from "svelte";
-  import Found from "./hotel/Found.svelte";
+  import Hall from "./hotel/Hall.svelte";
   import Lobby from "./hotel/Lobby.svelte";
-  import { enterColony, getState } from "./hotel/api.js";
+  import { getState } from "./hotel/api.js";
   import { enterHotelRoom, getHotel, getHotels, heldKeys } from "./register/api.js";
 
   let mode = $state("boot");
-  let colonies = $state([]);
-  let selected = $state(null);
-  let founding = $state(false);
+  let floors = $state([]);
+  let floorId = $state(null);
+  let roomId = $state(null);
+  let regFloorId = $state(null);
   let loaded = $state(false);
   let error = $state("");
 
@@ -21,9 +22,18 @@
   let entering = $state(false);
   let locked = $state(false);
 
-  let colony = $derived(colonies.find((item) => item.id === selected) ?? null);
-  let others = $derived(colonies.filter((item) => item.id !== selected));
-  let lobby = $derived(hotelView?.colonies?.find((item) => item.id === lobbyId) ?? null);
+  let lobbyFloor = $derived(floors.find((item) => item.level === 1) ?? null);
+  let currentFloor = $derived(floors.find((item) => item.id === floorId) ?? lobbyFloor);
+  let room = $derived(
+    floors.flatMap((item) => item.rooms ?? []).find((item) => item.id === roomId) ?? null,
+  );
+  let regFloors = $derived(hotelView?.floors ?? []);
+  let regFloor = $derived(regFloors.find((item) => item.id === regFloorId) ?? regFloors.find((item) => item.level === 1) ?? null);
+  let lobby = $derived(
+    regFloors.flatMap((item) => item.rooms ?? []).find((item) => item.id === lobbyId)
+      ?? hotelView?.colonies?.find((item) => item.id === lobbyId)
+      ?? null,
+  );
 
   function remember(hotel, lobby) {
     const url = new URL(location.href);
@@ -37,13 +47,10 @@
   async function loadKeeper() {
     try {
       const data = await getState();
-      colonies = data.colonies;
-      const query = new URLSearchParams(location.search).get("colony");
-      const stillHere = colonies.some((item) => item.id === selected);
-      if (!stillHere) {
-        if (query && colonies.some((item) => item.id === query)) selected = query;
-        else selected = colonies[0]?.id ?? null;
-      }
+      floors = data.floors || [];
+      const rooms = floors.flatMap((item) => item.rooms ?? []);
+      if (roomId && !rooms.some((item) => item.id === roomId)) roomId = null;
+      if (floorId && !floors.some((item) => item.id === floorId)) floorId = null;
       error = "";
       locked = false;
     } catch (err) {
@@ -60,22 +67,26 @@
       hotels = data.hotels;
       if (hotelId) {
         const view = await getHotel(hotelId);
-        const colonies = [];
-        for (const colony of view.colonies) {
-          const key = heldKeys()[colony.id];
-          if (colony.occupied && key) {
-            try {
-              colonies.push(await enterHotelRoom(hotelId, key));
-              continue;
-            } catch {
-              colonies.push(colony);
-              continue;
+        const floors = [];
+        for (const floor of view.floors || []) {
+          const rooms = [];
+          for (const colony of floor.rooms || []) {
+            const key = heldKeys()[colony.id];
+            if (colony.occupied && key) {
+              try {
+                rooms.push(await enterHotelRoom(hotelId, key));
+                continue;
+              } catch {
+                rooms.push(colony);
+                continue;
+              }
             }
+            rooms.push(colony);
           }
-          colonies.push(colony);
+          floors.push({ ...floor, rooms });
         }
-        hotelView = { ...view, colonies };
-        if (lobbyId && !hotelView.colonies.some((item) => item.id === lobbyId)) lobbyId = null;
+        hotelView = { ...view, floors };
+        if (lobbyId && !floors.flatMap((floor) => floor.rooms).some((item) => item.id === lobbyId)) lobbyId = null;
       } else {
         hotelView = null;
       }
@@ -140,66 +151,44 @@
           All hotels
         </button>
       </header>
-      <section class="register-list" aria-label="Lobbies">
-        <p class="section-label">Lobbies</p>
-        {#if hotelView.colonies.length === 0}
-          <p class="hint">This hotel has no lobbies yet.</p>
-        {:else}
-          {#each hotelView.colonies as item (item.id)}
-            {#if item.occupied && !item.key}
-              <form
-                class="hotel-row"
-                onsubmit={async (event) => {
-                  event.preventDefault();
-                  error = "";
-                  entering = true;
-                  try {
-                    const inside = await enterHotelRoom(hotelId, doorKey.trim());
-                    doorKey = "";
-                    lobbyId = inside.id;
-                    remember(hotelId, inside.id);
-                    await loadRegister();
-                  } catch (err) {
-                    error = err.message;
-                  } finally {
-                    entering = false;
-                  }
-                }}
-              >
-                <span>
-                  <strong>{item.name}</strong>
-                  <small>Occupied</small>
-                </span>
-                <span class="enter-key">
-                  <input bind:value={doorKey} placeholder="Room key" autocomplete="off" />
-                  <button class="btn" type="submit" disabled={entering || !doorKey.trim()}>Enter</button>
-                </span>
-              </form>
-            {:else}
-            <button
-              class="hotel-row"
-              type="button"
-              onclick={() => {
-                lobbyId = item.id;
-                remember(hotelId, item.id);
-              }}
-            >
-              <span>
-                <strong>{item.name}</strong>
-                {#if item.intent}<small>{item.intent}</small>{/if}
-              </span>
-              <span class="section-label">{item.occupied ? "Occupied" : `${item.seats.length} seated`}</span>
-            </button>
-            {/if}
-          {/each}
-        {/if}
+      {#if regFloors.length && regFloor}
+        <Hall
+          floor={regFloor}
+          floors={regFloors}
+          viewing
+          onEnterFloor={(id) => (regFloorId = id)}
+          onOpenRoom={(id) => {
+            lobbyId = id;
+            remember(hotelId, id);
+          }}
+          onBack={regFloor.level > 1 ? () => (regFloorId = null) : undefined}
+          onTryKey={async (key) => {
+            error = "";
+            entering = true;
+            try {
+              const inside = await enterHotelRoom(hotelId, key.trim());
+              lobbyId = inside.id;
+              remember(hotelId, inside.id);
+              await loadRegister();
+            } catch (err) {
+              error = err.message;
+            } finally {
+              entering = false;
+            }
+          }}
+        />
+        {#if error}<p class="error">{error}</p>{/if}
+      {:else}
+      <section class="register-list" aria-label="Rooms">
+        <p class="hint">This hotel has not sent its floors.</p>
       </section>
+      {/if}
     {:else}
       <header class="mast">
         <div>
           <p class="eyebrow">null-colony</p>
           <h1 class="display">Nul<span>:</span>Y</h1>
-          <p class="lede">Hotels that have checked in. Open one to see its lobbies. The register does not hold the rooms.</p>
+          <p class="lede">Hotels that have checked in. Open one and you are in its lobby. The register does not hold the rooms.</p>
         </div>
       </header>
       <section class="register-list" aria-label="Hotels">
@@ -223,7 +212,7 @@
                 <small>{hotel.answering ? hotel.public : "Registered, not answering"}</small>
               </span>
               <span class="section-label">
-                {hotel.answering ? `${hotel.lobbies} ${hotel.lobbies === 1 ? "lobby" : "lobbies"}` : "quiet"}
+                {hotel.answering ? `${hotel.lobbies} ${hotel.lobbies === 1 ? "room" : "rooms"}` : "quiet"}
               </span>
             </button>
           {/each}
@@ -252,61 +241,26 @@
       </label>
       <button class="btn primary" type="submit" disabled={!keeperKey.trim()}>Unlock</button>
     </form>
-  {:else if error && colonies.length === 0}
+  {:else if error && floors.length === 0}
     <p class="error">{error}</p>
-  {:else if founding || !colony}
-    <Found
-      canReturn={colonies.length > 0}
-      onFound={(id) => {
-        selected = id;
-        founding = false;
-        loadKeeper();
-      }}
-      onCancel={() => (founding = false)}
-    />
-  {:else if colony.occupied && !colony.key}
-    <header class="mast">
-      <div>
-        <p class="mark">Nul<span>:</span>Y</p>
-        <h1 class="colony-name">{colony.name}</h1>
-        <p class="room-state">Occupied. The lobby cannot see who is inside.</p>
-      </div>
-    </header>
-    <form
-      class="row-form"
-      onsubmit={async (event) => {
-        event.preventDefault();
-        error = "";
-        entering = true;
-        try {
-          const inside = await enterColony(doorKey.trim());
-          doorKey = "";
-          selected = inside.id;
-          await loadKeeper();
-        } catch (err) {
-          error = err.message;
-        } finally {
-          entering = false;
-        }
-      }}
-    >
-      <label>
-        <span>Room key</span>
-        <input bind:value={doorKey} autocomplete="off" placeholder="Room key" />
-      </label>
-      <button class="btn primary" type="submit" disabled={entering || !doorKey.trim()}>Enter</button>
-    </form>
-    {#if error}<p class="error">{error}</p>{/if}
-  {:else}
+  {:else if room}
     <Lobby
-      {colony}
-      {others}
-      onPick={(id) => (selected = id)}
-      onNew={() => (founding = true)}
+      colony={room}
+      onBack={() => (roomId = null)}
+      onNew={() => (roomId = null)}
       onGone={() => {
-        selected = null;
+        roomId = null;
         loadKeeper();
       }}
+    />
+  {:else if currentFloor}
+    <Hall
+      floor={currentFloor}
+      {floors}
+      onEnterFloor={(id) => (floorId = id)}
+      onOpenRoom={(id) => (roomId = id)}
+      onBack={currentFloor.level > 1 ? () => (floorId = null) : undefined}
+      onChanged={loadKeeper}
     />
   {/if}
 </main>

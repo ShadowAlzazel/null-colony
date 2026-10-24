@@ -79,6 +79,16 @@ class Handoff:
 
 
 @dataclass
+class Floor:
+    id: str
+    name: str
+    level: int
+
+    def public(self) -> dict:
+        return {"id": self.id, "name": self.name, "level": self.level}
+
+
+@dataclass
 class Colony:
     id: str
     name: str
@@ -87,6 +97,7 @@ class Colony:
     founded_at: str
     private: bool = False
     key: str | None = None
+    floor_id: str = ""
     capacity: int = 8
     doors: dict = field(default_factory=lambda: {door: True for door in DOORS})
     seats: list = field(default_factory=list)
@@ -104,6 +115,7 @@ class Colony:
             "founded_at": self.founded_at,
             "private": self.private,
             "occupied": self.private,
+            "floor_id": self.floor_id,
             "capacity": self.capacity,
             "doors": {door: bool(self.doors.get(door)) for door in DOORS},
             "seats": [seat.public() for seat in self.seats],
@@ -130,5 +142,6 @@ class Colony:
             "slug": self.slug,
             "private": True,
             "occupied": True,
+            "floor_id": self.floor_id,
             "doors": {"who": False},
         }

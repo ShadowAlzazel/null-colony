@@ -4,13 +4,18 @@ export { heldKeys, rememberKey };
 
 export async function getState() {
   const data = await request("/api/rooms");
-  return { colonies: data.rooms };
+  return data;
 }
 
-export async function foundColony(name, intent, occupied = false, capacity = 4) {
+export const addFloor = (name) => request("/api/floors", { method: "POST", body: { name } });
+
+export const renameFloor = (id, name) =>
+  request(`/api/floors/${id}/name`, { method: "POST", body: { name } });
+
+export async function foundColony(name, intent, occupied = false, capacity = 4, floor = "") {
   const colony = await request("/api/colonies", {
     method: "POST",
-    body: { name, intent, private: occupied, capacity },
+    body: { name, intent, private: occupied, capacity, floor },
   });
   if (colony.key) rememberKey(colony.id, colony.key);
   return colony;

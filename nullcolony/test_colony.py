@@ -257,6 +257,21 @@ class ColonyTest(unittest.TestCase):
         self.assertEqual(self.store.get(colony.id).waiting, [])
         self.assertTrue(session)
 
+    def test_the_lobby_is_the_first_floor(self):
+        colony = self.store.found("Quiet", "A room")
+        floors = self.store.snapshot()["floors"]
+        lobby = next(floor for floor in floors if floor["level"] == 1)
+        upper = next(floor for floor in floors if floor["level"] == 2)
+        self.assertEqual(lobby["name"], "Lobby")
+        self.assertEqual(lobby["rooms"], [])
+        self.assertEqual(upper["rooms"][0]["id"], colony.id)
+        with self.assertRaises(Exception):
+            self.store.found("No", "Not in the lobby", floor_id=lobby["id"])
+        wing = self.store.add_floor("East Wing")
+        self.assertEqual(wing.level, 3)
+        moved = self.store.found("Hush", "Private", private=True, floor_id=wing.id)
+        self.assertEqual(self.store.get(moved.id).floor_id, wing.id)
+
 
 if __name__ == "__main__":
     unittest.main()
