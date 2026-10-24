@@ -124,7 +124,7 @@ def _fetch_state(reach: str) -> dict:
         f"{reach}/api/state",
         headers={"accept": "application/json"},
     )
-    with urllib.request.urlopen(request, timeout=2) as response:
+    with urllib.request.urlopen(request, timeout=5) as response:
         data = json.loads(response.read().decode("utf-8"))
     if not isinstance(data, dict):
         raise ValueError("Hotel state was not an object.")
@@ -164,7 +164,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         path = urlparse(self.path).path
         parts = [part for part in path.split("/") if part]
-        if parts != ["api", "hotels", "ping"]:
+        if parts not in (["api", "hotels", "ping"], ["register"]):
             self._json(404, {"error": "Not found"})
             return
         try:

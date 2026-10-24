@@ -14,6 +14,8 @@ from nullcolony.model import clip
 
 ROOT = Path(__file__).resolve().parent
 IDENTITY = ROOT / "hotel.json"
+REGISTER = "https://nullcolony.net"
+PUBLIC = "http://nullcolony.net:9011"
 
 
 def identity() -> dict:
@@ -36,29 +38,38 @@ def identity() -> dict:
 
 def announce(port: int) -> None:
     record = identity()
-    register = os.environ.get("REGISTER_URL", "http://127.0.0.1:9010").rstrip("/")
-    reach = os.environ.get("HOTEL_REACH", f"http://127.0.0.1:{port}").rstrip("/")
-    public = os.environ.get("HOTEL_PUBLIC_URL", "http://nullcolony.net:9011").rstrip("/")
+    register = os.environ.get("REGISTER_URL", REGISTER).rstrip("/")
+    public = os.environ.get("HOTEL_PUBLIC_URL", PUBLIC).rstrip("/")
+    reach = os.environ.get("HOTEL_REACH", public).rstrip("/")
     body = json.dumps(
         {"id": record["id"], "name": record["name"], "reach": reach, "public": public}
     ).encode("utf-8")
     request = urllib.request.Request(
-        f"{register}/api/hotels/ping",
+        f"{register}/register",
         data=body,
         headers={"content-type": "application/json"},
         method="POST",
     )
-    with urllib.request.urlopen(request, timeout=2) as response:
+    with urllib.request.urlopen(request, timeout=8) as response:
         response.read()
 
 
 def start(port: int) -> None:
+    last_error = ""
+
     def loop() -> None:
+        nonlocal last_error
         while True:
             try:
                 announce(port)
-            except (OSError, urllib.error.URLError, TimeoutError):
-                pass
+                if last_error:
+                    print("Hotel checked in.", flush=True)
+                    last_error = ""
+            except (OSError, urllib.error.URLError, TimeoutError) as exc:
+                message = str(exc).strip() or exc.__class__.__name__
+                if message != last_error:
+                    print(f"Hotel check-in failed: {message}", flush=True)
+                    last_error = message
             time.sleep(5)
 
     threading.Thread(target=loop, name="hotel-ping", daemon=True).start()

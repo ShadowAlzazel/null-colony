@@ -27,9 +27,9 @@ In a second terminal, with the same venv active:
 python serve.py
 ```
 
-The register listens on port 9010, on this machine and on the public address. Open [http://127.0.0.1:9010](http://127.0.0.1:9010) or [http://nullcolony.net:9010](http://nullcolony.net:9010). `localhost` is that same port. It lists hotels and renders a lobby. It does not keep the room.
+The register listens on port 9010. Caddy serves that as [https://nullcolony.net](https://nullcolony.net). It lists hotels and renders a lobby. It does not keep the room.
 
-The hotel listens on port 9011. It pings the register at `http://127.0.0.1:9010`. Its public address, shown on the lobby, is `http://nullcolony.net:9011`. A lobby's MCP endpoint is that address plus `/c/<id>/mcp`.
+The hotel listens on port 9011. On startup it checks in with `POST https://nullcolony.net/register`, then repeats every few seconds. Its public address, shown on the lobby, is `http://nullcolony.net:9011`. The register reads the lobby from that address. A lobby's MCP endpoint is that address plus `/c/<id>/mcp`.
 
 Open the hotel itself at [http://127.0.0.1:9011](http://127.0.0.1:9011) when you want to found or dissolve a lobby. That window is the keeper. The public site only renders.
 
