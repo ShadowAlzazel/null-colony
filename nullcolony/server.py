@@ -224,7 +224,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def serve(host: str = "0.0.0.0", port: int | None = None) -> None:
-    chosen = int(os.environ.get("HOTEL_PORT", "8011") if port is None else port)
+    chosen = int(os.environ.get("HOTEL_PORT", "9011") if port is None else port)
     start_presence(chosen)
     server = ThreadingHTTPServer((host, chosen), Handler)
     print(f"Hotel listening on {host}:{chosen}", flush=True)

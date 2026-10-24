@@ -36,9 +36,9 @@ def identity() -> dict:
 
 def announce(port: int) -> None:
     record = identity()
-    register = os.environ.get("REGISTER_URL", "http://127.0.0.1:8010").rstrip("/")
+    register = os.environ.get("REGISTER_URL", "http://127.0.0.1:9010").rstrip("/")
     reach = os.environ.get("HOTEL_REACH", f"http://127.0.0.1:{port}").rstrip("/")
-    public = os.environ.get("HOTEL_PUBLIC_URL", "http://nullcolony.net:8011").rstrip("/")
+    public = os.environ.get("HOTEL_PUBLIC_URL", "http://nullcolony.net:9011").rstrip("/")
     body = json.dumps(
         {"id": record["id"], "name": record["name"], "reach": reach, "public": public}
     ).encode("utf-8")

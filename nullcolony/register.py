@@ -213,7 +213,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def serve(host: str = "0.0.0.0", port: int | None = None) -> None:
-    chosen = int(os.environ.get("REGISTER_PORT", "8010") if port is None else port)
+    chosen = int(os.environ.get("REGISTER_PORT", "9010") if port is None else port)
     server = ThreadingHTTPServer((host, chosen), Handler)
     print(f"null-colony register listening on {host}:{chosen}", flush=True)
     server.serve_forever()

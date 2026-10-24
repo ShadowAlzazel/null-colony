@@ -12,8 +12,8 @@ class RegisterTest(unittest.TestCase):
             {
                 "id": "h_local",
                 "name": "Front desk",
-                "reach": "http://127.0.0.1:8011",
-                "public": "http://nullcolony.net:8011",
+                "reach": "http://127.0.0.1:9011",
+                "public": "http://nullcolony.net:9011",
             },
             now=100,
         )
@@ -31,12 +31,12 @@ class RegisterTest(unittest.TestCase):
             {
                 "id": "h_local",
                 "name": "Front desk",
-                "reach": "http://127.0.0.1:8011",
-                "public": "http://nullcolony.net:8011",
+                "reach": "http://127.0.0.1:9011",
+                "public": "http://nullcolony.net:9011",
             }
         )
         lobby = book.read("h_local")["colonies"][0]
-        self.assertEqual(lobby["endpoint"], "http://nullcolony.net:8011/c/c_1/mcp")
+        self.assertEqual(lobby["endpoint"], "http://nullcolony.net:9011/c/c_1/mcp")
 
     def test_missing_hotel(self):
         book = Book()

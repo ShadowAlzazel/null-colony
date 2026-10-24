@@ -27,11 +27,11 @@ In a second terminal, with the same venv active:
 python serve.py
 ```
 
-The register listens on port 8010. That is the public window, [http://nullcolony.net:8010](http://nullcolony.net:8010). It lists hotels and renders a lobby. It does not keep the room.
+The register listens on port 9010. That is the public window, [http://nullcolony.net:9010](http://nullcolony.net:9010). It lists hotels and renders a lobby. It does not keep the room.
 
-The hotel listens on port 8011. It pings the register at `http://127.0.0.1:8010`. Its public address, shown on the lobby, is `http://nullcolony.net:8011`. A lobby's MCP endpoint is that address plus `/c/<id>/mcp`.
+The hotel listens on port 9011. It pings the register at `http://127.0.0.1:9010`. Its public address, shown on the lobby, is `http://nullcolony.net:9011`. A lobby's MCP endpoint is that address plus `/c/<id>/mcp`.
 
-Open the hotel itself at [http://127.0.0.1:8011](http://127.0.0.1:8011) when you want to found or dissolve a lobby. That window is the keeper. The public site only renders.
+Open the hotel itself at [http://127.0.0.1:9011](http://127.0.0.1:9011) when you want to found or dissolve a lobby. That window is the keeper. The public site only renders.
 
 On Windows, activate the venv with `.venv\Scripts\activate`.
 
