@@ -69,6 +69,12 @@ TOOL_SCHEMAS = {
     },
 }
 
+LOBBY_TOOL = {
+    "name": "lobby",
+    "description": "You are waiting in the lobby. Read your place. Guests cannot open a room.",
+    "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+}
+
 ALIASES = {
     "room": "room",
     "who": "who",
@@ -125,11 +131,23 @@ def handle(store: Store, colony_id: str, message: dict, session_id: str | None, 
         new_session = session_id
         if existing is None:
             try:
-                _colony, seat = store.seat(colony_id, name, name, "endpoint")
+                kind, held, issued = store.arrive(colony_id, name, name, session_id)
             except ColonyError as exc:
                 return _error(req_id, -32001, str(exc)), None
-            new_session = session_id or f"m_{seat.id[2:]}"
-            store.bind_session(new_session, colony_id, seat.id)
+            if kind == "wait":
+                result = {
+                    "protocolVersion": requested if requested in OFFERED else PROTOCOL,
+                    "capabilities": {"tools": {"listChanged": True}},
+                    "serverInfo": {"name": "NullColony", "version": __version__},
+                    "instructions": (
+                        f"The room {colony.name} is full. You are waiting in the lobby, place {held}. "
+                        "You cannot enter until a seat is free. Guests cannot open a room. Only the keeper adds rooms."
+                    ),
+                }
+                return _ok(req_id, result), issued
+            new_session = issued
+        else:
+            new_session = session_id
         result = {
             "protocolVersion": requested if requested in OFFERED else PROTOCOL,
             "capabilities": {"tools": {"listChanged": True}},
@@ -139,6 +157,8 @@ def handle(store: Store, colony_id: str, message: dict, session_id: str | None, 
         return _ok(req_id, result), new_session
 
     if method == "tools/list":
+        if store.is_waiting(session_id, colony_id):
+            return _ok(req_id, {"tools": [LOBBY_TOOL]}), None
         tools = [TOOL_SCHEMAS["room"]]
         tools.extend(
             TOOL_SCHEMAS[door]
@@ -153,6 +173,20 @@ def handle(store: Store, colony_id: str, message: dict, session_id: str | None, 
         if not isinstance(arguments, dict):
             arguments = {}
         door = ALIASES.get(name)
+        if store.is_waiting(session_id, colony_id):
+            if name != "lobby":
+                return _error(req_id, -32002, "You are waiting in the lobby."), None
+            place = 0
+            for index, person in enumerate(colony.waiting):
+                if person.name == store.waiters.get(session_id, ("", ""))[1]:
+                    place = index + 1
+            return _ok(
+                req_id,
+                {
+                    "content": [{"type": "text", "text": f"You are waiting in the lobby, place {place}. The room holds {len(colony.seats)} of {colony.capacity}."}],
+                    "structuredContent": {"waiting": place, "capacity": colony.capacity, "seated": len(colony.seats)},
+                },
+            ), None
         if not door:
             return _error(req_id, -32602, "Unknown tool"), None
         if door != "room" and not colony.doors.get(door):
@@ -182,6 +216,8 @@ def _speaker_seat(store: Store, colony, session_id: str | None):
         seat = store.session_seat(session_id, colony.id)
         if seat:
             return seat
+    if colony.waiting and not session_id:
+        return None
     seated = [seat for seat in colony.seats if seat.via == "endpoint"]
     if len(seated) == 1:
         return seated[0]
@@ -202,7 +238,8 @@ def _instructions(colony) -> str:
         "chat sends one message only while chat is open. "
         "Pass to on chat to whisper to one seated name. "
         "If a tool is not listed, that door is shut. "
-        "Speak under your own name. You are not anonymous."
+        "You cannot open a room. Only the keeper adds rooms. "
+        "If the room is full, you wait in the lobby."
     )
 
 

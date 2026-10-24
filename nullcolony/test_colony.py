@@ -220,6 +220,43 @@ class ColonyTest(unittest.TestCase):
         self.assertIsNotNone(colony2)
         self.assertIsNotNone(third)
 
+    def test_a_full_room_leaves_the_next_guest_in_the_lobby(self):
+        colony = self.store.found("Floor One", "Quiet", capacity=1)
+        self.store.rename(colony.id, "Floor One (Quiet)")
+        self.assertEqual(self.store.get(colony.id).name, "Floor One (Quiet)")
+        _first, session = handle(
+            self.store,
+            colony.id,
+            {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"clientInfo": {"name": "Alo"}}},
+            None,
+        )
+        self.assertEqual(len(self.store.get(colony.id).seats), 1)
+        waiting, wait_session = handle(
+            self.store,
+            colony.id,
+            {"jsonrpc": "2.0", "id": 2, "method": "initialize", "params": {"clientInfo": {"name": "Bee"}}},
+            None,
+        )
+        self.assertIn("waiting in the lobby", waiting["result"]["instructions"])
+        listed, _session = handle(
+            self.store,
+            colony.id,
+            {"jsonrpc": "2.0", "id": 3, "method": "tools/list"},
+            wait_session,
+        )
+        self.assertEqual([tool["name"] for tool in listed["result"]["tools"]], ["lobby"])
+        refused, _session = handle(
+            self.store,
+            colony.id,
+            {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "open_room"}},
+            wait_session,
+        )
+        self.assertIn("waiting in the lobby", refused["error"]["message"])
+        self.store.clear_seat(colony.id, self.store.get(colony.id).seats[0].id)
+        self.assertEqual(self.store.get(colony.id).seats[0].name, "Bee")
+        self.assertEqual(self.store.get(colony.id).waiting, [])
+        self.assertTrue(session)
+
 
 if __name__ == "__main__":
     unittest.main()

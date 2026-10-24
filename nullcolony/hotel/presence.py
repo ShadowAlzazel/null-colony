@@ -31,7 +31,12 @@ def identity() -> dict:
 
         hotel_id = f"h_{token_hex(4)}"
     name = clip(os.environ.get("HOTEL_NAME") or current.get("name") or "Hotel", 48)
-    record = {"id": hotel_id, "name": name}
+    keeper = current.get("keeper")
+    if not isinstance(keeper, str) or len(keeper) < 8:
+        from secrets import token_hex
+
+        keeper = token_hex(8)
+    record = {"id": hotel_id, "name": name, "keeper": keeper}
     IDENTITY.write_text(json.dumps(record), encoding="utf-8")
     return record
 

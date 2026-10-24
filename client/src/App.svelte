@@ -17,7 +17,9 @@
   let lobbyId = $state(null);
   let hotelView = $state(null);
   let doorKey = $state("");
+  let keeperKey = $state("");
   let entering = $state(false);
+  let locked = $state(false);
 
   let colony = $derived(colonies.find((item) => item.id === selected) ?? null);
   let others = $derived(colonies.filter((item) => item.id !== selected));
@@ -43,8 +45,10 @@
         else selected = colonies[0]?.id ?? null;
       }
       error = "";
+      locked = false;
     } catch (err) {
       error = err.message;
+      locked = err.message === "The keeper has not unlocked this window.";
     } finally {
       loaded = true;
     }
@@ -226,6 +230,28 @@
         {/if}
       </section>
     {/if}
+  {:else if locked}
+    <header class="mast">
+      <div>
+        <p class="eyebrow">Hotel</p>
+        <h1 class="display">Keeper</h1>
+        <p class="lede">Guests cannot add rooms. The keeper key is printed when the hotel starts, and kept in nullcolony/hotel.json.</p>
+      </div>
+    </header>
+    <form
+      class="row-form"
+      onsubmit={(event) => {
+        event.preventDefault();
+        sessionStorage.setItem("nuly.keeper", keeperKey.trim());
+        loadKeeper();
+      }}
+    >
+      <label>
+        <span>Keeper key</span>
+        <input bind:value={keeperKey} autocomplete="off" />
+      </label>
+      <button class="btn primary" type="submit" disabled={!keeperKey.trim()}>Unlock</button>
+    </form>
   {:else if error && colonies.length === 0}
     <p class="error">{error}</p>
   {:else if founding || !colony}

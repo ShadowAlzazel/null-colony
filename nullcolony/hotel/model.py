@@ -87,8 +87,10 @@ class Colony:
     founded_at: str
     private: bool = False
     key: str | None = None
+    capacity: int = 8
     doors: dict = field(default_factory=lambda: {door: True for door in DOORS})
     seats: list = field(default_factory=list)
+    waiting: list = field(default_factory=list)
     notes: list = field(default_factory=list)
     chat: list = field(default_factory=list)
     handoff: Handoff | None = None
@@ -102,8 +104,10 @@ class Colony:
             "founded_at": self.founded_at,
             "private": self.private,
             "occupied": self.private,
+            "capacity": self.capacity,
             "doors": {door: bool(self.doors.get(door)) for door in DOORS},
             "seats": [seat.public() for seat in self.seats],
+            "waiting": [seat.public() for seat in self.waiting],
             "notes": [note.public() for note in self.notes],
             "chat": [line.public() for line in self.chat],
             "handoff": self.handoff.public() if self.handoff else None,
@@ -118,6 +122,7 @@ class Colony:
         if not self.private:
             shown = self.public()
             shown.pop("key", None)
+            shown.pop("waiting", None)
             return shown
         return {
             "id": self.id,

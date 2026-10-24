@@ -20,6 +20,8 @@ export async function request(path, options = {}) {
   const match = path.match(/\/api\/colonies\/([^/?]+)/);
   const key = options.key || (match ? heldKeys()[match[1]] : "");
   if (key) headers["X-Colony-Key"] = key;
+  const keeper = sessionStorage.getItem("nuly.keeper");
+  if (keeper) headers["X-Keeper-Key"] = keeper;
   const response = await fetch(path, {
     method: options.method || "GET",
     headers,

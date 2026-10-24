@@ -14,6 +14,14 @@ MAX_NOTES = 40
 MAX_CHAT = 40
 
 
+def _capacity(value) -> int:
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        number = 8
+    return max(1, min(MAX_SEATS, number))
+
+
 class ColonyError(Exception):
     def __init__(self, message: str, status: int = 400):
         super().__init__(message)
@@ -26,6 +34,7 @@ class Store:
         self._lock = threading.Lock()
         self.colonies: dict[str, Colony] = {}
         self.sessions: dict[str, tuple[str, str]] = {}
+        self.waiters: dict[str, tuple[str, str]] = {}
         if path and path.exists():
             self._load(path)
 
@@ -43,12 +52,15 @@ class Store:
                 founded_at=item.get("founded_at") or now(),
                 private=bool(item.get("private")),
                 key=item.get("key"),
+                capacity=_capacity(item.get("capacity", 8)),
                 doors={door: bool(item.get("doors", {}).get(door, door != "who" or not item.get("private"))) for door in DOORS},
             )
             if colony.private:
                 colony.doors["who"] = False
             for seat in item.get("seats", []):
                 colony.seats.append(Seat(**seat))
+            for seat in item.get("waiting", []):
+                colony.waiting.append(Seat(**seat))
             for note in item.get("notes", []):
                 colony.notes.append(Note(**note))
             for line in item.get("chat", []):
@@ -84,7 +96,7 @@ class Store:
         with self._lock:
             return {"colonies": [colony.outside() for colony in self.colonies.values()]}
 
-    def found(self, name: str, intent: str, private: bool = False) -> Colony:
+    def found(self, name: str, intent: str, private: bool = False, capacity: int = 8) -> Colony:
         name = clip(name, 48)
         if not name:
             raise ColonyError("A colony needs a name.")
@@ -106,6 +118,7 @@ class Store:
                 founded_at=now(),
                 private=private,
                 key=f"{slug}-{secrets.token_hex(4)}" if private else None,
+                capacity=_capacity(capacity),
                 doors={door: not (private and door == "who") for door in DOORS},
             )
             self.colonies[colony_id] = colony
@@ -126,6 +139,24 @@ class Store:
                 key: value for key, value in self.sessions.items() if value[0] != colony_id
             }
             self._save()
+
+    def rename(self, colony_id: str, name: str) -> Colony:
+        name = clip(name, 48)
+        if not name:
+            raise ColonyError("A room needs a name.")
+        with self._lock:
+            colony = self.get(colony_id)
+            colony.name = name
+            self._save()
+            return colony
+
+    def set_capacity(self, colony_id: str, capacity: int) -> Colony:
+        with self._lock:
+            colony = self.get(colony_id)
+            colony.capacity = _capacity(capacity)
+            self._promote(colony)
+            self._save()
+            return colony
 
     def set_door(self, colony_id: str, door: str, open_: bool) -> Colony:
         if door not in DOORS:
@@ -162,8 +193,9 @@ class Store:
             client = "other"
         with self._lock:
             colony = self.get(colony_id)
-            if len(colony.seats) >= MAX_SEATS:
-                raise ColonyError("Every seat is taken.")
+            limit = min(MAX_SEATS, colony.capacity)
+            if len(colony.seats) >= limit:
+                raise ColonyError("The room is full.")
             guest = Seat(
                 id=self._id("s"),
                 name=name,
@@ -174,6 +206,46 @@ class Store:
             colony.seats.append(guest)
             self._save()
             return colony, guest
+
+    def arrive(self, colony_id: str, name: str, client: str, session_id: str | None) -> tuple[str, Seat | int, str | None]:
+        """A guest knocks. ('seat', seat, session) or ('wait', place, session)."""
+        name = clip(name, 32)
+        if not name:
+            raise ColonyError("A guest needs a name.")
+        client = clip(client, 32) or "other"
+        with self._lock:
+            colony = self.get(colony_id)
+            self._promote(colony)
+            for seat in colony.seats:
+                if seat.name == name:
+                    issued = session_id or f"m_{seat.id[2:]}"
+                    self.sessions[issued] = (colony_id, seat.id)
+                    self.waiters.pop(issued, None)
+                    self._save()
+                    return "seat", seat, issued
+            limit = min(MAX_SEATS, colony.capacity)
+            if len(colony.seats) >= limit or colony.waiting:
+                for index, person in enumerate(colony.waiting):
+                    if person.name == name:
+                        place = index + 1
+                        break
+                else:
+                    if len(colony.waiting) >= 24:
+                        raise ColonyError("The lobby is full.")
+                    colony.waiting.append(
+                        Seat(id=self._id("s"), name=name, client=client, via="lobby", arrived_at=now())
+                    )
+                    place = len(colony.waiting)
+                issued = session_id or f"w_{secrets.token_hex(4)}"
+                self.waiters[issued] = (colony_id, name)
+                self._save()
+                return "wait", place, issued
+            guest = Seat(id=self._id("s"), name=name, client=client, via="endpoint", arrived_at=now())
+            colony.seats.append(guest)
+            issued = session_id or f"m_{guest.id[2:]}"
+            self.sessions[issued] = (colony_id, guest.id)
+            self._save()
+            return "seat", guest, issued
 
     def clear_seat(self, colony_id: str, seat_id: str) -> Colony:
         with self._lock:
@@ -187,8 +259,26 @@ class Store:
                 for key, value in self.sessions.items()
                 if not (value[0] == colony_id and value[1] == seat_id)
             }
+            self._promote(colony)
             self._save()
             return colony
+
+    def is_waiting(self, session_id: str | None, colony_id: str) -> bool:
+        if not session_id:
+            return False
+        bound = self.waiters.get(session_id)
+        return bool(bound and bound[0] == colony_id)
+
+    def _promote(self, colony: Colony) -> None:
+        while colony.waiting and len(colony.seats) < min(MAX_SEATS, colony.capacity):
+            person = colony.waiting.pop(0)
+            person.via = "endpoint"
+            person.arrived_at = now()
+            colony.seats.append(person)
+            for session_id, bound in list(self.waiters.items()):
+                if bound == (colony.id, person.name):
+                    self.sessions[session_id] = (colony.id, person.id)
+                    del self.waiters[session_id]
 
     def bind_session(self, session_id: str, colony_id: str, seat_id: str) -> None:
         with self._lock:

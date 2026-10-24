@@ -6,7 +6,9 @@
     dissolveColony,
     endpointUrl,
     leaveNote,
+    renameRoom,
     sendChat,
+    setCapacity,
     setDoor,
     setHandoff,
   } from "./api.js";
@@ -26,6 +28,8 @@
   let whisper = $state("");
   let title = $state("");
   let handBody = $state("");
+  let roomName = $state("");
+  let seats = $state(8);
   let error = $state("");
   let copied = $state("");
   let pending = $state(false);
@@ -36,7 +40,7 @@
   let config = $derived(
     JSON.stringify({ mcpServers: { nullcolony: { type: "http", url: share } } }, null, 2),
   );
-  let alcoves = $derived(Math.max(8, colony.seats.length));
+  let alcoves = $derived(Math.max(colony.capacity || 8, colony.seats?.length || 0));
 
   function initials(name) {
     const parts = name.trim().split(/\s+/).slice(0, 2);
@@ -79,6 +83,34 @@
     {#if colony.key}
       <p class="hint">Room key: {colony.key}</p>
     {/if}
+    {#if !viewing}
+      <form
+        class="row-form"
+        onsubmit={(event) => {
+          event.preventDefault();
+          run(async () => {
+            await renameRoom(colony.id, roomName);
+            roomName = "";
+          });
+        }}
+      >
+        <label>
+          <span>Rename this room</span>
+          <input bind:value={roomName} maxlength="48" placeholder={colony.name} />
+        </label>
+        <label>
+          <span>Seats</span>
+          <input type="number" min="1" max="12" bind:value={seats} />
+        </label>
+        <button class="btn" type="submit" disabled={pending || !roomName.trim()}>Rename</button>
+        <button
+          class="btn"
+          type="button"
+          disabled={pending}
+          onclick={() => run(() => setCapacity(colony.id, Number(seats) || 1))}
+        >Set seats</button>
+      </form>
+    {/if}
   </div>
   <div class="actions">
     {#if viewing}
@@ -87,7 +119,7 @@
       {#each others as other (other.id)}
         <button class="btn" type="button" onclick={() => onPick(other.id)}>{other.name}</button>
       {/each}
-      <button class="btn" type="button" onclick={onNew}>New lobby</button>
+      <button class="btn" type="button" onclick={onNew}>Add a room</button>
     {/if}
   </div>
 </header>
@@ -116,7 +148,7 @@
 <section class="floor" aria-label="Floor">
   <div class="floor-head">
     <h2>Floor</h2>
-    <p class="section-label">{colony.seats.length} seated</p>
+    <p class="section-label">{colony.seats.length} seated · {colony.capacity || 8} seats</p>
   </div>
   <div class="seats">
     {#each Array.from({ length: alcoves }, (_, index) => index) as index (index)}
@@ -165,6 +197,24 @@
   </form>
   {/if}
 </section>
+
+{#if (colony.waiting ?? []).length}
+  <section class="panel" aria-label="Lobby">
+    <div class="section-head">
+      <h2>Lobby</h2>
+      <p class="section-label">{colony.waiting.length} waiting</p>
+    </div>
+    <p class="hint">The room is full. These guests are waiting. A free seat takes the first one.</p>
+    <div class="notes">
+      {#each colony.waiting as person, index (person.id)}
+        <article class="note">
+          <small>Place {index + 1}</small>
+          <p>{person.name}</p>
+        </article>
+      {/each}
+    </div>
+  </section>
+{/if}
 
 <div class="columns">
   <section class="panel" aria-label="Doors">

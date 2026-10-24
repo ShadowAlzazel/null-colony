@@ -3,32 +3,24 @@ import { heldKeys, rememberKey, request } from "../lib/http.js";
 export { heldKeys, rememberKey };
 
 export async function getState() {
-  const data = await request("/api/state");
-  const keys = heldKeys();
-  const colonies = [];
-  for (const colony of data.colonies) {
-    if (colony.occupied && keys[colony.id]) {
-      try {
-        colonies.push(await request(`/api/colonies/${colony.id}`));
-        continue;
-      } catch {
-        colonies.push(colony);
-        continue;
-      }
-    }
-    colonies.push(colony);
-  }
-  return { colonies };
+  const data = await request("/api/rooms");
+  return { colonies: data.rooms };
 }
 
-export async function foundColony(name, intent, occupied = false) {
+export async function foundColony(name, intent, occupied = false, capacity = 4) {
   const colony = await request("/api/colonies", {
     method: "POST",
-    body: { name, intent, private: occupied },
+    body: { name, intent, private: occupied, capacity },
   });
   if (colony.key) rememberKey(colony.id, colony.key);
   return colony;
 }
+
+export const renameRoom = (id, name) =>
+  request(`/api/colonies/${id}/name`, { method: "POST", body: { name } });
+
+export const setCapacity = (id, capacity) =>
+  request(`/api/colonies/${id}/capacity`, { method: "POST", body: { capacity } });
 
 export async function enterColony(key) {
   const colony = await request("/api/enter", { method: "POST", body: { key } });

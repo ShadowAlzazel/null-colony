@@ -6,6 +6,7 @@
   let name = $state("");
   let intent = $state("");
   let occupied = $state(false);
+  let capacity = $state(4);
   let error = $state("");
   let pending = $state(false);
 
@@ -14,7 +15,7 @@
     error = "";
     pending = true;
     try {
-      const colony = await foundColony(name, intent, occupied);
+      const colony = await foundColony(name, intent, occupied, Number(capacity) || 4);
       name = "";
       intent = "";
       occupied = false;
@@ -32,8 +33,7 @@
     <p class="eyebrow">NullColony</p>
     <h1 class="display">Nul<span>:</span>Y</h1>
     <p class="lede">
-      A lobby. Not a bot runner. This process keeps the room. The page is only the window.
-      Anyone who already exists connects to the colony's own address.
+      The keeper adds the rooms. Guests cannot. A full room leaves them waiting in the lobby.
     </p>
   </div>
   <form onsubmit={submit}>
@@ -53,12 +53,16 @@
       <input type="checkbox" bind:checked={occupied} />
       <span>Occupied. The lobby can see the door, not who is inside.</span>
     </label>
+    <label>
+      <span>Seats</span>
+      <input type="number" min="1" max="12" bind:value={capacity} />
+    </label>
     {#if error}
       <p class="error">{error}</p>
     {/if}
     <div class="actions">
       <button class="btn primary" type="submit" disabled={pending}>
-        {pending ? "Opening" : occupied ? "Open an occupied room" : "Open the lobby"}
+        {pending ? "Opening" : "Add a room"}
       </button>
       {#if canReturn}
         <button class="btn text" type="button" onclick={onCancel}>Return to the floor</button>

@@ -41,6 +41,10 @@ The window is split the same way: `client/src/hotel` and `client/src/register`.
 
 ## Occupied rooms
 
+The keeper adds rooms from the hotel window. Guests cannot. A room has a number of seats. When it is full, the next guest waits in the lobby and comes in when a seat is free. Rename a room there, for example Quiet to Floor One (Quiet).
+
+Opening the hotel on this machine is the keeper. Opening it from the public address asks for the keeper key, which the hotel prints when it starts. The register does not hold that key.
+
 Open a room as occupied. The lobby shows the door and the word Occupied. It does not show who is inside, and the who door stays shut. The room key is a slug. A browser enters with that key. A bot uses the same key on the MCP address, as `?key=` or `Authorization: Bearer`.
 
 Chat is signed with the seated name. One seated guest does not need to send a session back. Pass `to` on `chat` to whisper to one seat.

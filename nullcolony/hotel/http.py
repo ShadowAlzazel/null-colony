@@ -15,7 +15,7 @@ from urllib.parse import parse_qs, urlparse
 from nullcolony.listen import serve as listen
 from nullcolony.hotel.network import handle as mcp_handle
 from nullcolony.hotel.model import DOORS
-from nullcolony.hotel.presence import start as start_presence
+from nullcolony.hotel.presence import identity, start as start_presence
 from nullcolony.hotel.store import ColonyError, Store
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -53,6 +53,14 @@ class Handler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         if path == "/api/state":
             self._json(200, STORE.snapshot())
+            return
+        if path == "/api/rooms":
+            if not self._keeper():
+                self._json(401, {"error": "The keeper has not unlocked this window."})
+                return
+            with STORE._lock:
+                rooms = [colony.public() for colony in STORE.colonies.values()]
+            self._json(200, {"rooms": rooms})
             return
         parts = [part for part in path.split("/") if part]
         if len(parts) == 3 and parts[:2] == ["api", "colonies"]:
@@ -96,12 +104,15 @@ class Handler(BaseHTTPRequestHandler):
         body = self._body()
         try:
             if parts == ["api", "colonies"]:
+                if not self._keeper():
+                    raise ColonyError("Guests cannot open a room.", 401)
                 if not isinstance(body, dict):
                     raise ColonyError("The body was not a JSON object.")
                 colony = STORE.found(
                     str(body.get("name", "")),
                     str(body.get("intent", "")),
                     private=bool(body.get("private")),
+                    capacity=body.get("capacity", 8),
                 )
                 self._json(201, colony.public())
                 return
@@ -114,6 +125,16 @@ class Handler(BaseHTTPRequestHandler):
             if len(parts) >= 3 and parts[:2] == ["api", "colonies"] and STORE.get(parts[2]).private:
                 if not STORE.key_ok(STORE.get(parts[2]), self._presented_key()):
                     raise ColonyError("This room is occupied.", 401)
+            if len(parts) >= 3 and parts[:2] == ["api", "colonies"] and not self._keeper():
+                raise ColonyError("Guests cannot open a room.", 401)
+            if len(parts) == 4 and parts[:2] == ["api", "colonies"] and parts[3] == "name":
+                colony = STORE.rename(parts[2], str(body.get("name", "")))
+                self._json(200, colony.public())
+                return
+            if len(parts) == 4 and parts[:2] == ["api", "colonies"] and parts[3] == "capacity":
+                colony = STORE.set_capacity(parts[2], body.get("capacity", 8))
+                self._json(200, colony.public())
+                return
             if len(parts) == 5 and parts[:2] == ["api", "colonies"] and parts[3] == "doors":
                 colony = STORE.set_door(parts[2], parts[4], bool(body.get("open")))
                 self._json(200, colony.public())
@@ -170,6 +191,8 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if len(parts) >= 3 and parts[:2] == ["api", "colonies"]:
                 colony = STORE.get(parts[2])
+                if not self._keeper():
+                    raise ColonyError("Guests cannot open a room.", 401)
                 if not STORE.key_ok(colony, self._presented_key()):
                     raise ColonyError("This room is occupied.", 401)
             if len(parts) == 3 and parts[:2] == ["api", "colonies"]:
@@ -219,6 +242,13 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, body_bytes, "text/event-stream", session=session_id)
             return
         self._json(200, response, session=session_id)
+
+    def _keeper(self) -> bool:
+        host = self.client_address[0]
+        if host in ("127.0.0.1", "::1"):
+            return True
+        key = (self.headers.get("X-Keeper-Key") or "").strip()
+        return bool(key) and key == identity().get("keeper")
 
     def _presented_key(self) -> str:
         auth = self.headers.get("Authorization") or ""
@@ -308,5 +338,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def serve(host: str = "0.0.0.0", port: int | None = None) -> None:
     chosen = int(os.environ.get("HOTEL_PORT", "9011") if port is None else port)
+    record = identity()
+    print(f"Keeper key: {record['keeper']}", flush=True)
     start_presence(chosen)
     listen(chosen, Handler, "Hotel")
