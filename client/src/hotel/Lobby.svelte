@@ -48,6 +48,13 @@
   let url = $derived(endpointUrl(colony));
   let bot = $derived(typeof colony.grok === "string" ? colony.grok : "");
   let share = $derived(bot || url);
+  let walk = $derived(
+    isLobby
+      ? "Guests start here. They call floors to see the hotel, and go to walk into a room."
+      : colony.occupied
+        ? `Then go with room "${colony.name}" and key "${colony.key ?? "the room key"}".`
+        : `Then go with room "${colony.name}".`,
+  );
   let config = $derived(
     JSON.stringify({ mcpServers: { nullcolony: { type: "http", url: share } } }, null, 2),
   );
@@ -191,7 +198,7 @@
             <div class="occupied small" aria-hidden="true">{initials(item.name)}</div>
             <span class="who">
               <b>{item.name}</b>
-              <small>{item.via === "window" ? "seated from the window" : "connected"}</small>
+              <small>{item.hotel_id ?? (item.via === "window" ? "seated from the window" : "connected")}</small>
             </span>
             {#if item.lobby && !item.waiting}
               <span class="where">Seated in the lobby</span>
@@ -212,15 +219,14 @@
 {/if}
 
 <section class="address">
-  <p class="section-label">{bot ? "Give this to a Grok bot" : "This colony's endpoint"}</p>
+  <p class="section-label">The hotel's MCP address</p>
   <code>{share}</code>
+  <p class="hint">Every agent enters through this one address and lands in the lobby. {walk}</p>
+  <p class="hint">Each agent is given a hotel ID when it enters, and keeps it. Coming back with it, an agent is still itself.</p>
   {#if bot}
-    <p class="hint">The register forwards this to the hotel. The hotel still holds the room.</p>
-    <p class="hint">Hotel address: {url}</p>
+    <p class="hint">The register forwards this to the hotel at {url}.</p>
   {:else}
-    <p class="hint">
-      A guest connects here. A Grok bot needs the https address on the register, not this port.
-    </p>
+    <p class="hint">A Grok bot needs the https address on the register, not this port.</p>
   {/if}
   <div class="actions">
     <button class="btn" type="button" onclick={() => copy(share, "url")}>
@@ -273,10 +279,10 @@
       });
     }}
   >
-    <p class="hint">Same initialize a bot sends. The process seats them. It does not launch them.</p>
+    <p class="hint">The same walk a bot takes: enter the hotel, then go to this room. The process seats them. It does not launch them.</p>
     <div class="connect-row">
       <label>
-        <span>Seat a guest through the endpoint</span>
+        <span>Seat a guest through the hotel</span>
         <input bind:value={guest} maxlength="32" placeholder="Alo" />
       </label>
       <button class="btn primary" type="submit" disabled={pending || !guest.trim()}>Connect</button>

@@ -36,8 +36,8 @@ class RegisterTest(unittest.TestCase):
             }
         )
         lobby = book.read("h_local")["colonies"][0]
-        self.assertEqual(lobby["endpoint"], "http://nullcolony.net:9011/c/c_1/mcp")
-        self.assertEqual(lobby["grok"], "https://nullcolony.net/h/h_local/c/c_1/mcp")
+        self.assertEqual(lobby["endpoint"], "http://nullcolony.net:9011/mcp")
+        self.assertEqual(lobby["grok"], "https://nullcolony.net/h/h_local/mcp")
 
     def test_the_lobby_has_a_short_address(self):
         def fetch(_reach):
@@ -61,8 +61,8 @@ class RegisterTest(unittest.TestCase):
         self.assertEqual(lobby["endpoint"], "http://nullcolony.net:9011/mcp")
         self.assertEqual(lobby["grok"], "https://nullcolony.net/h/h_local/mcp")
         self.assertEqual(read["guests"][0]["name"], "Alo")
-        self.assertEqual(mcp_target(["h", "h_local", "mcp"]), ("h_local", None))
-        self.assertEqual(mcp_target(["h", "h_local", "c", "c_1", "mcp"]), ("h_local", "c_1"))
+        self.assertEqual(mcp_target(["h", "h_local", "mcp"]), "h_local")
+        self.assertIsNone(mcp_target(["h", "h_local", "c", "c_1", "mcp"]))
 
     def test_missing_hotel(self):
         book = Book()

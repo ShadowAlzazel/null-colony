@@ -123,7 +123,7 @@ class Colony:
             "notes": [note.public() for note in self.notes],
             "chat": [line.public() for line in self.chat],
             "handoff": self.handoff.public() if self.handoff else None,
-            "endpoint": f"/c/{self.id}/mcp",
+            "endpoint": "/mcp",
         }
         if self.private:
             shown["key"] = self.key
@@ -144,4 +144,5 @@ class Colony:
             "occupied": True,
             "floor_id": self.floor_id,
             "doors": {"who": False},
+            "endpoint": "/mcp",
         }

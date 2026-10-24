@@ -58,39 +58,34 @@ export const setHandoff = (id, title, body) =>
 export const clearHandoff = (id) => request(`/api/colonies/${id}/handoff`, { method: "DELETE" });
 
 export function endpointUrl(colony) {
-  const path = typeof colony.endpoint === "string" ? colony.endpoint : `/c/${colony.id}/mcp`;
-  const base = path.startsWith("http") ? path : `${location.origin}${path}`;
-  const key = colony.key || heldKeys()[colony.id];
-  if (!key || colony.grok) return base;
-  const url = new URL(base, location.origin);
-  url.searchParams.set("key", key);
-  return url.toString();
+  const path = typeof colony.endpoint === "string" ? colony.endpoint : "/mcp";
+  return path.startsWith("http") ? path : `${location.origin}${path}`;
 }
 
-export async function connectGuest(colony, name) {
-  const response = await fetch(endpointUrl(colony), {
+async function rpc(url, session, id, method, params) {
+  const headers = { "content-type": "application/json", accept: "application/json" };
+  if (session) headers["Mcp-Session-Id"] = session;
+  const response = await fetch(url, {
     method: "POST",
-    headers: {
-      "content-type": "application/json",
-      accept: "application/json",
-    },
-    body: JSON.stringify({
-      jsonrpc: "2.0",
-      id: 1,
-      method: "initialize",
-      params: {
-        protocolVersion: "2024-11-05",
-        capabilities: {},
-        clientInfo: { name, version: "0.1.0" },
-      },
-    }),
+    headers,
+    body: JSON.stringify({ jsonrpc: "2.0", id, method, params }),
   });
   const data = await response.json().catch(() => ({}));
-  if (data.error) {
-    throw new Error(data.error.message || "The endpoint refused the guest.");
-  }
-  if (!response.ok) {
-    throw new Error("The endpoint refused the guest.");
-  }
+  if (data.error) throw new Error(data.error.message || "The hotel refused the guest.");
+  if (!response.ok) throw new Error("The hotel refused the guest.");
+  return { data, session: response.headers.get("Mcp-Session-Id") || session };
+}
+
+// The same walk a bot takes: enter the hotel at its one address, then go to the room.
+export async function connectGuest(colony, name) {
+  const url = endpointUrl({ endpoint: "/mcp" });
+  const { session } = await rpc(url, null, 1, "initialize", {
+    protocolVersion: "2024-11-05",
+    capabilities: {},
+    clientInfo: { name, version: "0.1.0" },
+  });
+  const args = { room: colony.id };
+  if (colony.key) args.key = colony.key;
+  const { data } = await rpc(url, session, 2, "tools/call", { name: "go", arguments: args });
   return data;
 }

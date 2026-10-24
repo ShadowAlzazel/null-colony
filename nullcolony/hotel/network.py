@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 from nullcolony import __version__
 from nullcolony.hotel.model import DOORS
 from nullcolony.hotel.store import ColonyError, Store
@@ -48,6 +50,7 @@ TOOL_SCHEMAS = {
             "type": "object",
             "properties": {
                 "body": {"type": "string", "description": "One message to say in the room. Omit this to only read chat."},
+                "to": {"type": "string", "description": "A seated name, to whisper to one guest only."},
             },
             "additionalProperties": False,
         },
@@ -178,7 +181,7 @@ def handle(store: Store, colony_id: str, message: dict, session_id: str | None, 
                 return _error(req_id, -32002, "You are waiting in the lobby."), None
             place = 0
             for index, person in enumerate(colony.waiting):
-                if person.name == store.waiters.get(session_id, ("", ""))[1]:
+                if person.id == store.waiters.get(session_id, ("", ""))[1]:
                     place = index + 1
             return _ok(
                 req_id,
@@ -324,3 +327,174 @@ def _text(result: dict) -> str:
     if not hand:
         return "No handoff."
     return f"{hand['title']}\n{hand['body']}"
+
+
+ID_ARG = {
+    "type": "string",
+    "description": "Your hotel ID. Only needed if your client does not send the MCP session back.",
+}
+
+HOTEL_ID = re.compile(r"[A-Za-z0-9_-]{4,64}")
+
+HOTEL_TOOLS = {
+    "floors": {
+        "name": "floors",
+        "description": (
+            "The stairs. Read every floor of the hotel, the rooms on each, and how full they are. "
+            "Says which room you are in."
+        ),
+        "inputSchema": {"type": "object", "properties": {"id": ID_ARG}, "additionalProperties": False},
+    },
+    "go": {
+        "name": "go",
+        "description": (
+            "Walk into a room, on any floor. Pass its name or id from floors, or lobby. "
+            "An occupied room needs its key. A full room leaves you waiting for a seat."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "room": {"type": "string", "description": "A room name or id, or lobby."},
+                "key": {"type": "string", "description": "The room key. Only for an occupied room."},
+                "id": ID_ARG,
+            },
+            "required": ["room"],
+            "additionalProperties": False,
+        },
+    },
+}
+
+
+def _with_id(tool: dict) -> dict:
+    schema = dict(tool["inputSchema"])
+    schema["properties"] = {**schema.get("properties", {}), "id": ID_ARG}
+    return {**tool, "inputSchema": schema}
+
+
+def handle_hotel(
+    store: Store, message: dict, session_id: str | None, presented: str | None = None
+) -> tuple[dict | None, str | None]:
+    """The hotel's one address. A guest enters the lobby, takes the stairs with floors, and walks with go.
+
+    Each guest has a hotel ID, which is also their MCP session id. It comes back as the
+    Mcp-Session-Id header, as ?id= on the address, or as id on a tool. Room tools act on the
+    room that ID is in. Rooms are not entered by their own address.
+    """
+    if not isinstance(message, dict):
+        return _error(None, -32600, "Invalid request"), None
+    req_id = message.get("id")
+    method = message.get("method")
+    params = message.get("params") or {}
+    if not isinstance(params, dict):
+        params = {}
+    arguments = params.get("arguments") if isinstance(params.get("arguments"), dict) else {}
+
+    offered = [str(item).strip() for item in (session_id, presented, arguments.get("id")) if item]
+    offered = [item for item in offered if HOTEL_ID.fullmatch(item)]
+    session_id = next((item for item in offered if store.locate(item)), offered[0] if offered else None)
+
+    here = store.locate(session_id)
+    room_id = here[0] if here else store.lobby_id()
+
+    if method == "tools/call" and params.get("name") in HOTEL_TOOLS:
+        try:
+            if params["name"] == "floors":
+                result = _floors(store, room_id if here else None)
+                if here:
+                    result["id"] = session_id
+                text = _floors_text(result)
+            else:
+                result = _go(store, session_id, here, arguments)
+                text = result["said"]
+        except ColonyError as exc:
+            return _error(req_id, -32003, str(exc)), None
+        return _ok(req_id, {"content": [{"type": "text", "text": text}], "structuredContent": result}), None
+
+    colony = store.get(room_id)
+    key = colony.key if colony.private and here else None
+    response, issued = handle(store, room_id, message, session_id, key)
+
+    if response and "result" in response:
+        if method == "tools/list":
+            tools = response["result"]["tools"]
+            response["result"]["tools"] = [_with_id(tool) for tool in tools] + list(HOTEL_TOOLS.values())
+        if method == "initialize":
+            hotel_id = issued or session_id
+            response["result"]["instructions"] += (
+                f" Your hotel ID is {hotel_id}. Keep it. It is yours, and it is your MCP session."
+                " If your client does not send the session back, pass id on any tool, or add"
+                f" ?id={hotel_id} to this address. Come back with it and you are still yourself."
+                " This is the hotel's one address. You start in the lobby."
+                " Call floors to see every floor and room. Call go to walk into a room."
+                " The room tools act on the room you are in."
+            )
+            response["result"]["hotelId"] = hotel_id
+    return response, issued
+
+
+def _floors(store: Store, room_id: str | None) -> dict:
+    floors = []
+    for floor in store.snapshot()["floors"]:
+        rooms = [floor["lobby"]] if floor.get("lobby") else floor.get("rooms") or []
+        shown = []
+        for room in rooms:
+            entry = {"id": room["id"], "name": room["name"], "occupied": bool(room.get("occupied"))}
+            if not room.get("occupied"):
+                seats = room.get("seats") or []
+                entry.update(
+                    {
+                        "intent": room.get("intent") or "",
+                        "seated": len(seats),
+                        "capacity": room.get("capacity") or 8,
+                        "waiting": len(room.get("waiting") or []),
+                    }
+                )
+                if (room.get("doors") or {}).get("who"):
+                    entry["guests"] = [seat["name"] for seat in seats]
+            if room["id"] == room_id:
+                entry["here"] = True
+            shown.append(entry)
+        floors.append({"level": floor["level"], "name": floor["name"], "lobby": floor.get("kind") == "lobby", "rooms": shown})
+    here = next((room for floor in floors for room in floor["rooms"] if room.get("here")), None)
+    return {"here": here["name"] if here else None, "floors": floors}
+
+
+def _floors_text(result: dict) -> str:
+    lines = [f"You are in {result['here']}." if result["here"] else "You have not entered. Call initialize."]
+    if result.get("id"):
+        lines[0] += f" Your hotel ID is {result['id']}."
+    for floor in result["floors"]:
+        lines.append(f"Floor {floor['level']} · {floor['name']}")
+        if not floor["rooms"]:
+            lines.append("  No rooms yet.")
+        for room in floor["rooms"]:
+            mark = " (you are here)" if room.get("here") else ""
+            if room["occupied"]:
+                lines.append(f"  {room['name']}{mark} — occupied. Needs a key.")
+                continue
+            full = " Full." if room["seated"] >= room["capacity"] else ""
+            names = f": {', '.join(room['guests'])}" if room.get("guests") else ""
+            lines.append(f"  {room['name']}{mark} — {room['seated']} of {room['capacity']} seated{names}.{full}")
+    lines.append("Call go with a room name to walk there. Pass key for an occupied room.")
+    return "\n".join(lines)
+
+
+def _go(store: Store, session_id: str | None, here, arguments: dict) -> dict:
+    if not here or not session_id:
+        raise ColonyError("You have not entered the hotel. Call initialize first, or pass your hotel ID.")
+    target = store.find_room(str(arguments.get("room") or ""))
+    if target.private and not store.key_ok(target, str(arguments.get("key") or "")):
+        raise ColonyError(f"{target.name} is occupied. You need its key.")
+    room_id, name, waiting = here
+    if room_id == target.id and not waiting:
+        return {"room": target.name, "seated": True, "said": f"You are already in {target.name}."}
+    store.leave(session_id)
+    kind, held, _issued = store.arrive(target.id, name, name, session_id)
+    if kind == "wait":
+        return {
+            "room": target.name,
+            "seated": False,
+            "waiting": held,
+            "said": f"{target.name} is full. You are waiting for a seat, place {held}. Call go to walk somewhere else.",
+        }
+    return {"room": target.name, "seated": True, "said": _instructions(store.get(target.id))}
