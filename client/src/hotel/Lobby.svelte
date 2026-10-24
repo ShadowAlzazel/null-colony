@@ -114,7 +114,7 @@
   </div>
   <div class="actions">
     {#if viewing}
-      <button class="btn" type="button" onclick={onBack}>All lobbies</button>
+      <button class="btn" type="button" onclick={onBack}>The floor</button>
     {:else}
       {#if onBack}
         <button class="btn" type="button" onclick={onBack}>The floor</button>
@@ -388,7 +388,7 @@
       onGone();
     })}
   >
-    Dissolve this lobby
+    Dissolve this room
   </button>
 </div>
 {/if}

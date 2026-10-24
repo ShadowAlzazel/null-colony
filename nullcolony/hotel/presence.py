@@ -41,6 +41,18 @@ def identity() -> dict:
     return record
 
 
+def rename(name: str) -> dict:
+    record = identity()
+    renamed = clip(name, 48)
+    if not renamed:
+        return record
+    if os.environ.get("HOTEL_NAME"):
+        os.environ.pop("HOTEL_NAME", None)
+    record["name"] = renamed
+    IDENTITY.write_text(json.dumps(record), encoding="utf-8")
+    return record
+
+
 def announce(port: int) -> None:
     record = identity()
     register = os.environ.get("REGISTER_URL", REGISTER).rstrip("/")

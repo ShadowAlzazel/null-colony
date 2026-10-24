@@ -1,9 +1,24 @@
 <script>
-  import { addFloor, foundColony, renameFloor } from "./api.js";
+  import { addFloor, foundColony, renameFloor, renameHotel } from "./api.js";
 
-  let { floor, floors = [], viewing = false, onEnterFloor, onOpenRoom, onBack, onTryKey, onChanged } = $props();
+  let {
+    page = "lobby",
+    hotelName = "",
+    floor = null,
+    floors = [],
+    viewing = false,
+    onFloors,
+    onLobby,
+    onEnterFloor,
+    onOpenRoom,
+    onBack,
+    onLeave,
+    onTryKey,
+    onChanged,
+  } = $props();
 
   let floorName = $state("");
+  let hotelDraft = $state("");
   let roomName = $state("");
   let intent = $state("");
   let occupied = $state(false);
@@ -11,9 +26,6 @@
   let keys = $state({});
   let error = $state("");
   let pending = $state(false);
-
-  let upstairs = $derived(floors.filter((item) => item.level > 1));
-  let isLobby = $derived(floor.level === 1);
 
   async function run(work) {
     error = "";
@@ -29,39 +41,64 @@
   }
 </script>
 
-<header class="mast">
-  <div>
-    <p class="eyebrow">{isLobby ? "First floor" : `Floor ${floor.level}`}</p>
-    <h1 class="colony-name">{floor.name}</h1>
-    <p class="lede">
-      {#if isLobby}
-        Everyone enters here. The floors above are rooms.
-      {:else}
-        Rooms only. This floor has no chat and no board.
-      {/if}
-    </p>
-  </div>
-  {#if onBack}
-    <button class="btn" type="button" onclick={onBack}>Lobby</button>
-  {/if}
-</header>
-
-{#if isLobby}
-  <section class="register-list" aria-label="Floors">
-    <p class="section-label">Floors</p>
-    {#if upstairs.length === 0}
-      <p class="hint">No floors above the lobby yet.</p>
-    {:else}
-      {#each upstairs as item (item.id)}
-        <button class="hotel-row" type="button" onclick={() => onEnterFloor(item.id)}>
-          <span>
-            <strong>{item.name}</strong>
-            <small>{(item.rooms ?? []).length} {(item.rooms ?? []).length === 1 ? "room" : "rooms"}</small>
-          </span>
-          <span class="section-label">Enter</span>
-        </button>
-      {/each}
+{#if page === "lobby"}
+  <header class="mast">
+    <div>
+      <p class="eyebrow">Lobby</p>
+      <h1 class="display">{hotelName}</h1>
+      <p class="lede">First floor. You enter here.</p>
+    </div>
+    {#if onLeave}
+      <button class="btn" type="button" onclick={onLeave}>Leave</button>
     {/if}
+  </header>
+  <div class="actions">
+    <button class="btn primary" type="button" onclick={onFloors}>Floors</button>
+  </div>
+  {#if !viewing}
+    <form
+      class="row-form"
+      onsubmit={(event) => {
+        event.preventDefault();
+        run(async () => {
+          await renameHotel(hotelDraft);
+          hotelDraft = "";
+        });
+      }}
+    >
+      <label>
+        <span>Hotel name</span>
+        <input bind:value={hotelDraft} maxlength="48" placeholder={hotelName} />
+      </label>
+      <button class="btn" type="submit" disabled={pending || !hotelDraft.trim()}>Rename</button>
+    </form>
+  {/if}
+{:else if page === "floors"}
+  <header class="mast">
+    <div>
+      <p class="eyebrow">{hotelName}</p>
+      <h1 class="colony-name">Floors</h1>
+      <p class="lede">The lobby, then the hallways.</p>
+    </div>
+    <button class="btn" type="button" onclick={onLobby}>Lobby</button>
+  </header>
+  <section class="register-list" aria-label="Floors">
+    <button class="hotel-row" type="button" onclick={onLobby}>
+      <span>
+        <strong>Lobby</strong>
+        <small>First floor</small>
+      </span>
+      <span class="section-label">Enter</span>
+    </button>
+    {#each floors.filter((item) => item.level > 1) as item (item.id)}
+      <button class="hotel-row" type="button" onclick={() => onEnterFloor(item.id)}>
+        <span>
+          <strong>{item.name}</strong>
+          <small>{(item.rooms ?? []).length} {(item.rooms ?? []).length === 1 ? "room" : "rooms"}</small>
+        </span>
+        <span class="section-label">Enter</span>
+      </button>
+    {/each}
   </section>
   {#if !viewing}
     <form
@@ -76,12 +113,20 @@
     >
       <label>
         <span>Add a floor</span>
-        <input bind:value={floorName} maxlength="48" placeholder="Second Floor" />
+        <input bind:value={floorName} maxlength="48" placeholder="Third Floor" />
       </label>
       <button class="btn primary" type="submit" disabled={pending}>Add floor</button>
     </form>
   {/if}
-{:else}
+{:else if floor}
+  <header class="mast">
+    <div>
+      <p class="eyebrow">{hotelName}</p>
+      <h1 class="colony-name">{floor.name}</h1>
+      <p class="lede">A hallway. Rooms only. No chat and no board.</p>
+    </div>
+    <button class="btn" type="button" onclick={onBack}>Floors</button>
+  </header>
   {#if !viewing}
     <form
       class="row-form"

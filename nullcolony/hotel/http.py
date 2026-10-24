@@ -15,7 +15,7 @@ from urllib.parse import parse_qs, urlparse
 from nullcolony.listen import serve as listen
 from nullcolony.hotel.network import handle as mcp_handle
 from nullcolony.hotel.model import DOORS
-from nullcolony.hotel.presence import identity, start as start_presence
+from nullcolony.hotel.presence import identity, rename as rename_hotel, start as start_presence
 from nullcolony.hotel.store import ColonyError, Store
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -52,13 +52,17 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         path = urlparse(self.path).path
         if path == "/api/state":
-            self._json(200, STORE.snapshot())
+            body = STORE.snapshot()
+            body["hotel"] = identity()["name"]
+            self._json(200, body)
             return
         if path == "/api/rooms":
             if not self._keeper():
                 self._json(401, {"error": "The keeper has not unlocked this window."})
                 return
-            self._json(200, STORE.keeper())
+            body = STORE.keeper()
+            body["hotel"] = identity()["name"]
+            self._json(200, body)
             return
         parts = [part for part in path.split("/") if part]
         if len(parts) == 3 and parts[:2] == ["api", "colonies"]:
@@ -101,6 +105,14 @@ class Handler(BaseHTTPRequestHandler):
         parts = [part for part in path.split("/") if part]
         body = self._body()
         try:
+            if parts == ["api", "hotel"]:
+                if not self._keeper():
+                    raise ColonyError("Guests cannot open a room.", 401)
+                if not isinstance(body, dict):
+                    raise ColonyError("The body was not a JSON object.")
+                record = rename_hotel(str(body.get("name") or ""))
+                self._json(200, {"name": record["name"]})
+                return
             if parts == ["api", "floors"]:
                 if not self._keeper():
                     raise ColonyError("Guests cannot open a room.", 401)

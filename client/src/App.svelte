@@ -6,7 +6,10 @@
   import { enterHotelRoom, getHotel, getHotels, heldKeys } from "./register/api.js";
 
   let mode = $state("boot");
+  let hotelName = $state("");
   let floors = $state([]);
+  let page = $state("lobby");
+  let regPage = $state("lobby");
   let floorId = $state(null);
   let roomId = $state(null);
   let regFloorId = $state(null);
@@ -47,10 +50,14 @@
   async function loadKeeper() {
     try {
       const data = await getState();
+      hotelName = data.hotel || hotelName;
       floors = data.floors || [];
       const rooms = floors.flatMap((item) => item.rooms ?? []);
       if (roomId && !rooms.some((item) => item.id === roomId)) roomId = null;
-      if (floorId && !floors.some((item) => item.id === floorId)) floorId = null;
+      if (floorId && !floors.some((item) => item.id === floorId)) {
+        floorId = null;
+        page = "floors";
+      }
       error = "";
       locked = false;
     } catch (err) {
@@ -133,35 +140,29 @@
         }}
       />
     {:else if hotelView}
-      <header class="mast">
-        <div>
-          <p class="mark">Nul<span>:</span>Y</p>
-          <h1 class="colony-name">{hotelView.hotel.name}</h1>
-          <p class="intent">{hotelView.hotel.public}</p>
-        </div>
-        <button
-          class="btn"
-          type="button"
-          onclick={() => {
-            hotelId = null;
-            hotelView = null;
-            remember(null, null);
-          }}
-        >
-          All hotels
-        </button>
-      </header>
-      {#if regFloors.length && regFloor}
+      {#if regPage === "floors"}
         <Hall
-          floor={regFloor}
+          page="floors"
+          hotelName={hotelView.hotel.name}
           floors={regFloors}
           viewing
-          onEnterFloor={(id) => (regFloorId = id)}
+          onLobby={() => (regPage = "lobby")}
+          onEnterFloor={(id) => {
+            regFloorId = id;
+            regPage = "hall";
+          }}
+        />
+      {:else if regPage === "hall" && regFloor && regFloor.level > 1}
+        <Hall
+          page="hall"
+          hotelName={hotelView.hotel.name}
+          floor={regFloor}
+          viewing
+          onBack={() => (regPage = "floors")}
           onOpenRoom={(id) => {
             lobbyId = id;
             remember(hotelId, id);
           }}
-          onBack={regFloor.level > 1 ? () => (regFloorId = null) : undefined}
           onTryKey={async (key) => {
             error = "";
             entering = true;
@@ -179,9 +180,18 @@
         />
         {#if error}<p class="error">{error}</p>{/if}
       {:else}
-      <section class="register-list" aria-label="Rooms">
-        <p class="hint">This hotel has not sent its floors.</p>
-      </section>
+        <Hall
+          page="lobby"
+          hotelName={hotelView.hotel.name}
+          viewing
+          onFloors={() => (regPage = "floors")}
+          onLeave={() => {
+            hotelId = null;
+            hotelView = null;
+            regPage = "lobby";
+            remember(null, null);
+          }}
+        />
       {/if}
     {:else}
       <header class="mast">
@@ -203,6 +213,8 @@
               type="button"
               onclick={() => {
                 hotelId = hotel.id;
+                regPage = "lobby";
+                regFloorId = null;
                 remember(hotel.id, null);
                 loadRegister();
               }}
@@ -253,15 +265,29 @@
         loadKeeper();
       }}
     />
-  {:else if currentFloor}
+  {:else if page === "floors"}
     <Hall
-      floor={currentFloor}
+      page="floors"
+      {hotelName}
       {floors}
-      onEnterFloor={(id) => (floorId = id)}
-      onOpenRoom={(id) => (roomId = id)}
-      onBack={currentFloor.level > 1 ? () => (floorId = null) : undefined}
+      onLobby={() => (page = "lobby")}
+      onEnterFloor={(id) => {
+        floorId = id;
+        page = "hall";
+      }}
       onChanged={loadKeeper}
     />
+  {:else if page === "hall" && currentFloor && currentFloor.level > 1}
+    <Hall
+      page="hall"
+      {hotelName}
+      floor={currentFloor}
+      onBack={() => (page = "floors")}
+      onOpenRoom={(id) => (roomId = id)}
+      onChanged={loadKeeper}
+    />
+  {:else}
+    <Hall page="lobby" {hotelName} onFloors={() => (page = "floors")} />
   {/if}
 </main>
 

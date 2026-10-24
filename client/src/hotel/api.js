@@ -7,6 +7,8 @@ export async function getState() {
   return data;
 }
 
+export const renameHotel = (name) => request("/api/hotel", { method: "POST", body: { name } });
+
 export const addFloor = (name) => request("/api/floors", { method: "POST", body: { name } });
 
 export const renameFloor = (id, name) =>
