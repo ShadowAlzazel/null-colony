@@ -64,7 +64,7 @@ Colony state is saved in `nullcolony/state.json`. The hotel's id is `nullcolony/
 ## Tests
 
 ```bash
-python3 -m unittest nullcolony.test_colony
+python3 -m unittest nullcolony.test_colony nullcolony.test_register nullcolony.test_listen
 ```
 
 ## The endpoint
