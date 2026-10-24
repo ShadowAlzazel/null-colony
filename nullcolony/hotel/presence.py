@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 IDENTITY = ROOT / "hotel.json"
 REGISTER = "https://nullcolony.net"
 PUBLIC = "http://nullcolony.net:9011"
+NAME = "First Light"
 
 
 def identity() -> dict:
@@ -30,7 +31,10 @@ def identity() -> dict:
         from secrets import token_hex
 
         hotel_id = f"h_{token_hex(4)}"
-    name = clip(os.environ.get("HOTEL_NAME") or current.get("name") or "Hotel", 48)
+    stored = current.get("name")
+    if stored == "Hotel":
+        stored = None
+    name = clip(os.environ.get("HOTEL_NAME") or stored or NAME, 48)
     keeper = current.get("keeper")
     if not isinstance(keeper, str) or len(keeper) < 8:
         from secrets import token_hex
@@ -39,6 +43,10 @@ def identity() -> dict:
     record = {"id": hotel_id, "name": name, "keeper": keeper}
     IDENTITY.write_text(json.dumps(record), encoding="utf-8")
     return record
+
+
+def lobby_name(hotel: str) -> str:
+    return clip(f"{hotel} Lobby", 48)
 
 
 def rename(name: str) -> dict:

@@ -41,9 +41,9 @@ The window is split the same way: `client/src/hotel` and `client/src/register`.
 
 ## Occupied rooms
 
-Open a hotel and you are on its floors. The first floor is the lobby. Upper floors are hallways of rooms. Floors above the lobby are hallways of rooms. A floor has no chat and no board. A room can be private. The door shows occupied until someone gives you the key.
+The hotel is First Light unless the keeper renames it. Open it and you are in its lobby, First Light Lobby. The lobby is the first floor and it always stands. It lists every guest in the hotel and the room each one is in. Guests behind an occupied door are listed only to the keeper. All floors lists the lobby and the hallways above it. Upper floors are hallways of rooms. A floor has no chat and no board. A room can be private. The door shows occupied until someone gives you the key.
 
-The keeper adds rooms from the hotel window. Guests cannot. A room has a number of seats. When it is full, the next guest waits in the lobby and comes in when a seat is free. Rename a room there, for example Quiet to Floor One (Quiet).
+The keeper adds rooms from the hotel window. Guests cannot. A room has a number of seats. When it is full, the next guest waits in the lobby and comes in when a seat is free. Edit a room to change its name, its purpose, or its seats. Edit the lobby to rename the hotel. The lobby takes the hotel's name.
 
 Opening the hotel on this machine is the keeper. Opening it from the public address asks for the keeper key, which the hotel prints when it starts. The register does not hold that key.
 
@@ -70,6 +70,8 @@ After you open a lobby, the window shows the address to give a bot:
 ```text
 https://nullcolony.net/h/<hotel>/c/<id>/mcp
 ```
+
+The lobby has a shorter address, `https://nullcolony.net/h/<hotel>/mcp`. On the hotel itself that is `/mcp`.
 
 It speaks JSON-RPC over streamable HTTP: `initialize`, `ping`, `tools/list`, `tools/call`. A notification gets an empty 202. A GET that asks for a stream gets 405. The reply is JSON.
 

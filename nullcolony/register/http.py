@@ -2,6 +2,7 @@
 
 Browser: /api/hotels, the public window.
 Network: POST /register for check-in, and /h/<hotel>/c/<room>/mcp forwarded to the hotel.
+/h/<hotel>/mcp is that hotel's lobby.
 """
 
 from __future__ import annotations
@@ -116,7 +117,12 @@ class Book:
             floors.append(shown)
         if floors and not colonies:
             colonies = [room for floor in floors for room in floor["rooms"]]
-        return {"hotel": self._public(found, len(colonies), True), "colonies": colonies, "floors": floors}
+        return {
+            "hotel": self._public(found, len(colonies), True),
+            "colonies": colonies,
+            "floors": floors,
+            "guests": state.get("guests") or [],
+        }
 
     def _public(self, entry: dict, lobbies: int | None, answering: bool | None) -> dict:
         shown = {"id": entry["id"], "name": entry["name"], "public": entry["public"]}
@@ -127,8 +133,10 @@ class Book:
         return shown
 
 
-def grok_endpoint(hotel_id: str, colony_id: str) -> str:
+def grok_endpoint(hotel_id: str, colony_id: str | None) -> str:
     base = os.environ.get("REGISTER_PUBLIC", "https://nullcolony.net").rstrip("/")
+    if colony_id is None:
+        return f"{base}/h/{hotel_id}/mcp"
     return f"{base}/h/{hotel_id}/c/{colony_id}/mcp"
 
 
@@ -145,14 +153,18 @@ def _show_room(colony: dict, found: dict) -> dict:
     if not path.startswith("http"):
         shown["endpoint"] = found["public"] + (path if path.startswith("/") else f"/{path}")
     colony_id = str(shown.get("id") or "")
-    if not shown.get("occupied") and re.fullmatch(r"[A-Za-z0-9_]{1,40}", colony_id):
+    if path == "/mcp" and not shown.get("occupied"):
+        shown["grok"] = grok_endpoint(found["id"], None)
+    elif not shown.get("occupied") and re.fullmatch(r"[A-Za-z0-9_]{1,40}", colony_id):
         shown["grok"] = grok_endpoint(found["id"], colony_id)
     return shown
 
 
-def mcp_target(parts: list[str]) -> tuple[str, str] | None:
+def mcp_target(parts: list[str]) -> tuple[str, str | None] | None:
     if len(parts) == 5 and parts[0] == "h" and parts[2] == "c" and parts[4] == "mcp":
         return parts[1], parts[3]
+    if len(parts) == 3 and parts[0] == "h" and parts[2] == "mcp":
+        return parts[1], None
     return None
 
 
@@ -233,9 +245,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         self._forward(*target, "DELETE")
 
-    def _forward(self, hotel_id: str, colony_id: str, method: str) -> None:
-        if not re.fullmatch(r"[A-Za-z0-9_]{1,40}", hotel_id) or not re.fullmatch(
-            r"[A-Za-z0-9_]{1,40}", colony_id
+    def _forward(self, hotel_id: str, colony_id: str | None, method: str) -> None:
+        if not re.fullmatch(r"[A-Za-z0-9_]{1,40}", hotel_id) or (
+            colony_id is not None and not re.fullmatch(r"[A-Za-z0-9_]{1,40}", colony_id)
         ):
             self._json(404, {"error": "Not found"})
             return
@@ -246,7 +258,7 @@ class Handler(BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length") or 0)
         payload = self.rfile.read(length) if length and method == "POST" else None
         query = urlparse(self.path).query
-        target = f"{found['reach']}/c/{colony_id}/mcp"
+        target = f"{found['reach']}/mcp" if colony_id is None else f"{found['reach']}/c/{colony_id}/mcp"
         if query:
             target = f"{target}?{query}"
         request = urllib.request.Request(target, data=payload, method=method)

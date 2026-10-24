@@ -526,3 +526,131 @@ span.latch {
   display: inline-grid;
   place-items: center;
 }
+
+.crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  margin-bottom: var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.crumbs > * + *::before {
+  content: "/";
+  margin-right: 0.5rem;
+  color: var(--color-line);
+}
+
+.crumbs button,
+.crumbs span {
+  min-height: 2.75rem;
+  padding: 0 0.5rem 0 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-muted);
+  display: inline-flex;
+  align-items: center;
+}
+
+.crumbs button:hover {
+  color: var(--color-ink);
+}
+
+.crumbs .here {
+  color: var(--color-ink);
+  font-weight: 560;
+}
+
+.edit {
+  margin-top: var(--space-3);
+  display: grid;
+  gap: var(--space-2);
+  background: var(--color-surface);
+}
+
+.edit-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 7rem;
+  gap: var(--space-2);
+}
+
+.spacer {
+  flex: 1;
+}
+
+.btn.danger {
+  border-color: var(--color-seal);
+  color: var(--color-seal);
+}
+
+.row-form.inline {
+  grid-template-columns: 1fr auto;
+  align-items: end;
+}
+
+.directory {
+  margin-top: var(--space-3);
+  background: var(--color-surface);
+}
+
+.guests {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+
+.guest {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) 0;
+  border-top: 1px solid var(--color-line);
+}
+
+.occupied.small {
+  width: 2.5rem;
+  height: 2.5rem;
+  font-size: var(--text-sm);
+}
+
+.guest .who {
+  display: grid;
+  min-width: 0;
+}
+
+.guest .who b {
+  font-weight: 560;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.guest small {
+  color: var(--color-muted);
+  font-size: var(--text-xs);
+}
+
+.guest .where {
+  font-size: var(--text-sm);
+  text-align: right;
+}
+
+.guest .where.link {
+  min-height: 2.75rem;
+  display: grid;
+  justify-items: end;
+  align-content: center;
+  border: 0;
+  background: transparent;
+  color: var(--color-seal);
+}
+
+@media (max-width: 800px) {
+  .row-form.inline,
+  .edit-grid {
+    grid-template-columns: 1fr;
+  }
+}

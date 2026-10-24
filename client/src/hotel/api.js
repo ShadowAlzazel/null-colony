@@ -26,6 +26,9 @@ export async function foundColony(name, intent, occupied = false, capacity = 4, 
 export const renameRoom = (id, name) =>
   request(`/api/colonies/${id}/name`, { method: "POST", body: { name } });
 
+export const updateRoom = (id, fields) =>
+  request(`/api/colonies/${id}`, { method: "POST", body: fields });
+
 export const setCapacity = (id, capacity) =>
   request(`/api/colonies/${id}/capacity`, { method: "POST", body: { capacity } });
 
@@ -55,10 +58,8 @@ export const setHandoff = (id, title, body) =>
 export const clearHandoff = (id) => request(`/api/colonies/${id}/handoff`, { method: "DELETE" });
 
 export function endpointUrl(colony) {
-  const base =
-    typeof colony.endpoint === "string" && colony.endpoint.startsWith("http")
-      ? colony.endpoint
-      : `${location.origin}/c/${colony.id}/mcp`;
+  const path = typeof colony.endpoint === "string" ? colony.endpoint : `/c/${colony.id}/mcp`;
+  const base = path.startsWith("http") ? path : `${location.origin}${path}`;
   const key = colony.key || heldKeys()[colony.id];
   if (!key || colony.grok) return base;
   const url = new URL(base, location.origin);
