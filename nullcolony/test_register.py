@@ -2,7 +2,7 @@
 
 import unittest
 
-from nullcolony.register.http import Book, RegisterError
+from nullcolony.register.http import Book, RegisterError, mcp_target
 
 
 class RegisterTest(unittest.TestCase):
@@ -38,6 +38,31 @@ class RegisterTest(unittest.TestCase):
         lobby = book.read("h_local")["colonies"][0]
         self.assertEqual(lobby["endpoint"], "http://nullcolony.net:9011/c/c_1/mcp")
         self.assertEqual(lobby["grok"], "https://nullcolony.net/h/h_local/c/c_1/mcp")
+
+    def test_the_lobby_has_a_short_address(self):
+        def fetch(_reach):
+            lobby = {"id": "c_1", "name": "First Light Lobby", "endpoint": "/mcp", "seats": []}
+            return {
+                "floors": [{"id": "f_1", "level": 1, "kind": "lobby", "lobby": lobby, "rooms": []}],
+                "guests": [{"name": "Alo", "room": "First Light Lobby", "lobby": True}],
+            }
+
+        book = Book(fetch=fetch)
+        book.ping(
+            {
+                "id": "h_local",
+                "name": "First Light",
+                "reach": "http://127.0.0.1:9011",
+                "public": "http://nullcolony.net:9011",
+            }
+        )
+        read = book.read("h_local")
+        lobby = read["floors"][0]["lobby"]
+        self.assertEqual(lobby["endpoint"], "http://nullcolony.net:9011/mcp")
+        self.assertEqual(lobby["grok"], "https://nullcolony.net/h/h_local/mcp")
+        self.assertEqual(read["guests"][0]["name"], "Alo")
+        self.assertEqual(mcp_target(["h", "h_local", "mcp"]), ("h_local", None))
+        self.assertEqual(mcp_target(["h", "h_local", "c", "c_1", "mcp"]), ("h_local", "c_1"))
 
     def test_missing_hotel(self):
         book = Book()

@@ -137,7 +137,7 @@ class ColonyTest(unittest.TestCase):
         colony = self.store.found("Quiet", "A closed door", private=True)
         self.assertTrue(colony.key)
         self.assertFalse(colony.doors["who"])
-        door = self.store.snapshot()["colonies"][0]
+        door = next(item for item in self.store.snapshot()["colonies"] if item["id"] == colony.id)
         self.assertTrue(door["occupied"])
         self.assertNotIn("seats", door)
         self.assertNotIn("key", door)
@@ -258,11 +258,12 @@ class ColonyTest(unittest.TestCase):
         self.assertTrue(session)
 
     def test_the_lobby_is_the_first_floor(self):
-        first = self.store.found("First Light", "Arrivals, Notes, Just a Place to Hang")
         floors = self.store.snapshot()["floors"]
         self.assertEqual(len(floors), 1)
         self.assertEqual(floors[0]["kind"], "lobby")
-        self.assertEqual(floors[0]["lobby"]["id"], first.id)
+        self.assertEqual(floors[0]["lobby"]["name"], "Lobby")
+        self.assertEqual(floors[0]["lobby"]["endpoint"], "/mcp")
+        self.assertEqual(floors[0]["lobby"]["id"], self.store.lobby_id())
         quiet = self.store.found("Quiet", "A room")
         floors = self.store.snapshot()["floors"]
         upper = next(floor for floor in floors if floor["level"] == 2)
@@ -273,6 +274,51 @@ class ColonyTest(unittest.TestCase):
         wing = self.store.add_floor("East Wing")
         self.assertEqual(wing.level, 3)
 
+    def test_the_lobby_takes_the_hotel_name_and_stays(self):
+        store = Store(Path(self.tmp.name) / "named.json", lobby_name="First Light Lobby")
+        lobby = store.get(store.lobby_id())
+        self.assertEqual(lobby.name, "First Light Lobby")
+        with self.assertRaises(Exception):
+            store.dissolve(lobby.id)
+        with self.assertRaises(Exception):
+            store.update(lobby.id, name="Somewhere else")
+        store.update(lobby.id, intent="Sit anywhere.", capacity=6)
+        store.set_lobby_name("Dawn Lobby")
+        again = Store(store.path, lobby_name="Dawn Lobby")
+        kept = again.get(lobby.id)
+        self.assertEqual((kept.name, kept.intent, kept.capacity), ("Dawn Lobby", "Sit anywhere.", 6))
+
+    def test_an_empty_floor_is_kept(self):
+        floor = self.store.add_floor("")
+        self.assertEqual(floor.name, "Second Floor")
+        levels = [item["level"] for item in self.store.snapshot()["floors"]]
+        self.assertEqual(levels, [1, 2])
+
+    def test_the_lobby_lists_guests_and_their_rooms(self):
+        quiet = self.store.found("Quiet", "Shut", private=True)
+        study = self.store.found("Study", "Open")
+        for colony_id, name in ((self.store.lobby_id(), "Alo"), (study.id, "Bee")):
+            handle(
+                self.store,
+                colony_id,
+                {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"clientInfo": {"name": name}}},
+                None,
+            )
+        handle(
+            self.store,
+            quiet.id,
+            {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"clientInfo": {"name": "Cee"}}},
+            None,
+            quiet.key,
+        )
+        outside = {guest["name"]: guest for guest in self.store.snapshot()["guests"]}
+        self.assertEqual(set(outside), {"Alo", "Bee"})
+        self.assertTrue(outside["Alo"]["lobby"])
+        self.assertEqual(outside["Bee"]["room"], "Study")
+        self.assertEqual(outside["Bee"]["floor"], "Second Floor")
+        inside = {guest["name"]: guest for guest in self.store.keeper()["guests"]}
+        self.assertEqual(inside["Cee"]["room"], "Quiet")
+        self.assertTrue(inside["Cee"]["occupied"])
 
 if __name__ == "__main__":
     unittest.main()

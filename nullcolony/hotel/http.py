@@ -1,7 +1,7 @@
 """Hotel process.
 
 Browser routes are the window: /api/state, /api/enter, /api/colonies.
-Network is MCP on /c/<id>/mcp. A private room is refused here, on the hotel, not only at the register.
+Network is MCP on /c/<id>/mcp. /mcp is the lobby. A private room is refused here, on the hotel, not only at the register.
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ from urllib.parse import parse_qs, urlparse
 from nullcolony.listen import serve as listen
 from nullcolony.hotel.network import handle as mcp_handle
 from nullcolony.hotel.model import DOORS
-from nullcolony.hotel.presence import identity, rename as rename_hotel, start as start_presence
+from nullcolony.hotel.presence import identity, lobby_name, rename as rename_hotel, start as start_presence
 from nullcolony.hotel.store import ColonyError, Store
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -37,7 +37,7 @@ MIME = {
     ".ico": "image/x-icon",
 }
 
-STORE = Store(STATE)
+STORE = Store(STATE, lobby_name=lobby_name(identity()["name"]))
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -48,6 +48,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_OPTIONS(self) -> None:
         self._send(204, b"", "text/plain")
+
+    def _parts(self) -> list[str]:
+        parts = [part for part in urlparse(self.path).path.split("/") if part]
+        if parts == ["mcp"]:
+            return ["c", STORE.lobby_id(), "mcp"]
+        return parts
 
     def do_GET(self) -> None:
         path = urlparse(self.path).path
@@ -64,7 +70,7 @@ class Handler(BaseHTTPRequestHandler):
             body["hotel"] = identity()["name"]
             self._json(200, body)
             return
-        parts = [part for part in path.split("/") if part]
+        parts = self._parts()
         if len(parts) == 3 and parts[:2] == ["api", "colonies"]:
             self._colony(parts[2])
             return
@@ -101,8 +107,7 @@ class Handler(BaseHTTPRequestHandler):
         self._file(path)
 
     def do_POST(self) -> None:
-        path = urlparse(self.path).path
-        parts = [part for part in path.split("/") if part]
+        parts = self._parts()
         body = self._body()
         try:
             if parts == ["api", "hotel"]:
@@ -111,6 +116,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(body, dict):
                     raise ColonyError("The body was not a JSON object.")
                 record = rename_hotel(str(body.get("name") or ""))
+                STORE.set_lobby_name(lobby_name(record["name"]))
                 self._json(200, {"name": record["name"]})
                 return
             if parts == ["api", "floors"]:
@@ -152,6 +158,15 @@ class Handler(BaseHTTPRequestHandler):
                     raise ColonyError("This room is occupied.", 401)
             if len(parts) >= 3 and parts[:2] == ["api", "colonies"] and not self._keeper():
                 raise ColonyError("Guests cannot open a room.", 401)
+            if len(parts) == 3 and parts[:2] == ["api", "colonies"]:
+                colony = STORE.update(
+                    parts[2],
+                    name=str(body["name"]) if "name" in body else None,
+                    intent=str(body["intent"]) if "intent" in body else None,
+                    capacity=body.get("capacity"),
+                )
+                self._json(200, colony.public())
+                return
             if len(parts) == 4 and parts[:2] == ["api", "colonies"] and parts[3] == "name":
                 colony = STORE.rename(parts[2], str(body.get("name", "")))
                 self._json(200, colony.public())
@@ -205,8 +220,7 @@ class Handler(BaseHTTPRequestHandler):
         self._json(404, {"error": "Not found"})
 
     def do_DELETE(self) -> None:
-        path = urlparse(self.path).path
-        parts = [part for part in path.split("/") if part]
+        parts = self._parts()
         try:
             if len(parts) == 3 and parts[0] == "c" and parts[2] == "mcp":
                 colony = STORE.get(parts[1])

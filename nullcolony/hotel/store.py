@@ -34,8 +34,9 @@ class ColonyError(Exception):
 
 
 class Store:
-    def __init__(self, path: Path | None = None):
+    def __init__(self, path: Path | None = None, lobby_name: str = "Lobby"):
         self.path = path
+        self.lobby_name = clip(lobby_name, 48) or "Lobby"
         self._lock = threading.Lock()
         self.colonies: dict[str, Colony] = {}
         self.floors: dict[str, Floor] = {}
@@ -121,6 +122,7 @@ class Store:
         return min(seated, key=lambda colony: colony.founded_at)
 
     def _ensure(self) -> bool:
+        """The lobby always stands. It is the first floor and it is one room."""
         changed = False
         if not any(floor.level == 1 for floor in self.floors.values()):
             lobby = Floor(id=self._id("f"), name="Lobby", level=1)
@@ -128,10 +130,18 @@ class Store:
             changed = True
         lobby = self._lobby_floor()
         on_lobby = [colony for colony in self.colonies.values() if colony.floor_id == lobby.id]
-        if not on_lobby and self.colonies:
-            oldest = min(self.colonies.values(), key=lambda colony: colony.founded_at)
-            oldest.floor_id = lobby.id
-            on_lobby = [oldest]
+        if not on_lobby:
+            colony_id = self._id("c")
+            room = Colony(
+                id=colony_id,
+                name=self.lobby_name,
+                slug=slugify(self.lobby_name),
+                intent="You enter here.",
+                founded_at=now(),
+                floor_id=lobby.id,
+            )
+            self.colonies[colony_id] = room
+            on_lobby = [room]
             changed = True
         if len(on_lobby) > 1:
             keep = min(on_lobby, key=lambda colony: colony.founded_at)
@@ -140,14 +150,10 @@ class Store:
                     continue
                 extra.floor_id = self._first_upper().id
             changed = True
-        for floor in list(self.floors.values()):
-            if floor.level == 1:
-                continue
-            if any(colony.floor_id == floor.id for colony in self.colonies.values()):
-                continue
-            if floor.name == _floor_name(floor.level):
-                del self.floors[floor.id]
-                changed = True
+        room = self._lobby_colony()
+        if room.name != self.lobby_name:
+            room.name = self.lobby_name
+            changed = True
         return changed
 
     def _tree(self, outside: bool) -> list[dict]:
@@ -157,14 +163,10 @@ class Store:
             rooms.sort(key=lambda colony: colony.name.lower())
             if floor.level == 1:
                 colony = self._lobby_colony()
-                floors.append(
-                    {
-                        **floor.public(),
-                        "kind": "lobby",
-                        "lobby": None if colony is None else (colony.outside() if outside else colony.public()),
-                        "rooms": [],
-                    }
-                )
+                shown = colony.outside() if outside else colony.public()
+                if not colony.private:
+                    shown["endpoint"] = "/mcp"
+                floors.append({**floor.public(), "kind": "lobby", "lobby": shown, "rooms": []})
                 continue
             floors.append(
                 {
@@ -175,17 +177,57 @@ class Store:
             )
         return floors
 
+    def _guests(self, outside: bool) -> list[dict]:
+        """Everyone in the hotel, and the room they are in. Occupied rooms stay shut to the outside."""
+        lobby = self._lobby_colony()
+        guests = []
+        for colony in self.colonies.values():
+            if outside and colony.private:
+                continue
+            floor = self.floors.get(colony.floor_id)
+            place = {
+                "room": colony.name,
+                "room_id": colony.id,
+                "floor": floor.name if floor else "",
+                "floor_id": colony.floor_id,
+                "level": floor.level if floor else 0,
+                "lobby": colony is lobby,
+                "occupied": colony.private,
+            }
+            for seat in colony.seats:
+                guests.append({**seat.public(), **place, "waiting": False})
+            for seat in colony.waiting:
+                guests.append({**seat.public(), **place, "waiting": True})
+        guests.sort(key=lambda guest: (not guest["lobby"], guest["level"], guest["room"].lower(), guest["arrived_at"]))
+        return guests
+
     def snapshot(self) -> dict:
         with self._lock:
             if self._ensure():
                 self._save()
-            return {"floors": self._tree(outside=True), "colonies": [colony.outside() for colony in self.colonies.values()]}
+            return {
+                "floors": self._tree(outside=True),
+                "colonies": [colony.outside() for colony in self.colonies.values()],
+                "guests": self._guests(outside=True),
+            }
 
     def keeper(self) -> dict:
         with self._lock:
             if self._ensure():
                 self._save()
-            return {"floors": self._tree(outside=False)}
+            return {"floors": self._tree(outside=False), "guests": self._guests(outside=False)}
+
+    def lobby_id(self) -> str:
+        with self._lock:
+            if self._ensure():
+                self._save()
+            return self._lobby_colony().id
+
+    def set_lobby_name(self, name: str) -> None:
+        with self._lock:
+            self.lobby_name = clip(name, 48) or "Lobby"
+            if self._ensure():
+                self._save()
 
     def add_floor(self, name: str = "") -> Floor:
         with self._lock:
@@ -222,8 +264,6 @@ class Store:
                     raise ColonyError("No floor there.", 404)
                 if floor.level == 1:
                     raise ColonyError("The lobby is the first floor. Rooms go on the floors above it.")
-            elif self._lobby_colony() is None:
-                floor = self._lobby_floor()
             else:
                 floor = self._first_upper()
             colony_id = self._id("c")
@@ -259,6 +299,8 @@ class Store:
     def dissolve(self, colony_id: str) -> None:
         with self._lock:
             self.get(colony_id)
+            if colony_id == self._lobby_colony().id:
+                raise ColonyError("The lobby stays. Rename the hotel to rename it.")
             del self.colonies[colony_id]
             self.sessions = {
                 key: value for key, value in self.sessions.items() if value[0] != colony_id
@@ -266,12 +308,25 @@ class Store:
             self._save()
 
     def rename(self, colony_id: str, name: str) -> Colony:
-        name = clip(name, 48)
-        if not name:
-            raise ColonyError("A room needs a name.")
+        return self.update(colony_id, name=name)
+
+    def update(self, colony_id: str, name: str | None = None, intent: str | None = None, capacity=None) -> Colony:
+        """The keeper's edit. Each field is optional. The lobby takes its name from the hotel."""
+        if name is not None:
+            name = clip(name, 48)
+            if not name:
+                raise ColonyError("A room needs a name.")
         with self._lock:
             colony = self.get(colony_id)
-            colony.name = name
+            if name is not None and name != colony.name:
+                if colony is self._lobby_colony():
+                    raise ColonyError("The lobby takes the hotel's name. Rename the hotel.")
+                colony.name = name
+            if intent is not None:
+                colony.intent = clip(intent, 160)
+            if capacity is not None:
+                colony.capacity = _capacity(capacity)
+                self._promote(colony)
             self._save()
             return colony
 

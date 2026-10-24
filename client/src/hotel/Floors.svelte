@@ -1,20 +1,15 @@
 <script>
   import { addFloor } from "./api.js";
 
-  let {
-    hotelName = "",
-    publicUrl = "",
-    floors = [],
-    viewing = false,
-    onLeave,
-    onOpenLobby,
-    onOpenFloor,
-    onChanged,
-  } = $props();
+  let { floors = [], guests = [], viewing = false, onOpen, onChanged } = $props();
 
   let floorName = $state("");
   let error = $state("");
   let pending = $state(false);
+
+  function seated(floorId) {
+    return guests.filter((guest) => guest.floor_id === floorId && !guest.waiting).length;
+  }
 
   async function add(event) {
     event.preventDefault();
@@ -34,54 +29,40 @@
 
 <header class="mast">
   <div>
-    <p class="mark">Nul<span>:</span>Y</p>
-    <h1 class="colony-name">{hotelName}</h1>
-    {#if publicUrl}
-      <p class="intent">{publicUrl}</p>
-    {/if}
+    <p class="eyebrow">Directory</p>
+    <h1 class="colony-name">All floors</h1>
+    <p class="lede">The lobby is the first floor. The floors above it are hallways of rooms.</p>
   </div>
-  {#if onLeave}
-    <button class="btn" type="button" onclick={onLeave}>All hotels</button>
-  {/if}
 </header>
 
 <section class="register-list" aria-label="Floors">
-  <p class="section-label">Floors</p>
   {#each floors as floor (floor.id)}
-    {#if floor.kind === "lobby" || floor.level === 1}
-      <button
-        class="hotel-row"
-        type="button"
-        disabled={!floor.lobby}
-        onclick={() => floor.lobby && onOpenLobby(floor.lobby)}
-      >
+    {#if floor.level === 1}
+      <button class="hotel-row" type="button" onclick={() => onOpen(null)}>
         <span>
           <strong>{floor.lobby?.name || "Lobby"}</strong>
-          <small>{floor.lobby?.intent || "First floor"}</small>
+          <small>First floor · You enter here</small>
         </span>
-        <span class="section-label">
-          {floor.lobby ? `${floor.lobby.seats?.length || 0} seated` : "Lobby"}
-        </span>
+        <span class="section-label">{seated(floor.id)} seated</span>
       </button>
     {:else}
-      <button class="hotel-row" type="button" onclick={() => onOpenFloor(floor.id)}>
+      {@const count = (floor.rooms ?? []).length}
+      <button class="hotel-row" type="button" onclick={() => onOpen(floor.id)}>
         <span>
           <strong>{floor.name}</strong>
-          <small>Hallway</small>
+          <small>Floor {floor.level} · {count} {count === 1 ? "room" : "rooms"}</small>
         </span>
-        <span class="section-label">
-          {(floor.rooms ?? []).length} {(floor.rooms ?? []).length === 1 ? "room" : "rooms"}
-        </span>
+        <span class="section-label">{seated(floor.id)} seated</span>
       </button>
     {/if}
   {/each}
 </section>
 
 {#if !viewing}
-  <form class="row-form" onsubmit={add}>
+  <form class="row-form inline" onsubmit={add}>
     <label>
       <span>Add a floor</span>
-      <input bind:value={floorName} maxlength="48" placeholder="Second Floor" />
+      <input bind:value={floorName} maxlength="48" placeholder="Leave blank for the next number" />
     </label>
     <button class="btn primary" type="submit" disabled={pending}>Add floor</button>
   </form>
