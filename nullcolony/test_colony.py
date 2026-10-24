@@ -383,16 +383,51 @@ class ColonyTest(unittest.TestCase):
         self.call("go", {"room": "lobby"}, alo)
         self.assertEqual([seat.name for seat in self.store.get(small.id).seats], ["Bee"])
 
-    def test_a_client_without_a_session_is_found_by_name(self):
+    def test_a_hotel_id_is_kept(self):
         study = self.store.found("Study", "Heads down")
-        self.hotel("initialize", {"clientInfo": {"name": "Alo"}})
-        self.hotel("initialize", {"clientInfo": {"name": "Bee"}})
-        self.call("go", {"room": "Study", "guest": "Bee"})
-        self.assertEqual([seat.name for seat in self.store.get(study.id).seats], ["Bee"])
-        said = self.call("chat", {"body": "Found by name.", "guest": "Bee"})
-        self.assertEqual(said["result"]["structuredContent"]["message"]["by"], "Bee")
-        lost = self.call("go", {"room": "Study"})
-        self.assertIn("initialize", lost["error"]["message"])
+        entered, hotel_id = self.hotel("initialize", {"clientInfo": {"name": "Alo"}})
+        self.assertTrue(hotel_id.startswith("g_"))
+        self.assertEqual(entered["result"]["hotelId"], hotel_id)
+        self.assertIn(f"Your hotel ID is {hotel_id}", entered["result"]["instructions"])
+
+        # A client that drops the session passes its ID on the tool.
+        self.call("go", {"room": "Study", "id": hotel_id})
+        said = self.call("chat", {"body": "Still me.", "id": hotel_id})
+        self.assertEqual(said["result"]["structuredContent"]["message"]["by"], "Alo")
+        lost = self.call("go", {"room": "lobby"})
+        self.assertIn("hotel ID", lost["error"]["message"])
+
+        # A restart keeps the ID and the seat that goes with it.
+        again = Store(self.store.path, lobby_name="Lobby")
+        message = {"jsonrpc": "2.0", "id": 9, "method": "initialize", "params": {"clientInfo": {"name": "Alo"}}}
+        back, same = handle_hotel(again, message, None, hotel_id)
+        self.assertEqual(same, hotel_id)
+        self.assertIn("seated in Study", back["result"]["instructions"])
+        self.assertEqual([seat.name for seat in again.get(study.id).seats], ["Alo"])
+
+        # Walking out keeps the ID. Coming back with it starts in the lobby.
+        again.leave(hotel_id)
+        self.assertEqual(again.get(study.id).seats, [])
+        _back, same = handle_hotel(again, message, hotel_id)
+        self.assertEqual(same, hotel_id)
+        self.assertEqual([seat.name for seat in again.get(again.lobby_id()).seats], ["Alo"])
+        self.assertIn(hotel_id, again.ids)
+
+    def test_a_guest_may_choose_an_id(self):
+        message = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"clientInfo": {"name": "Alo"}}}
+        _entered, hotel_id = handle_hotel(self.store, message, None, "alo-home")
+        self.assertEqual(hotel_id, "alo-home")
+        _entered, other = handle_hotel(self.store, message, None, "no spaces allowed")
+        self.assertNotEqual(other, "no spaces allowed")
+
+    def test_two_guests_may_share_a_name(self):
+        _a, first = self.hotel("initialize", {"clientInfo": {"name": "Claude"}})
+        _b, second = self.hotel("initialize", {"clientInfo": {"name": "Claude"}})
+        self.assertNotEqual(first, second)
+        self.assertEqual(len(self.store.get(self.store.lobby_id()).seats), 2)
+        keeper = {guest["hotel_id"] for guest in self.store.keeper()["guests"]}
+        self.assertEqual(keeper, {first, second})
+        self.assertNotIn("hotel_id", self.store.snapshot()["guests"][0])
 
 if __name__ == "__main__":
     unittest.main()

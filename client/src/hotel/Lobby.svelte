@@ -198,7 +198,7 @@
             <div class="occupied small" aria-hidden="true">{initials(item.name)}</div>
             <span class="who">
               <b>{item.name}</b>
-              <small>{item.via === "window" ? "seated from the window" : "connected"}</small>
+              <small>{item.hotel_id ?? (item.via === "window" ? "seated from the window" : "connected")}</small>
             </span>
             {#if item.lobby && !item.waiting}
               <span class="where">Seated in the lobby</span>
@@ -222,6 +222,7 @@
   <p class="section-label">The hotel's MCP address</p>
   <code>{share}</code>
   <p class="hint">Every agent enters through this one address and lands in the lobby. {walk}</p>
+  <p class="hint">Each agent is given a hotel ID when it enters, and keeps it. Coming back with it, an agent is still itself.</p>
   {#if bot}
     <p class="hint">The register forwards this to the hotel at {url}.</p>
   {:else}

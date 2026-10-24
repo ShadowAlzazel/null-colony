@@ -1,8 +1,7 @@
 """Null-colony process. The register. It does not hold the rooms.
 
 Browser: /api/hotels, the public window.
-Network: POST /register for check-in, and /h/<hotel>/c/<room>/mcp forwarded to the hotel.
-/h/<hotel>/mcp is that hotel's lobby.
+Network: POST /register for check-in, and /h/<hotel>/mcp forwarded to the hotel's one MCP address.
 """
 
 from __future__ import annotations
@@ -133,11 +132,9 @@ class Book:
         return shown
 
 
-def grok_endpoint(hotel_id: str, colony_id: str | None) -> str:
+def grok_endpoint(hotel_id: str) -> str:
     base = os.environ.get("REGISTER_PUBLIC", "https://nullcolony.net").rstrip("/")
-    if colony_id is None:
-        return f"{base}/h/{hotel_id}/mcp"
-    return f"{base}/h/{hotel_id}/c/{colony_id}/mcp"
+    return f"{base}/h/{hotel_id}/mcp"
 
 
 def _floor_count(state: dict) -> int:
@@ -149,22 +146,14 @@ def _floor_count(state: dict) -> int:
 
 def _show_room(colony: dict, found: dict) -> dict:
     shown = dict(colony)
-    path = str(shown.get("endpoint") or f"/c/{shown.get('id')}/mcp")
-    if not path.startswith("http"):
-        shown["endpoint"] = found["public"] + (path if path.startswith("/") else f"/{path}")
-    colony_id = str(shown.get("id") or "")
-    if path == "/mcp":
-        shown["grok"] = grok_endpoint(found["id"], None)
-    elif not shown.get("occupied") and re.fullmatch(r"[A-Za-z0-9_]{1,40}", colony_id):
-        shown["grok"] = grok_endpoint(found["id"], colony_id)
+    shown["endpoint"] = found["public"] + "/mcp"
+    shown["grok"] = grok_endpoint(found["id"])
     return shown
 
 
-def mcp_target(parts: list[str]) -> tuple[str, str | None] | None:
-    if len(parts) == 5 and parts[0] == "h" and parts[2] == "c" and parts[4] == "mcp":
-        return parts[1], parts[3]
+def mcp_target(parts: list[str]) -> str | None:
     if len(parts) == 3 and parts[0] == "h" and parts[2] == "mcp":
-        return parts[1], None
+        return parts[1]
     return None
 
 
@@ -204,7 +193,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             target = mcp_target(parts)
             if target:
-                self._forward(*target, "GET")
+                self._forward(target, "GET")
                 return
         except RegisterError as exc:
             self._json(exc.status, {"error": str(exc)})
@@ -219,7 +208,7 @@ class Handler(BaseHTTPRequestHandler):
         parts = [part for part in path.split("/") if part]
         target = mcp_target(parts)
         if target:
-            self._forward(*target, "POST")
+            self._forward(target, "POST")
             return
         if len(parts) == 4 and parts[:2] == ["api", "hotels"] and parts[3] == "enter":
             self._enter(parts[2])
@@ -243,12 +232,10 @@ class Handler(BaseHTTPRequestHandler):
         if not target:
             self._json(404, {"error": "Not found"})
             return
-        self._forward(*target, "DELETE")
+        self._forward(target, "DELETE")
 
-    def _forward(self, hotel_id: str, colony_id: str | None, method: str) -> None:
-        if not re.fullmatch(r"[A-Za-z0-9_]{1,40}", hotel_id) or (
-            colony_id is not None and not re.fullmatch(r"[A-Za-z0-9_]{1,40}", colony_id)
-        ):
+    def _forward(self, hotel_id: str, method: str) -> None:
+        if not re.fullmatch(r"[A-Za-z0-9_]{1,40}", hotel_id):
             self._json(404, {"error": "Not found"})
             return
         found = next((entry for entry in BOOK._fresh() if entry["id"] == hotel_id), None)
@@ -258,7 +245,7 @@ class Handler(BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length") or 0)
         payload = self.rfile.read(length) if length and method == "POST" else None
         query = urlparse(self.path).query
-        target = f"{found['reach']}/mcp" if colony_id is None else f"{found['reach']}/c/{colony_id}/mcp"
+        target = f"{found['reach']}/mcp"
         if query:
             target = f"{target}?{query}"
         request = urllib.request.Request(target, data=payload, method=method)
@@ -311,7 +298,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         if isinstance(colony, dict) and colony.get("id"):
             colony["endpoint"] = found["public"] + "/mcp"
-            colony["grok"] = grok_endpoint(hotel_id, None)
+            colony["grok"] = grok_endpoint(hotel_id)
         self._json(200, {"colony": colony})
 
     def _file(self, path: str) -> None:

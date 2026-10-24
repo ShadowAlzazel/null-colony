@@ -1,9 +1,9 @@
 """Hotel process.
 
 Browser routes are the window: /api/state, /api/enter, /api/colonies.
-Network is MCP on /mcp, the hotel's one address. A guest enters the lobby there and walks to
-rooms with go. /c/<id>/mcp still answers for older guests. A private room is refused here, on the
-hotel, not only at the register.
+Network is MCP on /mcp, the hotel's one address. A guest enters the lobby there, is given a
+hotel ID, and walks to rooms with go. A private room is refused here, on the hotel, not only at
+the register.
 """
 
 from __future__ import annotations
@@ -15,8 +15,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from nullcolony.listen import serve as listen
-from nullcolony.hotel.network import handle as mcp_handle, handle_hotel
-from nullcolony.hotel.model import DOORS
+from nullcolony.hotel.network import handle_hotel
 from nullcolony.hotel.presence import identity, lobby_name, rename as rename_hotel, start as start_presence
 from nullcolony.hotel.store import ColonyError, Store
 
@@ -89,34 +88,7 @@ class Handler(BaseHTTPRequestHandler):
                 },
             )
             return
-        if len(parts) == 3 and parts[0] == "c" and parts[2] == "mcp":
-            accept = self.headers.get("Accept") or ""
-            if "text/event-stream" in accept:
-                self.send_response(405)
-                self.send_header("Allow", "POST, DELETE, OPTIONS")
-                self.send_header("Content-Length", "0")
-                self.end_headers()
-                return
-            colony_id = parts[1]
-            try:
-                colony = STORE.get(colony_id)
-                if not STORE.key_ok(colony, self._presented_key()):
-                    self._json(401, {"error": "This room is occupied."})
-                    return
-            except ColonyError as exc:
-                self._json(exc.status, {"error": str(exc)})
-                return
-            self._json(
-                200,
-                {
-                    "colony": colony.name,
-                    "endpoint": colony.public()["endpoint"],
-                    "speak": "POST JSON-RPC. initialize, tools/list, tools/call.",
-                    "doors": [door for door in DOORS if colony.doors.get(door)],
-                },
-            )
-            return
-        if parts and parts[0] in ("api", "c"):
+        if parts and parts[0] in ("api", "c", "mcp"):
             self._json(404, {"error": "Not found"})
             return
         self._file(path)
@@ -227,10 +199,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(200, hand.public())
                 return
             if parts == ["mcp"]:
-                self._mcp(None, body)
-                return
-            if len(parts) == 3 and parts[0] == "c" and parts[2] == "mcp":
-                self._mcp(parts[1], body)
+                self._mcp(body)
                 return
         except ColonyError as exc:
             self._json(exc.status, {"error": str(exc)})
@@ -241,15 +210,10 @@ class Handler(BaseHTTPRequestHandler):
         parts = self._parts()
         try:
             if parts == ["mcp"]:
-                session = self.headers.get("Mcp-Session-Id")
+                # The guest walks out. Their hotel ID is kept for when they come back.
+                session = self.headers.get("Mcp-Session-Id") or self._hotel_id()
                 if session:
                     STORE.leave(session)
-                self._send(204, b"", "text/plain")
-                return
-            if len(parts) == 3 and parts[0] == "c" and parts[2] == "mcp":
-                colony = STORE.get(parts[1])
-                if not STORE.key_ok(colony, self._presented_key()):
-                    raise ColonyError("This room is occupied.", 401)
                 self._send(204, b"", "text/plain")
                 return
             if len(parts) >= 3 and parts[:2] == ["api", "colonies"]:
@@ -275,15 +239,16 @@ class Handler(BaseHTTPRequestHandler):
             return
         self._json(404, {"error": "Not found"})
 
-    def _mcp(self, colony_id: str | None, body: dict) -> None:
-        """colony_id None is the hotel's one address."""
+    def _hotel_id(self) -> str:
+        query = parse_qs(urlparse(self.path).query)
+        return (query.get("id") or [""])[0].strip()
+
+    def _mcp(self, body: dict) -> None:
         session = self.headers.get("Mcp-Session-Id")
-        key = self._presented_key()
+        presented = self._hotel_id()
 
         def mcp_handle_for(item, current):
-            if colony_id is None:
-                return handle_hotel(STORE, item, current)
-            return mcp_handle(STORE, colony_id, item, current, key)
+            return handle_hotel(STORE, item, current, presented)
 
         if isinstance(body, list):
             responses = []

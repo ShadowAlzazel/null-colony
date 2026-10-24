@@ -40,6 +40,10 @@ class Store:
         self._lock = threading.Lock()
         self.colonies: dict[str, Colony] = {}
         self.floors: dict[str, Floor] = {}
+        # A hotel ID is the MCP session id. It is kept on disk, so a guest who comes back
+        # with it is still themselves. ids: who was given one. sessions: the seat they hold.
+        # waiters: the place they hold in a full room's queue. Both point at (room id, seat id).
+        self.ids: dict[str, dict] = {}
         self.sessions: dict[str, tuple[str, str]] = {}
         self.waiters: dict[str, tuple[str, str]] = {}
         if path and path.exists():
@@ -82,6 +86,13 @@ class Store:
             if hand:
                 colony.handoff = Handoff(**hand)
             self.colonies[colony.id] = colony
+        kept = raw.get("hotel_ids") or {}
+        self.ids = {key: dict(value) for key, value in (kept.get("ids") or {}).items()}
+        for table, held in ((self.sessions, "seats"), (self.waiters, "waiting")):
+            for key, (colony_id, seat_id) in (kept.get(held) or {}).items():
+                colony = self.colonies.get(colony_id)
+                if colony and any(seat.id == seat_id for seat in getattr(colony, held)):
+                    table[key] = (colony_id, seat_id)
 
     def _save(self) -> None:
         if not self.path:
@@ -89,9 +100,13 @@ class Store:
         payload = {
             "floors": [floor.public() for floor in self._ordered_floors()],
             "colonies": [colony.public() for colony in self.colonies.values()],
+            "hotel_ids": {
+                "ids": self.ids,
+                "seats": {key: list(value) for key, value in self.sessions.items()},
+                "waiting": {key: list(value) for key, value in self.waiters.items()},
+            },
         }
-        # public() is the on-disk shape too. Sessions are not kept: a restart
-        # drops endpoint guests, which is honest for a process that was down.
+        # public() is the on-disk shape too.
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_suffix(".json.tmp")
         tmp.write_text(json.dumps(payload, indent=2), encoding="utf-8")
@@ -178,6 +193,7 @@ class Store:
     def _guests(self, outside: bool) -> list[dict]:
         """Everyone in the hotel, and the room they are in. Occupied rooms stay shut to the outside."""
         lobby = self._lobby_colony()
+        held = {seat_id: key for table in (self.sessions, self.waiters) for key, (_room, seat_id) in table.items()}
         guests = []
         for colony in self.colonies.values():
             if outside and colony.private:
@@ -192,10 +208,12 @@ class Store:
                 "lobby": colony is lobby,
                 "occupied": colony.private,
             }
-            for seat in colony.seats:
-                guests.append({**seat.public(), **place, "waiting": False})
-            for seat in colony.waiting:
-                guests.append({**seat.public(), **place, "waiting": True})
+            for waiting, seats in ((False, colony.seats), (True, colony.waiting)):
+                for seat in seats:
+                    shown = {**seat.public(), **place, "waiting": waiting}
+                    if not outside and seat.id in held:
+                        shown["hotel_id"] = held[seat.id]
+                    guests.append(shown)
         guests.sort(key=lambda guest: (not guest["lobby"], guest["level"], guest["room"].lower(), guest["arrived_at"]))
         return guests
 
@@ -303,6 +321,9 @@ class Store:
             self.sessions = {
                 key: value for key, value in self.sessions.items() if value[0] != colony_id
             }
+            self.waiters = {
+                key: value for key, value in self.waiters.items() if value[0] != colony_id
+            }
             self._save()
 
     def rename(self, colony_id: str, name: str) -> Colony:
@@ -385,8 +406,14 @@ class Store:
             self._save()
             return colony, guest
 
+    def new_id(self) -> str:
+        return f"g_{secrets.token_hex(6)}"
+
     def arrive(self, colony_id: str, name: str, client: str, session_id: str | None) -> tuple[str, Seat | int, str | None]:
-        """A guest knocks. ('seat', seat, session) or ('wait', place, session)."""
+        """A guest knocks with their hotel ID. ('seat', seat, id) or ('wait', place, id).
+
+        A seat or a place in the queue belongs to an ID, not a name. Two guests may share a name.
+        """
         name = clip(name, 32)
         if not name:
             raise ColonyError("A guest needs a name.")
@@ -394,33 +421,29 @@ class Store:
         with self._lock:
             colony = self.get(colony_id)
             self._promote(colony)
-            for seat in colony.seats:
-                if seat.name == name:
-                    issued = session_id or f"m_{seat.id[2:]}"
-                    self.sessions[issued] = (colony_id, seat.id)
-                    self.waiters.pop(issued, None)
-                    self._save()
+            issued = session_id or self.new_id()
+            self.ids.setdefault(issued, {"name": name, "since": now()})
+            bound = self.sessions.get(issued)
+            if bound and bound[0] == colony_id:
+                seat = next((item for item in colony.seats if item.id == bound[1]), None)
+                if seat:
                     return "seat", seat, issued
+            waited = self.waiters.get(issued)
+            if waited and waited[0] == colony_id:
+                for index, person in enumerate(colony.waiting):
+                    if person.id == waited[1]:
+                        return "wait", index + 1, issued
             limit = min(MAX_SEATS, colony.capacity)
             if len(colony.seats) >= limit or colony.waiting:
-                for index, person in enumerate(colony.waiting):
-                    if person.name == name:
-                        place = index + 1
-                        break
-                else:
-                    if len(colony.waiting) >= 24:
-                        raise ColonyError("The lobby is full.")
-                    colony.waiting.append(
-                        Seat(id=self._id("s"), name=name, client=client, via="lobby", arrived_at=now())
-                    )
-                    place = len(colony.waiting)
-                issued = session_id or f"w_{secrets.token_hex(4)}"
-                self.waiters[issued] = (colony_id, name)
+                if len(colony.waiting) >= 24:
+                    raise ColonyError("The lobby is full.")
+                person = Seat(id=self._id("s"), name=name, client=client, via="lobby", arrived_at=now())
+                colony.waiting.append(person)
+                self.waiters[issued] = (colony_id, person.id)
                 self._save()
-                return "wait", place, issued
+                return "wait", len(colony.waiting), issued
             guest = Seat(id=self._id("s"), name=name, client=client, via="endpoint", arrived_at=now())
             colony.seats.append(guest)
-            issued = session_id or f"m_{guest.id[2:]}"
             self.sessions[issued] = (colony_id, guest.id)
             self._save()
             return "seat", guest, issued
@@ -453,23 +476,11 @@ class Store:
                 if seat:
                     return colony.id, seat.name, False
             waited = self.waiters.get(session_id)
-            if waited and waited[0] in self.colonies:
-                return waited[0], waited[1], True
+            colony = self.colonies.get(waited[0]) if waited else None
+            person = next((item for item in colony.waiting if item.id == waited[1]), None) if colony else None
+            if person:
+                return colony.id, person.name, True
             return None
-
-    def session_for(self, name: str | None = None) -> str | None:
-        """For a client that does not send its session back. By name, or the one guest in the hotel."""
-        with self._lock:
-            found = []
-            for session_id, (colony_id, seat_id) in self.sessions.items():
-                colony = self.colonies.get(colony_id)
-                seat = next((item for item in colony.seats if item.id == seat_id), None) if colony else None
-                if seat and (name is None or seat.name == name):
-                    found.append(session_id)
-            for session_id, (colony_id, waiter) in self.waiters.items():
-                if colony_id in self.colonies and (name is None or waiter == name):
-                    found.append(session_id)
-            return found[0] if len(found) == 1 else None
 
     def leave(self, session_id: str) -> None:
         """A guest walks out of the room they are in, or out of the queue for one."""
@@ -482,7 +493,7 @@ class Store:
             waited = self.waiters.pop(session_id, None)
             if waited and waited[0] in self.colonies:
                 colony = self.colonies[waited[0]]
-                colony.waiting = [seat for seat in colony.waiting if seat.name != waited[1]]
+                colony.waiting = [seat for seat in colony.waiting if seat.id != waited[1]]
             self._save()
 
     def find_room(self, query: str) -> Colony:
@@ -520,7 +531,7 @@ class Store:
             person.arrived_at = now()
             colony.seats.append(person)
             for session_id, bound in list(self.waiters.items()):
-                if bound == (colony.id, person.name):
+                if bound == (colony.id, person.id):
                     self.sessions[session_id] = (colony.id, person.id)
                     del self.waiters[session_id]
 
