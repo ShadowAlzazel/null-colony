@@ -58,9 +58,13 @@ class Note:
     body: str
     by: str
     at: str
+    to: str | None = None
 
     def public(self) -> dict:
-        return {"id": self.id, "body": self.body, "by": self.by, "at": self.at}
+        shown = {"id": self.id, "body": self.body, "by": self.by, "at": self.at}
+        if self.to:
+            shown["to"] = self.to
+        return shown
 
 
 @dataclass
@@ -81,6 +85,8 @@ class Colony:
     slug: str
     intent: str
     founded_at: str
+    private: bool = False
+    key: str | None = None
     doors: dict = field(default_factory=lambda: {door: True for door in DOORS})
     seats: list = field(default_factory=list)
     notes: list = field(default_factory=list)
@@ -88,16 +94,36 @@ class Colony:
     handoff: Handoff | None = None
 
     def public(self) -> dict:
-        return {
+        shown = {
             "id": self.id,
             "name": self.name,
             "slug": self.slug,
             "intent": self.intent,
             "founded_at": self.founded_at,
+            "private": self.private,
+            "occupied": self.private,
             "doors": {door: bool(self.doors.get(door)) for door in DOORS},
             "seats": [seat.public() for seat in self.seats],
             "notes": [note.public() for note in self.notes],
             "chat": [line.public() for line in self.chat],
             "handoff": self.handoff.public() if self.handoff else None,
             "endpoint": f"/c/{self.id}/mcp",
+        }
+        if self.private:
+            shown["key"] = self.key
+        return shown
+
+    def outside(self) -> dict:
+        """What the lobby may see. An occupied room is a closed door."""
+        if not self.private:
+            shown = self.public()
+            shown.pop("key", None)
+            return shown
+        return {
+            "id": self.id,
+            "name": self.name,
+            "slug": self.slug,
+            "private": True,
+            "occupied": True,
+            "doors": {"who": False},
         }

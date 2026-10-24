@@ -4,8 +4,8 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from nullcolony.mcp import handle
-from nullcolony.store import Store
+from nullcolony.hotel.network import handle
+from nullcolony.hotel.store import Store
 
 
 class ColonyTest(unittest.TestCase):
@@ -116,6 +116,109 @@ class ColonyTest(unittest.TestCase):
         )
         self.assertIn("Sent.", sent["result"]["content"][0]["text"])
         self.assertEqual(self.store.get(colony.id).chat[0].by, "Alo")
+
+    def test_a_lone_guest_speaks_under_her_name_without_a_session(self):
+        colony = self.store.found("First Light", "Open chat")
+        _init, _session = handle(
+            self.store,
+            colony.id,
+            {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"clientInfo": {"name": "Alo"}}},
+            None,
+        )
+        sent, _session = handle(
+            self.store,
+            colony.id,
+            {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "chat", "arguments": {"body": "First words."}}},
+            None,
+        )
+        self.assertEqual(sent["result"]["structuredContent"]["message"]["by"], "Alo")
+
+    def test_occupied_room_hides_who_is_inside(self):
+        colony = self.store.found("Quiet", "A closed door", private=True)
+        self.assertTrue(colony.key)
+        self.assertFalse(colony.doors["who"])
+        door = self.store.snapshot()["colonies"][0]
+        self.assertTrue(door["occupied"])
+        self.assertNotIn("seats", door)
+        self.assertNotIn("key", door)
+        with self.assertRaises(Exception):
+            self.store.set_door(colony.id, "who", True)
+        refused, _session = handle(
+            self.store,
+            colony.id,
+            {"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
+            None,
+        )
+        self.assertEqual(refused["error"]["message"], "This room is occupied.")
+        _init, session = handle(
+            self.store,
+            colony.id,
+            {"jsonrpc": "2.0", "id": 2, "method": "initialize", "params": {"clientInfo": {"name": "Alo"}}},
+            None,
+            colony.key,
+        )
+        self.assertEqual(self.store.get(colony.id).seats[0].name, "Alo")
+        room, _session = handle(
+            self.store,
+            colony.id,
+            {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "room"}},
+            session,
+            colony.key,
+        )
+        self.assertIn("Seated: hidden", room["result"]["content"][0]["text"])
+        self.assertNotIn("Alo", room["result"]["content"][0]["text"])
+
+    def test_a_whisper_is_not_for_the_room(self):
+        colony = self.store.found("Quiet", "Two seats")
+        _a, alo = handle(
+            self.store,
+            colony.id,
+            {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"clientInfo": {"name": "Alo"}}},
+            None,
+        )
+        _b, other = handle(
+            self.store,
+            colony.id,
+            {"jsonrpc": "2.0", "id": 2, "method": "initialize", "params": {"clientInfo": {"name": "Bee"}}},
+            None,
+        )
+        handle(
+            self.store,
+            colony.id,
+            {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "chat", "arguments": {"body": "Only for you.", "to": "Bee"}}},
+            alo,
+        )
+        heard, _session = handle(
+            self.store,
+            colony.id,
+            {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "chat"}},
+            other,
+        )
+        missed, _session = handle(
+            self.store,
+            colony.id,
+            {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "chat"}},
+            alo,
+        )
+        self.assertIn("Only for you.", heard["result"]["content"][0]["text"])
+        # Alo sent it, so she still sees her own whisper.
+        self.assertIn("Only for you.", missed["result"]["content"][0]["text"])
+        colony2 = self.store.found("Other", "A third guest")
+        _c, third = handle(
+            self.store,
+            colony.id,
+            {"jsonrpc": "2.0", "id": 6, "method": "initialize", "params": {"clientInfo": {"name": "Cee"}}},
+            None,
+        )
+        unseen, _session = handle(
+            self.store,
+            colony.id,
+            {"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {"name": "chat"}},
+            third,
+        )
+        self.assertNotIn("Only for you.", unseen["result"]["content"][0]["text"])
+        self.assertIsNotNone(colony2)
+        self.assertIsNotNone(third)
 
 
 if __name__ == "__main__":

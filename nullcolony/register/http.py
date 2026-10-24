@@ -1,4 +1,8 @@
-"""The public register. Hotels check in. This process only renders them."""
+"""Null-colony process. The register. It does not hold the rooms.
+
+Browser: /api/hotels, the public window.
+Network: POST /register for check-in, and /h/<hotel>/c/<room>/mcp forwarded to the hotel.
+"""
 
 from __future__ import annotations
 
@@ -14,9 +18,9 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from nullcolony.listen import serve as listen
-from nullcolony.model import clip
+from nullcolony.hotel.model import clip
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 DIST = ROOT / "client" / "dist"
 PUBLIC = ROOT / "public"
 TTL = 20
@@ -109,7 +113,7 @@ class Book:
             if not path.startswith("http"):
                 shown["endpoint"] = found["public"] + (path if path.startswith("/") else f"/{path}")
             colony_id = str(shown.get("id") or "")
-            if re.fullmatch(r"[A-Za-z0-9_]{1,40}", colony_id):
+            if not shown.get("occupied") and re.fullmatch(r"[A-Za-z0-9_]{1,40}", colony_id):
                 shown["grok"] = grok_endpoint(found["id"], colony_id)
             colonies.append(shown)
         return {"hotel": self._public(found, len(colonies), True), "colonies": colonies}
@@ -187,6 +191,9 @@ class Handler(BaseHTTPRequestHandler):
         if target:
             self._forward(*target, "POST")
             return
+        if len(parts) == 4 and parts[:2] == ["api", "hotels"] and parts[3] == "enter":
+            self._enter(parts[2])
+            return
         if parts not in (["api", "hotels", "ping"], ["register"]):
             self._json(404, {"error": "Not found"})
             return
@@ -220,12 +227,12 @@ class Handler(BaseHTTPRequestHandler):
             return
         length = int(self.headers.get("Content-Length") or 0)
         payload = self.rfile.read(length) if length and method == "POST" else None
-        request = urllib.request.Request(
-            f"{found['reach']}/c/{colony_id}/mcp",
-            data=payload,
-            method=method,
-        )
-        for key in ("Content-Type", "Accept", "Mcp-Session-Id", "Authorization"):
+        query = urlparse(self.path).query
+        target = f"{found['reach']}/c/{colony_id}/mcp"
+        if query:
+            target = f"{target}?{query}"
+        request = urllib.request.Request(target, data=payload, method=method)
+        for key in ("Content-Type", "Accept", "Mcp-Session-Id", "Authorization", "X-Colony-Key"):
             value = self.headers.get(key)
             if value:
                 request.add_header(key, value)
@@ -239,6 +246,44 @@ class Handler(BaseHTTPRequestHandler):
             return
         content_type = headers.get("Content-Type") or "application/octet-stream"
         self._send(status, body, content_type, session=headers.get("Mcp-Session-Id"))
+
+    def _enter(self, hotel_id: str) -> None:
+        found = next((entry for entry in BOOK._fresh() if entry["id"] == hotel_id), None)
+        if not found:
+            self._json(404, {"error": "That hotel is not registered."})
+            return
+        length = int(self.headers.get("Content-Length") or 0)
+        try:
+            body = json.loads(self.rfile.read(length).decode("utf-8") if length else "{}")
+        except json.JSONDecodeError:
+            self._json(400, {"error": "The body was not JSON."})
+            return
+        key = str(body.get("key") or "").strip()
+        request = urllib.request.Request(
+            f"{found['reach']}/api/enter",
+            data=json.dumps({"key": key}).encode("utf-8"),
+            headers={"content-type": "application/json", "accept": "application/json"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=8) as response:
+                colony = json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode("utf-8", "replace")
+            try:
+                message = json.loads(detail).get("error") or "That key does not open a room."
+            except json.JSONDecodeError:
+                message = "That key does not open a room."
+            self._json(exc.code, {"error": message})
+            return
+        except (OSError, urllib.error.URLError, TimeoutError):
+            self._json(502, {"error": "The hotel did not answer."})
+            return
+        if isinstance(colony, dict) and colony.get("id") and key:
+            from urllib.parse import quote
+
+            colony["grok"] = grok_endpoint(hotel_id, str(colony["id"])) + "?key=" + quote(key, safe="")
+        self._json(200, {"colony": colony})
 
     def _file(self, path: str) -> None:
         if path == "/favicon.svg" and (PUBLIC / "favicon.svg").is_file():

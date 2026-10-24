@@ -7,7 +7,7 @@ import secrets
 import threading
 from pathlib import Path
 
-from nullcolony.model import CLIENTS, DOORS, Colony, Handoff, Note, Seat, clip, now, slugify
+from nullcolony.hotel.model import CLIENTS, DOORS, Colony, Handoff, Note, Seat, clip, now, slugify
 
 MAX_SEATS = 12
 MAX_NOTES = 40
@@ -41,8 +41,12 @@ class Store:
                 slug=item["slug"],
                 intent=item.get("intent", ""),
                 founded_at=item.get("founded_at") or now(),
-                doors={door: bool(item.get("doors", {}).get(door, True)) for door in DOORS},
+                private=bool(item.get("private")),
+                key=item.get("key"),
+                doors={door: bool(item.get("doors", {}).get(door, door != "who" or not item.get("private"))) for door in DOORS},
             )
+            if colony.private:
+                colony.doors["who"] = False
             for seat in item.get("seats", []):
                 colony.seats.append(Seat(**seat))
             for note in item.get("notes", []):
@@ -78,9 +82,9 @@ class Store:
 
     def snapshot(self) -> dict:
         with self._lock:
-            return {"colonies": [colony.public() for colony in self.colonies.values()]}
+            return {"colonies": [colony.outside() for colony in self.colonies.values()]}
 
-    def found(self, name: str, intent: str) -> Colony:
+    def found(self, name: str, intent: str, private: bool = False) -> Colony:
         name = clip(name, 48)
         if not name:
             raise ColonyError("A colony needs a name.")
@@ -100,6 +104,9 @@ class Store:
                 slug=slug,
                 intent=intent,
                 founded_at=now(),
+                private=private,
+                key=f"{slug}-{secrets.token_hex(4)}" if private else None,
+                doors={door: not (private and door == "who") for door in DOORS},
             )
             self.colonies[colony_id] = colony
             self._save()
@@ -125,9 +132,26 @@ class Store:
             raise ColonyError("That is not a door.")
         with self._lock:
             colony = self.get(colony_id)
+            if colony.private and door == "who" and open_:
+                raise ColonyError("The who door stays shut. This room is occupied.")
             colony.doors[door] = bool(open_)
             self._save()
             return colony
+
+    def by_key(self, key: str) -> Colony:
+        secret = key.strip()
+        if not secret:
+            raise ColonyError("This room is occupied.", 401)
+        with self._lock:
+            for colony in self.colonies.values():
+                if colony.private and colony.key == secret:
+                    return colony
+        raise ColonyError("That key does not open a room.", 404)
+
+    def key_ok(self, colony: Colony, key: str | None) -> bool:
+        if not colony.private:
+            return True
+        return bool(key) and colony.key == key.strip()
 
     def seat(self, colony_id: str, name: str, client: str, via: str) -> tuple[Colony, Seat]:
         name = clip(name, 32)
@@ -199,16 +223,19 @@ class Store:
             self._save()
             return note
 
-    def say(self, colony_id: str, body: str, by: str, *, guest: bool) -> Note:
+    def say(self, colony_id: str, body: str, by: str, *, guest: bool, to: str = "") -> Note:
         body = clip(body, 280)
         if not body:
             raise ColonyError("A message needs words.")
         by = clip(by, 32) or "keeper"
+        whispered = clip(to, 32)
         with self._lock:
             colony = self.get(colony_id)
             if guest and not colony.doors.get("chat"):
                 raise ColonyError("The chat is shut.")
-            line = Note(id=self._id("m"), body=body, by=by, at=now())
+            if whispered and whispered not in {seat.name for seat in colony.seats}:
+                raise ColonyError("No one seated by that name.")
+            line = Note(id=self._id("m"), body=body, by=by, at=now(), to=whispered or None)
             colony.chat.append(line)
             if len(colony.chat) > MAX_CHAT:
                 colony.chat = colony.chat[-MAX_CHAT:]

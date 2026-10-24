@@ -2,7 +2,7 @@
 
 import unittest
 
-from nullcolony.register import Book, RegisterError
+from nullcolony.register.http import Book, RegisterError
 
 
 class RegisterTest(unittest.TestCase):

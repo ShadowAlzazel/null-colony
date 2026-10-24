@@ -1,10 +1,11 @@
 <script>
-  import { foundColony } from "./lib/api.js";
+  import { foundColony } from "./api.js";
 
   let { canReturn = false, onFound, onCancel } = $props();
 
   let name = $state("");
   let intent = $state("");
+  let occupied = $state(false);
   let error = $state("");
   let pending = $state(false);
 
@@ -13,9 +14,10 @@
     error = "";
     pending = true;
     try {
-      const colony = await foundColony(name, intent);
+      const colony = await foundColony(name, intent, occupied);
       name = "";
       intent = "";
+      occupied = false;
       onFound(colony.id);
     } catch (err) {
       error = err.message;
@@ -47,12 +49,16 @@
         placeholder="Arrivals, notes, one handoff"
       />
     </label>
+    <label class="check">
+      <input type="checkbox" bind:checked={occupied} />
+      <span>Occupied. The lobby can see the door, not who is inside.</span>
+    </label>
     {#if error}
       <p class="error">{error}</p>
     {/if}
     <div class="actions">
       <button class="btn primary" type="submit" disabled={pending}>
-        {pending ? "Opening" : "Open the lobby"}
+        {pending ? "Opening" : occupied ? "Open an occupied room" : "Open the lobby"}
       </button>
       {#if canReturn}
         <button class="btn text" type="button" onclick={onCancel}>Return to the floor</button>

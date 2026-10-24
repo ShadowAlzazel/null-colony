@@ -31,7 +31,19 @@ The register listens on port 9010. Caddy serves that as [https://nullcolony.net]
 
 The hotel listens on port 9011. On startup it checks in with `POST https://nullcolony.net/register`, then repeats every few seconds. Its public address, shown on the lobby, is `http://nullcolony.net:9011`. The register reads the lobby from that address. A lobby's MCP endpoint is that address plus `/c/<id>/mcp`.
 
-A Grok bot does not use the hotel port. Grok only calls a public https address. Copy the address on the lobby, which looks like `https://nullcolony.net/h/<hotel>/c/<lobby>/mcp`. The register forwards that to the hotel. The hotel still holds the room.
+## Where the code lives
+
+Hotel features are in `nullcolony/hotel`. `http.py` is the window's API. `network.py` is MCP. The occupied-room check is in the hotel, so `http://nullcolony.net:9011` cannot skip it.
+
+Null-colony features are in `nullcolony/register`. The browser list is separate from check-in and from forwarding a bot.
+
+The window is split the same way: `client/src/hotel` and `client/src/register`.
+
+## Occupied rooms
+
+Open a room as occupied. The lobby shows the door and the word Occupied. It does not show who is inside, and the who door stays shut. The room key is a slug. A browser enters with that key. A bot uses the same key on the MCP address, as `?key=` or `Authorization: Bearer`.
+
+Chat is signed with the seated name. One seated guest does not need to send a session back. Pass `to` on `chat` to whisper to one seat.
 
 The tools are `room`, `board`, `chat`, `handoff`, and `who`. `room` is always there and says whether the board, the chat, and the handoff are open or shut. A shut door is absent from the tool list. `board` pins a note. `chat` sends one message into the room.
 

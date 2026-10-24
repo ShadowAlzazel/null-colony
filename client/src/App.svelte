@@ -1,8 +1,9 @@
 <script>
   import { onDestroy, onMount } from "svelte";
-  import Found from "./Found.svelte";
-  import Lobby from "./Lobby.svelte";
-  import { getHotel, getHotels, getState } from "./lib/api.js";
+  import Found from "./hotel/Found.svelte";
+  import Lobby from "./hotel/Lobby.svelte";
+  import { enterColony, getState } from "./hotel/api.js";
+  import { enterHotelRoom, getHotel, getHotels, heldKeys } from "./register/api.js";
 
   let mode = $state("boot");
   let colonies = $state([]);
@@ -15,6 +16,8 @@
   let hotelId = $state(null);
   let lobbyId = $state(null);
   let hotelView = $state(null);
+  let doorKey = $state("");
+  let entering = $state(false);
 
   let colony = $derived(colonies.find((item) => item.id === selected) ?? null);
   let others = $derived(colonies.filter((item) => item.id !== selected));
@@ -52,7 +55,22 @@
       const data = await getHotels();
       hotels = data.hotels;
       if (hotelId) {
-        hotelView = await getHotel(hotelId);
+        const view = await getHotel(hotelId);
+        const colonies = [];
+        for (const colony of view.colonies) {
+          const key = heldKeys()[colony.id];
+          if (colony.occupied && key) {
+            try {
+              colonies.push(await enterHotelRoom(hotelId, key));
+              continue;
+            } catch {
+              colonies.push(colony);
+              continue;
+            }
+          }
+          colonies.push(colony);
+        }
+        hotelView = { ...view, colonies };
         if (lobbyId && !hotelView.colonies.some((item) => item.id === lobbyId)) lobbyId = null;
       } else {
         hotelView = null;
@@ -124,6 +142,36 @@
           <p class="hint">This hotel has no lobbies yet.</p>
         {:else}
           {#each hotelView.colonies as item (item.id)}
+            {#if item.occupied && !item.key}
+              <form
+                class="hotel-row"
+                onsubmit={async (event) => {
+                  event.preventDefault();
+                  error = "";
+                  entering = true;
+                  try {
+                    const inside = await enterHotelRoom(hotelId, doorKey.trim());
+                    doorKey = "";
+                    lobbyId = inside.id;
+                    remember(hotelId, inside.id);
+                    await loadRegister();
+                  } catch (err) {
+                    error = err.message;
+                  } finally {
+                    entering = false;
+                  }
+                }}
+              >
+                <span>
+                  <strong>{item.name}</strong>
+                  <small>Occupied</small>
+                </span>
+                <span class="enter-key">
+                  <input bind:value={doorKey} placeholder="Room key" autocomplete="off" />
+                  <button class="btn" type="submit" disabled={entering || !doorKey.trim()}>Enter</button>
+                </span>
+              </form>
+            {:else}
             <button
               class="hotel-row"
               type="button"
@@ -136,8 +184,9 @@
                 <strong>{item.name}</strong>
                 {#if item.intent}<small>{item.intent}</small>{/if}
               </span>
-              <span class="section-label">{item.seats.length} seated</span>
+              <span class="section-label">{item.occupied ? "Occupied" : `${item.seats.length} seated`}</span>
             </button>
+            {/if}
           {/each}
         {/if}
       </section>
@@ -189,6 +238,39 @@
       }}
       onCancel={() => (founding = false)}
     />
+  {:else if colony.occupied && !colony.key}
+    <header class="mast">
+      <div>
+        <p class="mark">Nul<span>:</span>Y</p>
+        <h1 class="colony-name">{colony.name}</h1>
+        <p class="room-state">Occupied. The lobby cannot see who is inside.</p>
+      </div>
+    </header>
+    <form
+      class="row-form"
+      onsubmit={async (event) => {
+        event.preventDefault();
+        error = "";
+        entering = true;
+        try {
+          const inside = await enterColony(doorKey.trim());
+          doorKey = "";
+          selected = inside.id;
+          await loadKeeper();
+        } catch (err) {
+          error = err.message;
+        } finally {
+          entering = false;
+        }
+      }}
+    >
+      <label>
+        <span>Room key</span>
+        <input bind:value={doorKey} autocomplete="off" placeholder="Room key" />
+      </label>
+      <button class="btn primary" type="submit" disabled={entering || !doorKey.trim()}>Enter</button>
+    </form>
+    {#if error}<p class="error">{error}</p>{/if}
   {:else}
     <Lobby
       {colony}

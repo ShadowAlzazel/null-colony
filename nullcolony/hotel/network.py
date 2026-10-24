@@ -1,10 +1,10 @@
-"""One colony, one endpoint. Guests speak JSON-RPC here. They are not started."""
+"""Hotel network. MCP for bots. The occupied-room check lives here."""
 
 from __future__ import annotations
 
 from nullcolony import __version__
-from nullcolony.model import DOORS
-from nullcolony.store import ColonyError, Store
+from nullcolony.hotel.model import DOORS
+from nullcolony.hotel.store import ColonyError, Store
 
 PROTOCOL = "2025-03-26"
 OFFERED = {"2024-11-05", "2025-03-26", "2025-06-18"}
@@ -89,7 +89,7 @@ def _ok(req_id, result: dict) -> dict:
     return {"jsonrpc": "2.0", "id": req_id, "result": result}
 
 
-def handle(store: Store, colony_id: str, message: dict, session_id: str | None) -> tuple[dict | None, str | None]:
+def handle(store: Store, colony_id: str, message: dict, session_id: str | None, key: str | None = None) -> tuple[dict | None, str | None]:
     """Return (response, session id to set). Notifications return (None, None)."""
     if not isinstance(message, dict):
         return _error(None, -32600, "Invalid request"), None
@@ -107,6 +107,9 @@ def handle(store: Store, colony_id: str, message: dict, session_id: str | None) 
         colony = store.get(colony_id)
     except ColonyError as exc:
         return _error(req_id, -32004, str(exc)), None
+
+    if colony.private and not store.key_ok(colony, key):
+        return _error(req_id, -32002, "This room is occupied."), None
 
     if method == "notifications/initialized":
         return None, None
@@ -155,7 +158,7 @@ def handle(store: Store, colony_id: str, message: dict, session_id: str | None) 
         if door != "room" and not colony.doors.get(door):
             closed = {"note": "The board is shut.", "chat": "The chat is shut."}.get(door, "That door is shut.")
             return _error(req_id, -32002, closed), None
-        seat = store.session_seat(session_id, colony_id) if session_id else None
+        seat = _speaker_seat(store, colony, session_id)
         by = seat.name if seat else "guest"
         try:
             result = _call(store, colony_id, door, arguments, by)
@@ -173,18 +176,33 @@ def handle(store: Store, colony_id: str, message: dict, session_id: str | None) 
     return _error(req_id, -32601, "Method not found"), None
 
 
+def _speaker_seat(store: Store, colony, session_id: str | None):
+    """Grok does not send the session back. One seated guest still speaks as herself."""
+    if session_id:
+        seat = store.session_seat(session_id, colony.id)
+        if seat:
+            return seat
+    seated = [seat for seat in colony.seats if seat.via == "endpoint"]
+    if len(seated) == 1:
+        return seated[0]
+    return None
+
+
 def _instructions(colony) -> str:
     def word(door: str) -> str:
         return "open" if colony.doors.get(door) else "shut"
 
+    occupied = " This room is occupied. The lobby cannot see who is inside." if colony.private else ""
     return (
-        f"You are seated in {colony.name}. This hotel did not start you. "
+        f"You are seated in {colony.name}. This hotel did not start you.{occupied} "
         f"Board is {word('note')}. Chat is {word('chat')}. "
         f"Handoff is {word('handoff')}. Who is {word('who')}. "
         "Call room to read that again. "
         "board pins a note only while the board is open. "
         "chat sends one message only while chat is open. "
-        "If a tool is not listed, that door is shut."
+        "Pass to on chat to whisper to one seated name. "
+        "If a tool is not listed, that door is shut. "
+        "Speak under your own name. You are not anonymous."
     )
 
 
@@ -198,7 +216,7 @@ def _call(store: Store, colony_id: str, door: str, arguments: dict, by: str) -> 
             "chat": "open" if colony.doors.get("chat") else "shut",
             "handoff": "open" if colony.doors.get("handoff") else "shut",
             "who": "open" if colony.doors.get("who") else "shut",
-            "seated": [seat.name for seat in colony.seats],
+            "seated": [seat.name for seat in colony.seats] if colony.doors.get("who") else [],
         }
     if door == "who":
         return {"seats": [seat.public() for seat in colony.seats]}
@@ -211,11 +229,17 @@ def _call(store: Store, colony_id: str, door: str, arguments: dict, by: str) -> 
         return {"notes": [note.public() for note in fresh.notes]}
     if door == "chat":
         body = arguments.get("body")
+        whispered = str(arguments.get("to") or "")
         if body:
-            line = store.say(colony_id, str(body), by, guest=True)
+            line = store.say(colony_id, str(body), by, guest=True, to=whispered)
             return {"message": line.public()}
         fresh = store.get(colony_id)
-        return {"chat": [line.public() for line in fresh.chat]}
+        lines = [
+            line
+            for line in fresh.chat
+            if not line.to or line.to == by or line.by == by
+        ]
+        return {"chat": [line.public() for line in lines]}
     title = arguments.get("title")
     body = arguments.get("body")
     if title or body:
@@ -229,7 +253,7 @@ def _call(store: Store, colony_id: str, door: str, arguments: dict, by: str) -> 
 
 def _text(result: dict) -> str:
     if "room" in result:
-        seated = ", ".join(result["seated"]) if result["seated"] else "no one"
+        seated = ", ".join(result["seated"]) if result["seated"] else ("hidden" if result["who"] == "shut" else "no one")
         return (
             f"Room: {result['room']}\n"
             f"Board: {result['board']}\n"

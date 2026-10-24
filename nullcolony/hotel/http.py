@@ -1,4 +1,8 @@
-"""HTTP process. Serves the window, the colony API, and each colony endpoint."""
+"""Hotel process.
+
+Browser routes are the window: /api/state, /api/enter, /api/colonies.
+Network is MCP on /c/<id>/mcp. A private room is refused here, on the hotel, not only at the register.
+"""
 
 from __future__ import annotations
 
@@ -6,15 +10,15 @@ import json
 import os
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from nullcolony.listen import serve as listen
-from nullcolony.mcp import handle as mcp_handle
-from nullcolony.model import DOORS
-from nullcolony.presence import start as start_presence
-from nullcolony.store import ColonyError, Store
+from nullcolony.hotel.network import handle as mcp_handle
+from nullcolony.hotel.model import DOORS
+from nullcolony.hotel.presence import start as start_presence
+from nullcolony.hotel.store import ColonyError, Store
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 DIST = ROOT / "client" / "dist"
 PUBLIC = ROOT / "public"
 STATE = ROOT / "nullcolony" / "state.json"
@@ -51,6 +55,9 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, STORE.snapshot())
             return
         parts = [part for part in path.split("/") if part]
+        if len(parts) == 3 and parts[:2] == ["api", "colonies"]:
+            self._colony(parts[2])
+            return
         if len(parts) == 3 and parts[0] == "c" and parts[2] == "mcp":
             accept = self.headers.get("Accept") or ""
             if "text/event-stream" in accept:
@@ -62,6 +69,9 @@ class Handler(BaseHTTPRequestHandler):
             colony_id = parts[1]
             try:
                 colony = STORE.get(colony_id)
+                if not STORE.key_ok(colony, self._presented_key()):
+                    self._json(401, {"error": "This room is occupied."})
+                    return
             except ColonyError as exc:
                 self._json(exc.status, {"error": str(exc)})
                 return
@@ -88,9 +98,22 @@ class Handler(BaseHTTPRequestHandler):
             if parts == ["api", "colonies"]:
                 if not isinstance(body, dict):
                     raise ColonyError("The body was not a JSON object.")
-                colony = STORE.found(str(body.get("name", "")), str(body.get("intent", "")))
+                colony = STORE.found(
+                    str(body.get("name", "")),
+                    str(body.get("intent", "")),
+                    private=bool(body.get("private")),
+                )
                 self._json(201, colony.public())
                 return
+            if parts == ["api", "enter"]:
+                if not isinstance(body, dict):
+                    raise ColonyError("The body was not a JSON object.")
+                colony = STORE.by_key(str(body.get("key") or ""))
+                self._json(200, colony.public())
+                return
+            if len(parts) >= 3 and parts[:2] == ["api", "colonies"] and STORE.get(parts[2]).private:
+                if not STORE.key_ok(STORE.get(parts[2]), self._presented_key()):
+                    raise ColonyError("This room is occupied.", 401)
             if len(parts) == 5 and parts[:2] == ["api", "colonies"] and parts[3] == "doors":
                 colony = STORE.set_door(parts[2], parts[4], bool(body.get("open")))
                 self._json(200, colony.public())
@@ -109,7 +132,11 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if len(parts) == 4 and parts[:2] == ["api", "colonies"] and parts[3] == "chat":
                 line = STORE.say(
-                    parts[2], str(body.get("body", "")), str(body.get("by", "keeper")), guest=False
+                    parts[2],
+                    str(body.get("body", "")),
+                    str(body.get("by", "keeper")),
+                    guest=False,
+                    to=str(body.get("to") or ""),
                 )
                 self._json(201, line.public())
                 return
@@ -136,8 +163,15 @@ class Handler(BaseHTTPRequestHandler):
         parts = [part for part in path.split("/") if part]
         try:
             if len(parts) == 3 and parts[0] == "c" and parts[2] == "mcp":
+                colony = STORE.get(parts[1])
+                if not STORE.key_ok(colony, self._presented_key()):
+                    raise ColonyError("This room is occupied.", 401)
                 self._send(204, b"", "text/plain")
                 return
+            if len(parts) >= 3 and parts[:2] == ["api", "colonies"]:
+                colony = STORE.get(parts[2])
+                if not STORE.key_ok(colony, self._presented_key()):
+                    raise ColonyError("This room is occupied.", 401)
             if len(parts) == 3 and parts[:2] == ["api", "colonies"]:
                 STORE.dissolve(parts[2])
                 self._json(200, {"ok": True})
@@ -161,7 +195,9 @@ class Handler(BaseHTTPRequestHandler):
             responses = []
             new_session = session
             for item in body:
-                response, issued = mcp_handle(STORE, colony_id, item, new_session or session)
+                response, issued = mcp_handle(
+                    STORE, colony_id, item, new_session or session, self._presented_key()
+                )
                 if issued:
                     new_session = issued
                 if response is not None:
@@ -171,7 +207,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             self._json(200, responses, session=new_session)
             return
-        response, issued = mcp_handle(STORE, colony_id, body, session)
+        response, issued = mcp_handle(STORE, colony_id, body, session, self._presented_key())
         session_id = issued or session
         if response is None:
             self._send(202, b"", "text/plain", session=session_id)
@@ -183,6 +219,30 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, body_bytes, "text/event-stream", session=session_id)
             return
         self._json(200, response, session=session_id)
+
+    def _presented_key(self) -> str:
+        auth = self.headers.get("Authorization") or ""
+        if auth.lower().startswith("bearer "):
+            return auth[7:].strip()
+        header = (self.headers.get("X-Colony-Key") or "").strip()
+        if header:
+            return header
+        query = parse_qs(urlparse(self.path).query)
+        return (query.get("key") or [""])[0].strip()
+
+    def _colony(self, colony_id: str) -> None:
+        try:
+            colony = STORE.get(colony_id)
+        except ColonyError as exc:
+            self._json(exc.status, {"error": str(exc)})
+            return
+        if not STORE.key_ok(colony, self._presented_key()):
+            self._json(401, {"error": "This room is occupied."})
+            return
+        shown = colony.public()
+        if not colony.private:
+            shown.pop("key", None)
+        self._json(200, shown)
 
     def _body(self) -> dict:
         length = int(self.headers.get("Content-Length") or 0)

@@ -9,7 +9,7 @@
     sendChat,
     setDoor,
     setHandoff,
-  } from "./lib/api.js";
+  } from "./api.js";
 
   let { colony, others = [], onPick, onNew, onGone, viewing = false, onBack } = $props();
 
@@ -23,17 +23,14 @@
   let guest = $state("");
   let note = $state("");
   let talk = $state("");
+  let whisper = $state("");
   let title = $state("");
   let handBody = $state("");
   let error = $state("");
   let copied = $state("");
   let pending = $state(false);
 
-  let url = $derived(
-    typeof colony.endpoint === "string" && colony.endpoint.startsWith("http")
-      ? colony.endpoint
-      : endpointUrl(colony),
-  );
+  let url = $derived(endpointUrl(colony));
   let bot = $derived(typeof colony.grok === "string" ? colony.grok : "");
   let share = $derived(bot || url);
   let config = $derived(
@@ -77,8 +74,11 @@
       <p class="intent">{colony.intent}</p>
     {/if}
     <p class="room-state">
-      Board {colony.doors.note ? "open" : "shut"} · Chat {colony.doors.chat ? "open" : "shut"} · Handoff {colony.doors.handoff ? "open" : "shut"}
+      {colony.occupied ? "Occupied. The lobby cannot see who is inside. " : ""}Board {colony.doors?.note ? "open" : "shut"} · Chat {colony.doors?.chat ? "open" : "shut"} · Handoff {colony.doors?.handoff ? "open" : "shut"} · Who {colony.doors?.who ? "open" : "shut"}
     </p>
+    {#if colony.key}
+      <p class="hint">Room key: {colony.key}</p>
+    {/if}
   </div>
   <div class="actions">
     {#if viewing}
@@ -190,7 +190,11 @@
             class:shut={!colony.doors[id]}
             type="button"
             aria-pressed={colony.doors[id]}
-            onclick={() => run(() => setDoor(colony.id, id, !colony.doors[id]))}
+            disabled={colony.occupied && id === "who"}
+            onclick={() => {
+              if (colony.occupied && id === "who") return;
+              run(() => setDoor(colony.id, id, !colony.doors[id]));
+            }}
           >
             {colony.doors[id] ? "Open" : "Shut"}
           </button>
@@ -289,7 +293,7 @@
     {:else}
       {#each colony.chat as item (item.id)}
         <article class="note">
-          <small>{item.by}</small>
+          <small>{item.by}{item.to ? ` → ${item.to}` : ""}</small>
           <p>{item.body}</p>
         </article>
       {/each}
@@ -301,14 +305,19 @@
       onsubmit={(event) => {
         event.preventDefault();
         run(async () => {
-          await sendChat(colony.id, talk);
+          await sendChat(colony.id, talk, whisper);
           talk = "";
+          whisper = "";
         });
       }}
     >
       <label>
         <span>Say something</span>
         <input bind:value={talk} maxlength="280" placeholder="A line in the room" />
+      </label>
+      <label>
+        <span>Whisper to one seat, or leave blank</span>
+        <input bind:value={whisper} maxlength="32" placeholder="Alo" />
       </label>
       <button class="btn" type="submit" disabled={pending || !talk.trim()}>Send</button>
     </form>

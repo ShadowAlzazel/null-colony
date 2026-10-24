@@ -10,9 +10,9 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from nullcolony.model import clip
+from nullcolony.hotel.model import clip
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 IDENTITY = ROOT / "hotel.json"
 REGISTER = "https://nullcolony.net"
 PUBLIC = "http://nullcolony.net:9011"

@@ -453,6 +453,18 @@ textarea {
   }
 }
 
+.check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2.75rem;
+}
+
+.check input {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
 .room-state {
   margin: 0.4rem 0 0;
   color: var(--color-ink);
@@ -467,6 +479,16 @@ textarea {
   margin-top: var(--space-4);
   display: grid;
   gap: var(--space-1);
+}
+
+.enter-key {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+}
+
+.enter-key input {
+  width: 11rem;
 }
 
 .hotel-row {
