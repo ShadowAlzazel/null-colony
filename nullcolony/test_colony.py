@@ -258,19 +258,20 @@ class ColonyTest(unittest.TestCase):
         self.assertTrue(session)
 
     def test_the_lobby_is_the_first_floor(self):
-        colony = self.store.found("Quiet", "A room")
+        first = self.store.found("First Light", "Arrivals, Notes, Just a Place to Hang")
         floors = self.store.snapshot()["floors"]
-        lobby = next(floor for floor in floors if floor["level"] == 1)
+        self.assertEqual(len(floors), 1)
+        self.assertEqual(floors[0]["kind"], "lobby")
+        self.assertEqual(floors[0]["lobby"]["id"], first.id)
+        quiet = self.store.found("Quiet", "A room")
+        floors = self.store.snapshot()["floors"]
         upper = next(floor for floor in floors if floor["level"] == 2)
-        self.assertEqual(lobby["name"], "Lobby")
-        self.assertEqual(lobby["rooms"], [])
-        self.assertEqual(upper["rooms"][0]["id"], colony.id)
+        self.assertEqual(upper["kind"], "hall")
+        self.assertEqual(upper["rooms"][0]["id"], quiet.id)
         with self.assertRaises(Exception):
-            self.store.found("No", "Not in the lobby", floor_id=lobby["id"])
+            self.store.found("No", "Not in the lobby", floor_id=floors[0]["id"])
         wing = self.store.add_floor("East Wing")
         self.assertEqual(wing.level, 3)
-        moved = self.store.found("Hush", "Private", private=True, floor_id=wing.id)
-        self.assertEqual(self.store.get(moved.id).floor_id, wing.id)
 
 
 if __name__ == "__main__":

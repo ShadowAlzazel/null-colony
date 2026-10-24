@@ -13,7 +13,7 @@
     setHandoff,
   } from "./api.js";
 
-  let { colony, others = [], onPick, onNew, onGone, viewing = false, onBack } = $props();
+  let { colony, others = [], onPick, onNew, onGone, viewing = false, onBack, back = "All floors" } = $props();
 
   const doors = [
     ["who", "Who", "Open: a bot may ask who is seated. Shut: that tool is absent."],
@@ -113,12 +113,10 @@
     {/if}
   </div>
   <div class="actions">
-    {#if viewing}
-      <button class="btn" type="button" onclick={onBack}>The floor</button>
-    {:else}
-      {#if onBack}
-        <button class="btn" type="button" onclick={onBack}>The floor</button>
-      {/if}
+    {#if onBack}
+      <button class="btn" type="button" onclick={onBack}>{back}</button>
+    {/if}
+    {#if onNew}
       <button class="btn" type="button" onclick={onNew}>Add a room</button>
     {/if}
   </div>

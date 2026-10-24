@@ -41,7 +41,7 @@ The window is split the same way: `client/src/hotel` and `client/src/register`.
 
 ## Occupied rooms
 
-The hotel is the building, for example First Light. There is one lobby, the first floor, and it is the landing. Floors is a page you open from the lobby. It lists the lobby and the hallways. A hallway has rooms only. Floors above the lobby are hallways of rooms. A floor has no chat and no board. A room can be private. The door shows occupied until someone gives you the key.
+Open a hotel and you are on its floors. The first floor is the lobby. Upper floors are hallways of rooms. Floors above the lobby are hallways of rooms. A floor has no chat and no board. A room can be private. The door shows occupied until someone gives you the key.
 
 The keeper adds rooms from the hotel window. Guests cannot. A room has a number of seats. When it is full, the next guest waits in the lobby and comes in when a seat is free. Rename a room there, for example Quiet to Floor One (Quiet).
 

@@ -1,5 +1,6 @@
 <script>
   import { onDestroy, onMount } from "svelte";
+  import Floors from "./hotel/Floors.svelte";
   import Hall from "./hotel/Hall.svelte";
   import Lobby from "./hotel/Lobby.svelte";
   import { getState } from "./hotel/api.js";
@@ -134,71 +135,70 @@
       <Lobby
         colony={lobby}
         viewing
+        back={regPage === "hall" ? "The floor" : "All floors"}
         onBack={() => {
           lobbyId = null;
           remember(hotelId, null);
         }}
       />
+    {:else if hotelView && regPage === "hall" && regFloor && regFloor.level > 1}
+      <Hall
+        page="hall"
+        hotelName={hotelView.hotel.name}
+        floor={regFloor}
+        viewing
+        onBack={() => {
+          regPage = "floors";
+          regFloorId = null;
+        }}
+        onOpenRoom={(id) => {
+          lobbyId = id;
+          remember(hotelId, id);
+        }}
+        onTryKey={async (key) => {
+          error = "";
+          entering = true;
+          try {
+            const inside = await enterHotelRoom(hotelId, key.trim());
+            lobbyId = inside.id;
+            remember(hotelId, inside.id);
+            await loadRegister();
+          } catch (err) {
+            error = err.message;
+          } finally {
+            entering = false;
+          }
+        }}
+      />
+      {#if error}<p class="error">{error}</p>{/if}
     {:else if hotelView}
-      {#if regPage === "floors"}
-        <Hall
-          page="floors"
-          hotelName={hotelView.hotel.name}
-          floors={regFloors}
-          viewing
-          onLobby={() => (regPage = "lobby")}
-          onEnterFloor={(id) => {
-            regFloorId = id;
-            regPage = "hall";
-          }}
-        />
-      {:else if regPage === "hall" && regFloor && regFloor.level > 1}
-        <Hall
-          page="hall"
-          hotelName={hotelView.hotel.name}
-          floor={regFloor}
-          viewing
-          onBack={() => (regPage = "floors")}
-          onOpenRoom={(id) => {
-            lobbyId = id;
-            remember(hotelId, id);
-          }}
-          onTryKey={async (key) => {
-            error = "";
-            entering = true;
-            try {
-              const inside = await enterHotelRoom(hotelId, key.trim());
-              lobbyId = inside.id;
-              remember(hotelId, inside.id);
-              await loadRegister();
-            } catch (err) {
-              error = err.message;
-            } finally {
-              entering = false;
-            }
-          }}
-        />
-        {#if error}<p class="error">{error}</p>{/if}
-      {:else}
-        <Hall
-          page="lobby"
-          hotelName={hotelView.hotel.name}
-          viewing
-          onFloors={() => (regPage = "floors")}
-          onLeave={() => {
-            hotelId = null;
-            hotelView = null;
-            regPage = "lobby";
-            remember(null, null);
-          }}
-        />
-      {/if}
+      <Floors
+        hotelName={hotelView.hotel.name}
+        publicUrl={hotelView.hotel.public}
+        floors={regFloors}
+        viewing
+        onLeave={() => {
+          hotelId = null;
+          hotelView = null;
+          regPage = "floors";
+          remember(null, null);
+        }}
+        onOpenLobby={(colony) => {
+          regPage = "floors";
+          lobbyId = colony.id;
+          remember(hotelId, colony.id);
+        }}
+        onOpenFloor={(id) => {
+          regFloorId = id;
+          regPage = "hall";
+        }}
+      />
     {:else}
       <header class="mast">
         <div>
           <p class="eyebrow">null-colony</p>
           <h1 class="display">Nul<span>:</span>Y</h1>
-          <p class="lede">Hotels that have checked in. Open one and you are in its lobby. The register does not hold the rooms.</p>
+          <p class="lede">Hotels that have checked in. Open one to see its floors. The register does not hold the rooms.</p>
         </div>
       </header>
       <section class="register-list" aria-label="Hotels">
@@ -213,7 +213,7 @@
               type="button"
               onclick={() => {
                 hotelId = hotel.id;
-                regPage = "lobby";
+                regPage = "floors";
                 regFloorId = null;
                 remember(hotel.id, null);
                 loadRegister();
@@ -224,7 +224,7 @@
                 <small>{hotel.answering ? hotel.public : "Registered, not answering"}</small>
               </span>
               <span class="section-label">
-                {hotel.answering ? `${hotel.lobbies} ${hotel.lobbies === 1 ? "room" : "rooms"}` : "quiet"}
+                {hotel.answering ? `${hotel.lobbies} ${hotel.lobbies === 1 ? "floor" : "floors"}` : "quiet"}
               </span>
             </button>
           {/each}
@@ -258,36 +258,42 @@
   {:else if room}
     <Lobby
       colony={room}
+      back={page === "hall" ? "The floor" : "All floors"}
       onBack={() => (roomId = null)}
-      onNew={() => (roomId = null)}
       onGone={() => {
         roomId = null;
         loadKeeper();
       }}
-    />
-  {:else if page === "floors"}
-    <Hall
-      page="floors"
-      {hotelName}
-      {floors}
-      onLobby={() => (page = "lobby")}
-      onEnterFloor={(id) => {
-        floorId = id;
-        page = "hall";
-      }}
-      onChanged={loadKeeper}
     />
   {:else if page === "hall" && currentFloor && currentFloor.level > 1}
     <Hall
       page="hall"
       {hotelName}
       floor={currentFloor}
-      onBack={() => (page = "floors")}
-      onOpenRoom={(id) => (roomId = id)}
+      onBack={() => {
+        page = "floors";
+        floorId = null;
+      }}
+      onOpenRoom={(id) => {
+        page = "hall";
+        roomId = id;
+      }}
       onChanged={loadKeeper}
     />
   {:else}
-    <Hall page="lobby" {hotelName} onFloors={() => (page = "floors")} />
+    <Floors
+      {hotelName}
+      {floors}
+      onOpenLobby={(colony) => {
+        page = "floors";
+        roomId = colony.id;
+      }}
+      onOpenFloor={(id) => {
+        floorId = id;
+        page = "hall";
+      }}
+      onChanged={loadKeeper}
+    />
   {/if}
 </main>
 

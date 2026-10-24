@@ -110,23 +110,44 @@ class Store:
         self.floors[floor.id] = floor
         return floor
 
+    def _lobby_floor(self) -> Floor:
+        return next(floor for floor in self.floors.values() if floor.level == 1)
+
+    def _lobby_colony(self) -> Colony | None:
+        lobby = self._lobby_floor()
+        seated = [colony for colony in self.colonies.values() if colony.floor_id == lobby.id]
+        if not seated:
+            return None
+        return min(seated, key=lambda colony: colony.founded_at)
+
     def _ensure(self) -> bool:
         changed = False
-        lobby = next((floor for floor in self.floors.values() if floor.level == 1), None)
-        if not lobby:
+        if not any(floor.level == 1 for floor in self.floors.values()):
             lobby = Floor(id=self._id("f"), name="Lobby", level=1)
             self.floors[lobby.id] = lobby
             changed = True
-        homeless = [
-            colony
-            for colony in self.colonies.values()
-            if colony.floor_id not in self.floors or self.floors[colony.floor_id].level == 1
-        ]
-        if homeless:
-            upper = self._first_upper()
-            for colony in homeless:
-                colony.floor_id = upper.id
+        lobby = self._lobby_floor()
+        on_lobby = [colony for colony in self.colonies.values() if colony.floor_id == lobby.id]
+        if not on_lobby and self.colonies:
+            oldest = min(self.colonies.values(), key=lambda colony: colony.founded_at)
+            oldest.floor_id = lobby.id
+            on_lobby = [oldest]
             changed = True
+        if len(on_lobby) > 1:
+            keep = min(on_lobby, key=lambda colony: colony.founded_at)
+            for extra in on_lobby:
+                if extra is keep:
+                    continue
+                extra.floor_id = self._first_upper().id
+            changed = True
+        for floor in list(self.floors.values()):
+            if floor.level == 1:
+                continue
+            if any(colony.floor_id == floor.id for colony in self.colonies.values()):
+                continue
+            if floor.name == _floor_name(floor.level):
+                del self.floors[floor.id]
+                changed = True
         return changed
 
     def _tree(self, outside: bool) -> list[dict]:
@@ -134,9 +155,21 @@ class Store:
         for floor in self._ordered_floors():
             rooms = [colony for colony in self.colonies.values() if colony.floor_id == floor.id]
             rooms.sort(key=lambda colony: colony.name.lower())
+            if floor.level == 1:
+                colony = self._lobby_colony()
+                floors.append(
+                    {
+                        **floor.public(),
+                        "kind": "lobby",
+                        "lobby": None if colony is None else (colony.outside() if outside else colony.public()),
+                        "rooms": [],
+                    }
+                )
+                continue
             floors.append(
                 {
                     **floor.public(),
+                    "kind": "hall",
                     "rooms": [colony.outside() if outside else colony.public() for colony in rooms],
                 }
             )
@@ -183,11 +216,16 @@ class Store:
         intent = clip(intent, 160)
         with self._lock:
             self._ensure()
-            floor = self.floors.get(floor_id) if floor_id else self._first_upper()
-            if not floor:
-                raise ColonyError("Add a floor above the lobby first.")
-            if floor.level == 1:
-                raise ColonyError("The lobby is the first floor. Rooms are on the floors above it.")
+            if floor_id:
+                floor = self.floors.get(floor_id)
+                if not floor:
+                    raise ColonyError("No floor there.", 404)
+                if floor.level == 1:
+                    raise ColonyError("The lobby is the first floor. Rooms go on the floors above it.")
+            elif self._lobby_colony() is None:
+                floor = self._lobby_floor()
+            else:
+                floor = self._first_upper()
             colony_id = self._id("c")
             while colony_id in self.colonies:
                 colony_id = self._id("c")

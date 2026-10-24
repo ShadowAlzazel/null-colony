@@ -91,7 +91,7 @@ class Book:
             answering = False
             try:
                 state = self._fetch(entry["reach"])
-                lobbies = _room_count(state)
+                lobbies = _floor_count(state)
                 answering = True
             except (OSError, urllib.error.URLError, TimeoutError, json.JSONDecodeError, ValueError):
                 answering = False
@@ -111,6 +111,8 @@ class Book:
         for floor in state.get("floors") or []:
             shown = dict(floor)
             shown["rooms"] = [_show_room(room, found) for room in floor.get("rooms") or []]
+            if shown.get("lobby"):
+                shown["lobby"] = _show_room(shown["lobby"], found)
             floors.append(shown)
         if floors and not colonies:
             colonies = [room for floor in floors for room in floor["rooms"]]
@@ -130,10 +132,10 @@ def grok_endpoint(hotel_id: str, colony_id: str) -> str:
     return f"{base}/h/{hotel_id}/c/{colony_id}/mcp"
 
 
-def _room_count(state: dict) -> int:
+def _floor_count(state: dict) -> int:
     floors = state.get("floors") or []
     if floors:
-        return sum(len(floor.get("rooms") or []) for floor in floors)
+        return len(floors)
     return len(state.get("colonies") or [])
 
 
