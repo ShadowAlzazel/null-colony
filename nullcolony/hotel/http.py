@@ -13,6 +13,7 @@ import os
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+from nullcolony import data
 from nullcolony.listen import BodyHandler, serve as listen
 from nullcolony.hotel.network import handle_hotel
 from nullcolony.hotel.presence import identity, lobby_name, rename as rename_hotel, start as start_presence
@@ -21,7 +22,6 @@ from nullcolony.hotel.store import ColonyError, Store
 ROOT = Path(__file__).resolve().parents[2]
 DIST = ROOT / "client" / "dist"
 PUBLIC = ROOT / "public"
-STATE = ROOT / "nullcolony" / "state.json"
 
 MIME = {
     ".html": "text/html; charset=utf-8",
@@ -37,7 +37,7 @@ MIME = {
     ".ico": "image/x-icon",
 }
 
-STORE = Store(STATE, lobby_name=lobby_name(identity()["name"]))
+STORE = Store(data.path("state.json"), lobby_name=lobby_name(identity()["name"]))
 
 
 class Handler(BodyHandler):
@@ -372,5 +372,6 @@ def serve(host: str = "0.0.0.0", port: int | None = None) -> None:
     chosen = int(os.environ.get("HOTEL_PORT", "9011") if port is None else port)
     record = identity()
     print(f"Keeper key: {record['keeper']}", flush=True)
+    print(f"Kept in: {data.folder()}", flush=True)
     start_presence(chosen)
     listen(chosen, Handler, "Hotel")

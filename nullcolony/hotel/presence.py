@@ -4,45 +4,70 @@ from __future__ import annotations
 
 import json
 import os
+import secrets
 import threading
 import time
 import urllib.error
 import urllib.request
-from pathlib import Path
 
+from nullcolony import data
 from nullcolony.hotel.model import clip
 
-ROOT = Path(__file__).resolve().parents[1]
-IDENTITY = ROOT / "hotel.json"
 REGISTER = "https://nullcolony.net"
 PUBLIC = "http://nullcolony.net:9011"
 NAME = "First Light"
 
+# The identity is read once and kept here. It is written only when it changes, whole, so a
+# reader in another thread can never find it empty and mint a new hotel.
+_lock = threading.Lock()
+_record: dict | None = None
+
+
+def _load() -> dict:
+    target = data.path("hotel.json")
+    current = {}
+    if target.exists():
+        try:
+            current = json.loads(target.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise RuntimeError(
+                f"{target} cannot be read. It holds the hotel's ID and keeper key. "
+                "Fix or restore it rather than start as a new hotel."
+            ) from exc
+    record = dict(current)
+    if not isinstance(record.get("id"), str) or len(record["id"]) < 4:
+        record["id"] = f"h_{secrets.token_hex(4)}"
+    if record.get("name") in (None, "", "Hotel"):
+        record["name"] = NAME
+    record["name"] = clip(str(record["name"]), 48)
+    if not isinstance(record.get("keeper"), str) or len(record["keeper"]) < 8:
+        record["keeper"] = secrets.token_hex(8)
+    if record != current:
+        data.write_json(target, record)
+    return record
+
 
 def identity() -> dict:
-    current = {}
-    if IDENTITY.exists():
-        try:
-            current = json.loads(IDENTITY.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            current = {}
-    hotel_id = current.get("id")
-    if not isinstance(hotel_id, str) or len(hotel_id) < 4:
-        from secrets import token_hex
+    global _record
+    with _lock:
+        if _record is None:
+            _record = _load()
+        shown = dict(_record)
+    if os.environ.get("HOTEL_NAME"):
+        shown["name"] = clip(os.environ["HOTEL_NAME"], 48)
+    return shown
 
-        hotel_id = f"h_{token_hex(4)}"
-    stored = current.get("name")
-    if stored == "Hotel":
-        stored = None
-    name = clip(os.environ.get("HOTEL_NAME") or stored or NAME, 48)
-    keeper = current.get("keeper")
-    if not isinstance(keeper, str) or len(keeper) < 8:
-        from secrets import token_hex
 
-        keeper = token_hex(8)
-    record = {"id": hotel_id, "name": name, "keeper": keeper}
-    IDENTITY.write_text(json.dumps(record), encoding="utf-8")
-    return record
+def _keep(**changes) -> dict:
+    global _record
+    with _lock:
+        if _record is None:
+            _record = _load()
+        if all(_record.get(key) == value for key, value in changes.items()):
+            return dict(_record)
+        _record = {**_record, **changes}
+        data.write_json(data.path("hotel.json"), _record)
+        return dict(_record)
 
 
 def lobby_name(hotel: str) -> str:
@@ -50,15 +75,11 @@ def lobby_name(hotel: str) -> str:
 
 
 def rename(name: str) -> dict:
-    record = identity()
     renamed = clip(name, 48)
     if not renamed:
-        return record
-    if os.environ.get("HOTEL_NAME"):
-        os.environ.pop("HOTEL_NAME", None)
-    record["name"] = renamed
-    IDENTITY.write_text(json.dumps(record), encoding="utf-8")
-    return record
+        return identity()
+    os.environ.pop("HOTEL_NAME", None)
+    return _keep(name=renamed)
 
 
 def announce(port: int) -> None:
@@ -76,7 +97,12 @@ def announce(port: int) -> None:
         method="POST",
     )
     with urllib.request.urlopen(request, timeout=8) as response:
-        response.read()
+        reply = json.loads(response.read().decode("utf-8") or "{}")
+    # Null-Colony assigns the address. The hotel keeps what it was given.
+    address = reply.get("mcp") if isinstance(reply, dict) else None
+    if isinstance(address, str) and address and address != record.get("mcp"):
+        _keep(mcp=address)
+        print(f"Null-Colony address: {address}", flush=True)
 
 
 def start(port: int) -> None:
@@ -90,7 +116,7 @@ def start(port: int) -> None:
                 if last_error:
                     print("Hotel checked in.", flush=True)
                     last_error = ""
-            except (OSError, urllib.error.URLError, TimeoutError) as exc:
+            except (OSError, urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
                 message = str(exc).strip() or exc.__class__.__name__
                 if message != last_error:
                     print(f"Hotel check-in failed: {message}", flush=True)

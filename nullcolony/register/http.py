@@ -2,6 +2,10 @@
 
 Browser: /api/hotels, the public window.
 Network: POST /register for check-in, and /h/<hotel>/mcp forwarded to the hotel's one MCP address.
+
+Null-Colony assigns each hotel its address, such as /h/first-light/mcp, the first time it checks
+in. The address is kept in register.json and never changes. A hotel that comes back with a new
+id from the same address, because it lost its hotel.json, is given its old address back.
 """
 
 from __future__ import annotations
@@ -16,6 +20,7 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import urlparse
 
+from nullcolony import data
 from nullcolony.listen import BodyHandler, serve as listen
 from nullcolony.hotel.model import clip
 
@@ -51,12 +56,51 @@ def http_url(value: str) -> str:
     return value.strip().rstrip("/")
 
 
+def address_slug(name: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:32].strip("-")
+    return slug or "hotel"
+
+
 class Book:
-    def __init__(self, ttl: int = TTL, fetch=None):
+    def __init__(self, ttl: int = TTL, fetch=None, path=None):
         self.ttl = ttl
         self._fetch = fetch or _fetch_state
         self._lock = threading.Lock()
         self.hotels: dict[str, dict] = {}
+        self.path = path
+        self.addresses: dict[str, dict] = {}
+        if path and path.exists():
+            kept = json.loads(path.read_text(encoding="utf-8"))
+            self.addresses = {key: dict(value) for key, value in (kept.get("addresses") or {}).items()}
+
+    def _assign(self, hotel_id: str, name: str, reach: str) -> str:
+        """The hotel's address. Held by its id, or by where it answers if it lost its id."""
+        for slug, held in self.addresses.items():
+            if held["hotel"] == hotel_id:
+                if held.get("reach") != reach:
+                    held["reach"] = reach
+                    self._save()
+                return slug
+        for slug, held in self.addresses.items():
+            if held.get("reach") == reach:
+                held["hotel"] = hotel_id
+                self._save()
+                return slug
+        base = address_slug(name)
+        slug, n = base, 2
+        while slug in self.addresses:
+            slug, n = f"{base}-{n}", n + 1
+        self.addresses[slug] = {"hotel": hotel_id, "reach": reach, "name": name, "since": time.time()}
+        self._save()
+        return slug
+
+    def _save(self) -> None:
+        if self.path:
+            data.write_json(self.path, {"addresses": self.addresses}, indent=2)
+
+    def find(self, key: str, now: float | None = None) -> dict | None:
+        """A checked-in hotel by its address or its id."""
+        return next((entry for entry in self._fresh(now) if key in (entry["address"], entry["id"])), None)
 
     def ping(self, body: dict, now: float | None = None) -> dict:
         if not isinstance(body, dict):
@@ -75,6 +119,10 @@ class Book:
             "seen": time.time() if now is None else now,
         }
         with self._lock:
+            entry["address"] = self._assign(hotel_id, name, entry["reach"])
+            for other_id, other in list(self.hotels.items()):
+                if other["address"] == entry["address"] and other_id != hotel_id:
+                    del self.hotels[other_id]
             self.hotels[hotel_id] = entry
         return self._public(entry, lobbies=None, answering=None)
 
@@ -98,7 +146,7 @@ class Book:
         return {"hotels": hotels}
 
     def read(self, hotel_id: str, now: float | None = None) -> dict:
-        found = next((entry for entry in self._fresh(now) if entry["id"] == hotel_id), None)
+        found = self.find(hotel_id, now)
         if not found:
             raise RegisterError("That hotel is not registered.", 404)
         try:
@@ -123,7 +171,13 @@ class Book:
         }
 
     def _public(self, entry: dict, lobbies: int | None, answering: bool | None) -> dict:
-        shown = {"id": entry["id"], "name": entry["name"], "public": entry["public"]}
+        shown = {
+            "id": entry["id"],
+            "name": entry["name"],
+            "public": entry["public"],
+            "address": entry["address"],
+            "mcp": grok_endpoint(entry["address"]),
+        }
         if lobbies is not None:
             shown["lobbies"] = lobbies
         if answering is not None:
@@ -131,9 +185,9 @@ class Book:
         return shown
 
 
-def grok_endpoint(hotel_id: str) -> str:
+def grok_endpoint(address: str) -> str:
     base = os.environ.get("REGISTER_PUBLIC", "https://nullcolony.net").rstrip("/")
-    return f"{base}/h/{hotel_id}/mcp"
+    return f"{base}/h/{address}/mcp"
 
 
 def _floor_count(state: dict) -> int:
@@ -146,7 +200,7 @@ def _floor_count(state: dict) -> int:
 def _show_room(colony: dict, found: dict) -> dict:
     shown = dict(colony)
     shown["endpoint"] = found["public"] + "/mcp"
-    shown["grok"] = grok_endpoint(found["id"])
+    shown["grok"] = grok_endpoint(found["address"])
     return shown
 
 
@@ -168,7 +222,7 @@ def _fetch_state(reach: str) -> dict:
     return data
 
 
-BOOK = Book()
+BOOK = Book(path=data.path("register.json"))
 
 
 class Handler(BodyHandler):
@@ -231,10 +285,10 @@ class Handler(BodyHandler):
         self._forward(target, "DELETE")
 
     def _forward(self, hotel_id: str, method: str) -> None:
-        if not re.fullmatch(r"[A-Za-z0-9_]{1,40}", hotel_id):
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", hotel_id):
             self._json(404, {"error": "Not found"})
             return
-        found = next((entry for entry in BOOK._fresh() if entry["id"] == hotel_id), None)
+        found = BOOK.find(hotel_id)
         if not found:
             self._json(404, {"error": "That hotel is not registered."})
             return
@@ -263,7 +317,7 @@ class Handler(BodyHandler):
         self._send(status, body, content_type, session=headers.get("Mcp-Session-Id"))
 
     def _enter(self, hotel_id: str) -> None:
-        found = next((entry for entry in BOOK._fresh() if entry["id"] == hotel_id), None)
+        found = BOOK.find(hotel_id)
         if not found:
             self._json(404, {"error": "That hotel is not registered."})
             return
@@ -295,7 +349,7 @@ class Handler(BodyHandler):
             return
         if isinstance(colony, dict) and colony.get("id"):
             colony["endpoint"] = found["public"] + "/mcp"
-            colony["grok"] = grok_endpoint(hotel_id)
+            colony["grok"] = grok_endpoint(found["address"])
         self._json(200, {"colony": colony})
 
     def _file(self, path: str) -> None:
