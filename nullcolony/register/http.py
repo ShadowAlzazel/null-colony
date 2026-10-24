@@ -13,11 +13,10 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import urlparse
 
-from nullcolony.listen import serve as listen
+from nullcolony.listen import BodyHandler, serve as listen
 from nullcolony.hotel.model import clip
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -172,8 +171,7 @@ def _fetch_state(reach: str) -> dict:
 BOOK = Book()
 
 
-class Handler(BaseHTTPRequestHandler):
-    protocol_version = "HTTP/1.1"
+class Handler(BodyHandler):
 
     def log_message(self, fmt: str, *args) -> None:
         return
@@ -217,9 +215,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json(404, {"error": "Not found"})
             return
         try:
-            length = int(self.headers.get("Content-Length") or 0)
-            raw = self.rfile.read(length) if length else b"{}"
-            body = json.loads(raw.decode("utf-8"))
+            body = json.loads((self.raw_body() or b"{}").decode("utf-8"))
             self._json(200, BOOK.ping(body))
         except RegisterError as exc:
             self._json(exc.status, {"error": str(exc)})
@@ -242,8 +238,10 @@ class Handler(BaseHTTPRequestHandler):
         if not found:
             self._json(404, {"error": "That hotel is not registered."})
             return
-        length = int(self.headers.get("Content-Length") or 0)
-        payload = self.rfile.read(length) if length and method == "POST" else None
+        if self.body_too_large():
+            self._json(413, {"error": "That message is too large."})
+            return
+        payload = self.raw_body() if method == "POST" else None
         query = urlparse(self.path).query
         target = f"{found['reach']}/mcp"
         if query:
@@ -269,9 +267,8 @@ class Handler(BaseHTTPRequestHandler):
         if not found:
             self._json(404, {"error": "That hotel is not registered."})
             return
-        length = int(self.headers.get("Content-Length") or 0)
         try:
-            body = json.loads(self.rfile.read(length).decode("utf-8") if length else "{}")
+            body = json.loads((self.raw_body() or b"{}").decode("utf-8"))
         except json.JSONDecodeError:
             self._json(400, {"error": "The body was not JSON."})
             return

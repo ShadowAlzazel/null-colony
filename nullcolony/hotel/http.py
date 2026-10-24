@@ -10,11 +10,10 @@ from __future__ import annotations
 
 import json
 import os
-from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from nullcolony.listen import serve as listen
+from nullcolony.listen import BodyHandler, serve as listen
 from nullcolony.hotel.network import handle_hotel
 from nullcolony.hotel.presence import identity, lobby_name, rename as rename_hotel, start as start_presence
 from nullcolony.hotel.store import ColonyError, Store
@@ -41,8 +40,8 @@ MIME = {
 STORE = Store(STATE, lobby_name=lobby_name(identity()["name"]))
 
 
-class Handler(BaseHTTPRequestHandler):
-    protocol_version = "HTTP/1.1"
+class Handler(BodyHandler):
+    max_body = 64_000
 
     def log_message(self, fmt: str, *args) -> None:
         return
@@ -95,8 +94,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         parts = self._parts()
-        body = self._body()
         try:
+            body = self._body()
             if parts == ["api", "hotel"]:
                 if not self._keeper():
                     raise ColonyError("Guests cannot open a room.", 401)
@@ -309,12 +308,11 @@ class Handler(BaseHTTPRequestHandler):
         self._json(200, shown)
 
     def _body(self) -> dict:
-        length = int(self.headers.get("Content-Length") or 0)
-        if length <= 0:
+        if self.body_too_large():
+            raise ColonyError("That message is too large.", 413)
+        raw = self.raw_body()
+        if not raw:
             return {}
-        if length > 64_000:
-            raise ColonyError("That message is too large.")
-        raw = self.rfile.read(length)
         try:
             data = json.loads(raw.decode("utf-8"))
         except json.JSONDecodeError as exc:
