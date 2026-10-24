@@ -1,0 +1,219 @@
+"""The public register. Hotels check in. This process only renders them."""
+
+from __future__ import annotations
+
+import json
+import os
+import threading
+import time
+import urllib.error
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlparse
+
+from nullcolony.model import clip
+
+ROOT = Path(__file__).resolve().parent.parent
+DIST = ROOT / "client" / "dist"
+PUBLIC = ROOT / "public"
+TTL = 20
+
+MIME = {
+    ".html": "text/html; charset=utf-8",
+    ".js": "text/javascript; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".svg": "image/svg+xml",
+    ".json": "application/json; charset=utf-8",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+    ".ico": "image/x-icon",
+}
+
+
+class RegisterError(Exception):
+    def __init__(self, message: str, status: int = 400):
+        super().__init__(message)
+        self.status = status
+
+
+def http_url(value: str) -> str:
+    parsed = urlparse(value.strip())
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        raise RegisterError("That address is not an http URL.")
+    return value.strip().rstrip("/")
+
+
+class Book:
+    def __init__(self, ttl: int = TTL, fetch=None):
+        self.ttl = ttl
+        self._fetch = fetch or _fetch_state
+        self._lock = threading.Lock()
+        self.hotels: dict[str, dict] = {}
+
+    def ping(self, body: dict, now: float | None = None) -> dict:
+        if not isinstance(body, dict):
+            raise RegisterError("The body was not a JSON object.")
+        hotel_id = str(body.get("id") or "")
+        if len(hotel_id) < 4 or len(hotel_id) > 40 or "/" in hotel_id:
+            raise RegisterError("A hotel needs an id.")
+        name = clip(str(body.get("name") or ""), 48)
+        if not name:
+            raise RegisterError("A hotel needs a name.")
+        entry = {
+            "id": hotel_id,
+            "name": name,
+            "reach": http_url(str(body.get("reach") or "")),
+            "public": http_url(str(body.get("public") or "")),
+            "seen": time.time() if now is None else now,
+        }
+        with self._lock:
+            self.hotels[hotel_id] = entry
+        return self._public(entry, lobbies=None, answering=None)
+
+    def _fresh(self, now: float | None = None) -> list[dict]:
+        moment = time.time() if now is None else now
+        with self._lock:
+            return [dict(entry) for entry in self.hotels.values() if moment - entry["seen"] <= self.ttl]
+
+    def list_hotels(self, now: float | None = None) -> dict:
+        hotels = []
+        for entry in self._fresh(now):
+            lobbies = None
+            answering = False
+            try:
+                state = self._fetch(entry["reach"])
+                lobbies = len(state.get("colonies") or [])
+                answering = True
+            except (OSError, urllib.error.URLError, TimeoutError, json.JSONDecodeError, ValueError):
+                answering = False
+            hotels.append(self._public(entry, lobbies, answering))
+        return {"hotels": hotels}
+
+    def read(self, hotel_id: str, now: float | None = None) -> dict:
+        found = next((entry for entry in self._fresh(now) if entry["id"] == hotel_id), None)
+        if not found:
+            raise RegisterError("That hotel is not registered.", 404)
+        try:
+            state = self._fetch(found["reach"])
+        except (OSError, urllib.error.URLError, TimeoutError, json.JSONDecodeError, ValueError) as exc:
+            raise RegisterError("The hotel is registered, but it is not answering.", 502) from exc
+        colonies = []
+        for colony in state.get("colonies") or []:
+            shown = dict(colony)
+            path = str(shown.get("endpoint") or f"/c/{shown.get('id')}/mcp")
+            if not path.startswith("http"):
+                shown["endpoint"] = found["public"] + (path if path.startswith("/") else f"/{path}")
+            colonies.append(shown)
+        return {"hotel": self._public(found, len(colonies), True), "colonies": colonies}
+
+    def _public(self, entry: dict, lobbies: int | None, answering: bool | None) -> dict:
+        shown = {"id": entry["id"], "name": entry["name"], "public": entry["public"]}
+        if lobbies is not None:
+            shown["lobbies"] = lobbies
+        if answering is not None:
+            shown["answering"] = answering
+        return shown
+
+
+def _fetch_state(reach: str) -> dict:
+    request = urllib.request.Request(
+        f"{reach}/api/state",
+        headers={"accept": "application/json"},
+    )
+    with urllib.request.urlopen(request, timeout=2) as response:
+        data = json.loads(response.read().decode("utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError("Hotel state was not an object.")
+    return data
+
+
+BOOK = Book()
+
+
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, fmt: str, *args) -> None:
+        return
+
+    def do_OPTIONS(self) -> None:
+        self._send(204, b"", "text/plain")
+
+    def do_GET(self) -> None:
+        path = urlparse(self.path).path
+        parts = [part for part in path.split("/") if part]
+        try:
+            if parts == ["api", "hotels"]:
+                self._json(200, BOOK.list_hotels())
+                return
+            if len(parts) == 3 and parts[:2] == ["api", "hotels"]:
+                self._json(200, BOOK.read(parts[2]))
+                return
+        except RegisterError as exc:
+            self._json(exc.status, {"error": str(exc)})
+            return
+        if parts and parts[0] in ("api", "c"):
+            self._json(404, {"error": "Not found"})
+            return
+        self._file(path)
+
+    def do_POST(self) -> None:
+        path = urlparse(self.path).path
+        parts = [part for part in path.split("/") if part]
+        if parts != ["api", "hotels", "ping"]:
+            self._json(404, {"error": "Not found"})
+            return
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+            raw = self.rfile.read(length) if length else b"{}"
+            body = json.loads(raw.decode("utf-8"))
+            self._json(200, BOOK.ping(body))
+        except RegisterError as exc:
+            self._json(exc.status, {"error": str(exc)})
+        except json.JSONDecodeError:
+            self._json(400, {"error": "The body was not JSON."})
+
+    def _file(self, path: str) -> None:
+        if path == "/favicon.svg" and (PUBLIC / "favicon.svg").is_file():
+            self._send(200, (PUBLIC / "favicon.svg").read_bytes(), MIME[".svg"])
+            return
+        rel = "index.html" if path in ("", "/") else path.lstrip("/")
+        if ".." in rel.split("/"):
+            self._json(400, {"error": "Bad path"})
+            return
+        file = (DIST / rel).resolve()
+        dist = DIST.resolve()
+        if dist not in file.parents and file != dist:
+            self._json(400, {"error": "Bad path"})
+            return
+        if not file.is_file():
+            file = DIST / "index.html"
+        if not file.is_file():
+            self._send(200, b"Nul:Y is up. The window has not been built yet.", "text/plain; charset=utf-8")
+            return
+        self._send(200, file.read_bytes(), MIME.get(file.suffix, "application/octet-stream"))
+
+    def _json(self, status: int, payload) -> None:
+        body = json.dumps(payload).encode("utf-8")
+        self._send(status, body, "application/json; charset=utf-8")
+
+    def _send(self, status: int, body: bytes, content_type: str) -> None:
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, Accept")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.end_headers()
+        self.wfile.write(body)
+
+
+def serve(host: str = "0.0.0.0", port: int | None = None) -> None:
+    chosen = int(os.environ.get("REGISTER_PORT", "8010") if port is None else port)
+    server = ThreadingHTTPServer((host, chosen), Handler)
+    print(f"null-colony register listening on {host}:{chosen}", flush=True)
+    server.serve_forever()

@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import json
+import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
 from nullcolony.mcp import handle as mcp_handle
 from nullcolony.model import DOORS
+from nullcolony.presence import start as start_presence
 from nullcolony.store import ColonyError, Store
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -221,7 +223,9 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
 
-def serve(host: str = "0.0.0.0", port: int = 8080) -> None:
-    server = ThreadingHTTPServer((host, port), Handler)
-    print(f"NullColony listening on {host}:{port}", flush=True)
+def serve(host: str = "0.0.0.0", port: int | None = None) -> None:
+    chosen = int(os.environ.get("HOTEL_PORT", "8011") if port is None else port)
+    start_presence(chosen)
+    server = ThreadingHTTPServer((host, chosen), Handler)
+    print(f"Hotel listening on {host}:{chosen}", flush=True)
     server.serve_forever()

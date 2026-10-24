@@ -4,5 +4,6 @@ __pycache__/
 venv/
 nullcolony/state.json
 nullcolony/state.json.tmp
+nullcolony/hotel.json
 client/node_modules/
 client/dist/

@@ -1,4 +1,4 @@
-"""Start the NullColony process.
+"""Start the hotel. Lobbies, doors, and MCP live here.
 
 From the repo root, after the window is built:
 

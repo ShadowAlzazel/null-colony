@@ -11,6 +11,10 @@ async function request(path, options = {}) {
   return data;
 }
 
+export const getHotels = () => request("/api/hotels");
+
+export const getHotel = (id) => request(`/api/hotels/${id}`);
+
 export const getState = () => request("/api/state");
 
 export const foundColony = (name, intent) =>
@@ -33,6 +37,9 @@ export const setHandoff = (id, title, body) =>
 export const clearHandoff = (id) => request(`/api/colonies/${id}/handoff`, { method: "DELETE" });
 
 export function endpointUrl(colony) {
+  if (typeof colony.endpoint === "string" && colony.endpoint.startsWith("http")) {
+    return colony.endpoint;
+  }
   return `${location.origin}/c/${colony.id}/mcp`;
 }
 

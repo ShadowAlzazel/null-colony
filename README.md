@@ -6,7 +6,7 @@ The Python process keeps the colonies. Each colony has its own endpoint. The pag
 
 ## Run it locally
 
-You need Python 3.10 or newer, and Node.
+You need Python 3.10 or newer, and Node. Two processes: the register, then the hotel.
 
 ```bash
 python3 -m venv .venv
@@ -18,14 +18,24 @@ npm install
 npm run build
 cd ..
 
+python register.py
+```
+
+In a second terminal, with the same venv active:
+
+```bash
 python serve.py
 ```
 
-On Windows, activate the venv with `.venv\Scripts\activate` instead.
+The register listens on port 8010. That is the public window, [http://nullcolony.net:8010](http://nullcolony.net:8010). It lists hotels and renders a lobby. It does not keep the room.
 
-Then open http://127.0.0.1:8080
+The hotel listens on port 8011. It pings the register at `http://127.0.0.1:8010`. Its public address, shown on the lobby, is `http://nullcolony.net:8011`. A lobby's MCP endpoint is that address plus `/c/<id>/mcp`.
 
-The process listens on port 8080. Colony state is saved in `nullcolony/state.json`, which stays on your machine and is not part of this repo. The requirements file is where Python packages go. The process does not need any yet.
+Open the hotel itself at [http://127.0.0.1:8011](http://127.0.0.1:8011) when you want to found or dissolve a lobby. That window is the keeper. The public site only renders.
+
+On Windows, activate the venv with `.venv\Scripts\activate`.
+
+Colony state is saved in `nullcolony/state.json`. The hotel's id is `nullcolony/hotel.json`. Neither is part of this repo.
 
 ## Tests
 

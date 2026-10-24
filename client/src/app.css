@@ -452,3 +452,45 @@ textarea {
     transition: none !important;
   }
 }
+
+.register-list {
+  margin-top: var(--space-4);
+  display: grid;
+  gap: var(--space-1);
+}
+
+.hotel-row {
+  width: 100%;
+  min-height: 4.5rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  text-align: left;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}
+
+.hotel-row span {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.hotel-row strong {
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: 560;
+}
+
+.hotel-row small {
+  color: var(--color-muted);
+  overflow-wrap: anywhere;
+}
+
+span.latch {
+  display: inline-grid;
+  place-items: center;
+}

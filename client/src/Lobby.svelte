@@ -10,7 +10,7 @@
     setHandoff,
   } from "./lib/api.js";
 
-  let { colony, others = [], onPick, onNew, onGone } = $props();
+  let { colony, others = [], onPick, onNew, onGone, viewing = false, onBack } = $props();
 
   const doors = [
     ["who", "Who", "Guests may ask who is seated."],
@@ -69,17 +69,25 @@
     {/if}
   </div>
   <div class="actions">
-    {#each others as other (other.id)}
-      <button class="btn" type="button" onclick={() => onPick(other.id)}>{other.name}</button>
-    {/each}
-    <button class="btn" type="button" onclick={onNew}>New lobby</button>
+    {#if viewing}
+      <button class="btn" type="button" onclick={onBack}>All lobbies</button>
+    {:else}
+      {#each others as other (other.id)}
+        <button class="btn" type="button" onclick={() => onPick(other.id)}>{other.name}</button>
+      {/each}
+      <button class="btn" type="button" onclick={onNew}>New lobby</button>
+    {/if}
   </div>
 </header>
 
 <section class="address">
   <p class="section-label">This colony's endpoint</p>
   <code>{url}</code>
-  <p class="hint">A guest connects here. NullColony does not start them.</p>
+  <p class="hint">
+    {viewing
+      ? "A guest connects here. The hotel holds this address. The register only shows it."
+      : "A guest connects here. NullColony does not start them."}
+  </p>
   <div class="actions">
     <button class="btn" type="button" onclick={() => copy(url, "url")}>
       {copied === "url" ? "Copied" : "Copy address"}
@@ -103,9 +111,11 @@
           <div class="occupied" title="{seat.name} via {seat.via}">{initials(seat.name)}</div>
           <b>{seat.name}</b>
           <small>{seat.via === "endpoint" ? "endpoint" : "window"}</small>
-          <button class="clear" type="button" onclick={() => run(() => clearSeat(colony.id, seat.id))}>
-            Clear seat
-          </button>
+          {#if !viewing}
+            <button class="clear" type="button" onclick={() => run(() => clearSeat(colony.id, seat.id))}>
+              Clear seat
+            </button>
+          {/if}
         {:else}
           <div class="null" aria-hidden="true"></div>
           <b>null</b>
@@ -116,6 +126,7 @@
     {/each}
   </div>
 
+  {#if !viewing}
   <form
     class="connect"
     onsubmit={(event) => {
@@ -137,6 +148,7 @@
       <button class="btn primary" type="submit" disabled={pending || !guest.trim()}>Connect</button>
     </div>
   </form>
+  {/if}
 </section>
 
 <div class="columns">
@@ -144,22 +156,30 @@
     <div class="section-head">
       <h2>Doors</h2>
     </div>
-    <p class="hint">Shut doors are absent from the tool list. You can still write on your own board.</p>
+    <p class="hint">
+      {viewing
+        ? "Open doors are the tools a guest can call. Shut doors are absent."
+        : "Shut doors are absent from the tool list. You can still write on your own board."}
+    </p>
     {#each doors as [id, label, text] (id)}
       <div class="door">
         <div>
           <strong>{label}</strong>
           <p>{text}</p>
         </div>
-        <button
-          class="latch"
-          class:shut={!colony.doors[id]}
-          type="button"
-          aria-pressed={colony.doors[id]}
-          onclick={() => run(() => setDoor(colony.id, id, !colony.doors[id]))}
-        >
-          {colony.doors[id] ? "Open" : "Shut"}
-        </button>
+        {#if viewing}
+          <span class="latch" class:shut={!colony.doors[id]}>{colony.doors[id] ? "Open" : "Shut"}</span>
+        {:else}
+          <button
+            class="latch"
+            class:shut={!colony.doors[id]}
+            type="button"
+            aria-pressed={colony.doors[id]}
+            onclick={() => run(() => setDoor(colony.id, id, !colony.doors[id]))}
+          >
+            {colony.doors[id] ? "Open" : "Shut"}
+          </button>
+        {/if}
       </div>
     {/each}
   </section>
@@ -173,13 +193,16 @@
         <p class="section-label">Handoff · {colony.handoff.by}</p>
         <strong>{colony.handoff.title}</strong>
         <p>{colony.handoff.body}</p>
-        <button class="btn text" type="button" onclick={() => run(() => clearHandoff(colony.id))}>
-          Clear handoff
-        </button>
+        {#if !viewing}
+          <button class="btn text" type="button" onclick={() => run(() => clearHandoff(colony.id))}>
+            Clear handoff
+          </button>
+        {/if}
       {:else}
         <p class="hint">No handoff. One, for the whole room.</p>
       {/if}
     </article>
+    {#if !viewing}
     <form
       class="row-form"
       onsubmit={(event) => {
@@ -200,6 +223,7 @@
         Set handoff
       </button>
     </form>
+    {/if}
 
     <div class="notes">
       {#if colony.notes.length === 0}
@@ -213,6 +237,7 @@
         {/each}
       {/if}
     </div>
+    {#if !viewing}
     <form
       class="row-form"
       onsubmit={(event) => {
@@ -229,6 +254,7 @@
       </label>
       <button class="btn" type="submit" disabled={pending || !note.trim()}>Pin note</button>
     </form>
+    {/if}
   </section>
 </div>
 
@@ -236,6 +262,7 @@
   <p class="error">{error}</p>
 {/if}
 
+{#if !viewing}
 <div class="actions">
   <button
     class="btn text"
@@ -248,3 +275,4 @@
     Dissolve this lobby
   </button>
 </div>
+{/if}
