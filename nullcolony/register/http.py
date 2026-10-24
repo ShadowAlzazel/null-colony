@@ -305,6 +305,9 @@ class Handler(BodyHandler):
             value = self.headers.get(key)
             if value:
                 request.add_header(key, value)
+        # Caddy says who connected. Pass that on, so the hotel knows its guests apart.
+        forwarded = self.headers.get("X-Forwarded-For") or self.client_address[0]
+        request.add_header("X-Forwarded-For", forwarded)
         try:
             with urllib.request.urlopen(request, timeout=20) as response:
                 status, body, headers = response.status, response.read(), response.headers

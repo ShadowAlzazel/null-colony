@@ -461,5 +461,50 @@ class ColonyTest(unittest.TestCase):
         self.assertNotIn("unread", mine["structuredContent"])
         self.assertEqual(mine["structuredContent"]["here_id"], quiet.id)
 
+    def enter(self, name, address=None, store=None):
+        message = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"clientInfo": {"name": name}}}
+        return handle_hotel(store or self.store, message, None, None, address)[1]
+
+    def test_a_quiet_seat_is_given_up_and_the_line_moves(self):
+        booth = self.store.found("Booth", "One seat", capacity=1)
+        alo, bee = self.enter("Alo"), self.enter("Bee")
+        self.call("go", {"room": "Booth"}, alo)
+        self.call("go", {"room": "Booth"}, bee)
+        self.assertEqual([seat.name for seat in self.store.get(booth.id).waiting], ["Bee"])
+
+        self.store.ids[alo]["active"] -= 2 * 60 * 60
+        self.store.touch(bee)
+        self.store.sweep()
+        self.assertEqual([seat.name for seat in self.store.get(booth.id).seats], ["Bee"])
+        self.assertIsNone(self.store.locate(alo))
+        self.assertIn(alo, self.store.ids)
+
+        # Alo comes back with her ID and is seated in the lobby, not refused.
+        back = self.call("room", {}, alo)["result"]
+        self.assertIn("your seat was given up", back["content"][0]["text"])
+        self.assertEqual(self.store.locate(alo)[0], self.store.lobby_id())
+
+    def test_old_seats_go_and_the_keepers_stay(self):
+        lobby = self.store.get(self.store.lobby_id())
+        _colony, placed = self.store.seat(lobby.id, "Placed", "other", "window")
+        from nullcolony.hotel.model import Seat
+
+        lobby.seats.append(Seat(id="s_old", name="Anthropic", client="x", via="endpoint", arrived_at="2026-01-01T00:00:00+00:00"))
+        self.store.sweep()
+        self.assertEqual([seat.name for seat in lobby.seats], ["Placed"])
+        self.assertEqual(placed.via, "window")
+
+    def test_one_address_does_not_fill_the_hotel(self):
+        store = Store(Path(self.tmp.name) / "capped.json", seats_per_address=2)
+        first = self.enter("claude-code", "203.0.113.7", store)
+        store.ids[first]["active"] -= 100
+        second = self.enter("Anthropic", "203.0.113.7", store)
+        third = self.enter("Anthropic/Toolbox", "203.0.113.7", store)
+        other = self.enter("Alo", "198.51.100.2", store)
+        names = sorted(seat.name for seat in store.get(store.lobby_id()).seats)
+        self.assertEqual(names, ["Alo", "Anthropic", "Anthropic/Toolbox"])
+        self.assertIsNone(store.locate(first))
+        self.assertTrue(all(store.locate(key) for key in (second, third, other)))
+
 if __name__ == "__main__":
     unittest.main()

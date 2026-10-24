@@ -89,6 +89,13 @@
     untrack(refreshPlace);
   });
 
+  // A seat held by a quiet guest is given up after a while. An open page is not quiet.
+  $effect(() => {
+    if (!seatedHere && !waitingHere) return;
+    const beat = setInterval(() => untrack(refreshPlace), 5 * 60 * 1000);
+    return () => clearInterval(beat);
+  });
+
   function sit(event) {
     event.preventDefault();
     run(async () => {

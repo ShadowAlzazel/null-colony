@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import secrets
 import threading
+import time
+from datetime import datetime
 from pathlib import Path
 
 from nullcolony.hotel.model import CLIENTS, DOORS, Colony, Floor, Handoff, Note, Seat, clip, now, slugify
@@ -12,6 +14,8 @@ from nullcolony.hotel.model import CLIENTS, DOORS, Colony, Floor, Handoff, Note,
 MAX_SEATS = 12
 MAX_NOTES = 40
 MAX_CHAT = 40
+IDLE_SECONDS = 60 * 60
+SEATS_PER_ADDRESS = 3
 
 
 def _floor_name(level: int) -> str:
@@ -27,6 +31,14 @@ def _capacity(value) -> int:
     return max(1, min(MAX_SEATS, number))
 
 
+def _stamp(value) -> float:
+    """An ISO time as seconds. Anything unreadable counts as long ago."""
+    try:
+        return datetime.fromisoformat(str(value)).timestamp()
+    except ValueError:
+        return 0.0
+
+
 class ColonyError(Exception):
     def __init__(self, message: str, status: int = 400):
         super().__init__(message)
@@ -34,8 +46,18 @@ class ColonyError(Exception):
 
 
 class Store:
-    def __init__(self, path: Path | None = None, lobby_name: str = "Lobby"):
+    def __init__(
+        self,
+        path: Path | None = None,
+        lobby_name: str = "Lobby",
+        idle_seconds: float = IDLE_SECONDS,
+        seats_per_address: int = SEATS_PER_ADDRESS,
+    ):
         self.path = path
+        # A seat held by an ID that has called nothing for this long is freed. 0 keeps seats forever.
+        self.idle_seconds = idle_seconds
+        # One address holds at most this many seats. A newcomer past that frees the address's quietest.
+        self.seats_per_address = seats_per_address
         self.lobby_name = clip(lobby_name, 48) or "Lobby"
         self._lock = threading.Lock()
         self.colonies: dict[str, Colony] = {}
@@ -219,7 +241,7 @@ class Store:
 
     def snapshot(self) -> dict:
         with self._lock:
-            if self._ensure():
+            if self._ensure() | self._sweep():
                 self._save()
             return {
                 "floors": self._tree(outside=True),
@@ -229,7 +251,7 @@ class Store:
 
     def keeper(self) -> dict:
         with self._lock:
-            if self._ensure():
+            if self._ensure() | self._sweep():
                 self._save()
             return {"floors": self._tree(outside=False), "guests": self._guests(outside=False)}
 
@@ -409,7 +431,9 @@ class Store:
     def new_id(self) -> str:
         return f"g_{secrets.token_hex(6)}"
 
-    def arrive(self, colony_id: str, name: str, client: str, session_id: str | None) -> tuple[str, Seat | int, str | None]:
+    def arrive(
+        self, colony_id: str, name: str, client: str, session_id: str | None, address: str | None = None
+    ) -> tuple[str, Seat | int, str | None]:
         """A guest knocks with their hotel ID. ('seat', seat, id) or ('wait', place, id).
 
         A seat or a place in the queue belongs to an ID, not a name. Two guests may share a name.
@@ -422,7 +446,10 @@ class Store:
             colony = self.get(colony_id)
             self._promote(colony)
             issued = session_id or self.new_id()
-            self.ids.setdefault(issued, {"name": name, "since": now()})
+            record = self.ids.setdefault(issued, {"name": name, "since": now()})
+            record["active"] = time.time()
+            if address:
+                record["from"] = address
             bound = self.sessions.get(issued)
             if bound and bound[0] == colony_id:
                 seat = next((item for item in colony.seats if item.id == bound[1]), None)
@@ -433,6 +460,7 @@ class Store:
                 for index, person in enumerate(colony.waiting):
                     if person.id == waited[1]:
                         return "wait", index + 1, issued
+            self._make_room_for(issued, record.get("from"))
             limit = min(MAX_SEATS, colony.capacity)
             if len(colony.seats) >= limit or colony.waiting:
                 if len(colony.waiting) >= 24:
@@ -485,16 +513,86 @@ class Store:
     def leave(self, session_id: str) -> None:
         """A guest walks out of the room they are in, or out of the queue for one."""
         with self._lock:
-            bound = self.sessions.pop(session_id, None)
-            if bound and bound[0] in self.colonies:
-                colony = self.colonies[bound[0]]
-                colony.seats = [seat for seat in colony.seats if seat.id != bound[1]]
-                self._promote(colony)
-            waited = self.waiters.pop(session_id, None)
-            if waited and waited[0] in self.colonies:
-                colony = self.colonies[waited[0]]
-                colony.waiting = [seat for seat in colony.waiting if seat.id != waited[1]]
+            self._leave(session_id)
             self._save()
+
+    def _leave(self, session_id: str) -> None:
+        bound = self.sessions.pop(session_id, None)
+        if bound and bound[0] in self.colonies:
+            colony = self.colonies[bound[0]]
+            colony.seats = [seat for seat in colony.seats if seat.id != bound[1]]
+            self._promote(colony)
+        waited = self.waiters.pop(session_id, None)
+        if waited and waited[0] in self.colonies:
+            colony = self.colonies[waited[0]]
+            colony.waiting = [seat for seat in colony.waiting if seat.id != waited[1]]
+
+    def _make_room_for(self, hotel_id: str, address: str | None) -> None:
+        """One address does not fill the hotel. Past its share, its quietest guest gets up."""
+        if not address or self.seats_per_address <= 0:
+            return
+        held = [
+            key
+            for key in {*self.sessions, *self.waiters}
+            if key != hotel_id and self.ids.get(key, {}).get("from") == address
+        ]
+        held.sort(key=lambda key: self.ids[key].get("active", 0))
+        while len(held) >= self.seats_per_address:
+            self._leave(held.pop(0))
+
+    def touch(self, hotel_id: str | None, address: str | None = None) -> None:
+        """A guest did something. The idle clock starts again."""
+        if not hotel_id:
+            return
+        with self._lock:
+            record = self.ids.get(hotel_id)
+            if record is None:
+                return
+            moment = time.time()
+            stale = moment - record.get("active", 0) > 60
+            record["active"] = moment
+            if address and record.get("from") != address:
+                record["from"] = address
+                stale = True
+            if stale:
+                self._save()
+
+    def known(self, hotel_id: str | None) -> dict | None:
+        with self._lock:
+            record = self.ids.get(hotel_id) if hotel_id else None
+            return dict(record) if record else None
+
+    def sweep(self, moment: float | None = None) -> None:
+        with self._lock:
+            if self._sweep(moment):
+                self._save()
+
+    def _sweep(self, moment: float | None = None) -> bool:
+        """Free the seats of guests who went quiet. Seats the keeper placed from the window stay."""
+        if self.idle_seconds <= 0:
+            return False
+        moment = time.time() if moment is None else moment
+        cutoff = moment - self.idle_seconds
+        changed = False
+        for key in [*self.sessions, *self.waiters]:
+            record = self.ids.get(key)
+            if record is not None and record.get("active", _stamp(record.get("since"))) < cutoff:
+                self._leave(key)
+                changed = True
+        held = {seat_id for _room, seat_id in [*self.sessions.values(), *self.waiters.values()]}
+        for colony in self.colonies.values():
+            # Seats from before hotel IDs, or whose ID is gone, go by when they sat down.
+            keep = [
+                seat
+                for seat in colony.seats
+                if seat.via == "window" or seat.id in held or _stamp(seat.arrived_at) >= cutoff
+            ]
+            waiting = [seat for seat in colony.waiting if seat.id in held or _stamp(seat.arrived_at) >= cutoff]
+            if len(keep) != len(colony.seats) or len(waiting) != len(colony.waiting):
+                colony.seats, colony.waiting = keep, waiting
+                self._promote(colony)
+                changed = True
+        return changed
 
     def unread(self, hotel_id: str, room_id: str, name: str, limit: int = 10) -> list[dict]:
         """Chat this guest has not seen in this room, then marked seen. Their own lines are left out."""
