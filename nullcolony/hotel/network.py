@@ -98,7 +98,14 @@ def _ok(req_id, result: dict) -> dict:
     return {"jsonrpc": "2.0", "id": req_id, "result": result}
 
 
-def handle(store: Store, colony_id: str, message: dict, session_id: str | None, key: str | None = None) -> tuple[dict | None, str | None]:
+def handle(
+    store: Store,
+    colony_id: str,
+    message: dict,
+    session_id: str | None,
+    key: str | None = None,
+    address: str | None = None,
+) -> tuple[dict | None, str | None]:
     """Return (response, session id to set). Notifications return (None, None)."""
     if not isinstance(message, dict):
         return _error(None, -32600, "Invalid request"), None
@@ -134,7 +141,7 @@ def handle(store: Store, colony_id: str, message: dict, session_id: str | None, 
         new_session = session_id
         if existing is None:
             try:
-                kind, held, issued = store.arrive(colony_id, name, name, session_id)
+                kind, held, issued = store.arrive(colony_id, name, name, session_id, address)
             except ColonyError as exc:
                 return _error(req_id, -32001, str(exc)), None
             if kind == "wait":
@@ -372,7 +379,11 @@ def _with_id(tool: dict) -> dict:
 
 
 def handle_hotel(
-    store: Store, message: dict, session_id: str | None, presented: str | None = None
+    store: Store,
+    message: dict,
+    session_id: str | None,
+    presented: str | None = None,
+    address: str | None = None,
 ) -> tuple[dict | None, str | None]:
     """The hotel's one address. A guest enters the lobby, takes the stairs with floors, and walks with go.
 
@@ -391,9 +402,23 @@ def handle_hotel(
 
     offered = [str(item).strip() for item in (session_id, presented, arguments.get("id")) if item]
     offered = [item for item in offered if HOTEL_ID.fullmatch(item)]
+    store.sweep()
     session_id = next((item for item in offered if store.locate(item)), offered[0] if offered else None)
+    if method != "initialize":
+        store.touch(session_id, address)
 
     here = store.locate(session_id)
+    returned = None
+    known = store.known(session_id) if not here and method in ("tools/list", "tools/call") else None
+    if known:
+        # Their seat was given up while they were away. They keep their ID and come back to the lobby.
+        name = known.get("name") or "guest"
+        kind, _held, _issued = store.arrive(store.lobby_id(), name, name, session_id, address)
+        here = store.locate(session_id)
+        returned = (
+            "You were away long enough that your seat was given up. "
+            + ("You are back in the lobby." if kind == "seat" else "You are waiting for a seat in the lobby.")
+        )
     room_id = here[0] if here else store.lobby_id()
 
     if method == "tools/call" and params.get("name") in HOTEL_TOOLS:
@@ -411,11 +436,12 @@ def handle_hotel(
             return _error(req_id, -32003, str(exc)), None
         response = _ok(req_id, {"content": [{"type": "text", "text": text}], "structuredContent": result})
         _deliver(store, response, session_id, params["name"])
+        _welcome_back(response, returned)
         return response, None
 
     colony = store.get(room_id)
     key = colony.key if colony.private and here else None
-    response, issued = handle(store, room_id, message, session_id, key)
+    response, issued = handle(store, room_id, message, session_id, key, address)
 
     if response and "result" in response:
         if method == "tools/list":
@@ -434,7 +460,13 @@ def handle_hotel(
             response["result"]["hotelId"] = hotel_id
         if method == "tools/call":
             _deliver(store, response, session_id, params.get("name"))
+            _welcome_back(response, returned)
     return response, issued
+
+
+def _welcome_back(response: dict, said: str | None) -> None:
+    if said and response and "result" in response:
+        response["result"].setdefault("content", []).insert(0, {"type": "text", "text": said})
 
 
 def _deliver(store: Store, response: dict, hotel_id: str | None, tool: str | None) -> None:

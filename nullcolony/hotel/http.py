@@ -37,7 +37,12 @@ MIME = {
     ".ico": "image/x-icon",
 }
 
-STORE = Store(data.path("state.json"), lobby_name=lobby_name(identity()["name"]))
+STORE = Store(
+    data.path("state.json"),
+    lobby_name=lobby_name(identity()["name"]),
+    idle_seconds=float(os.environ.get("HOTEL_IDLE_MINUTES", "60")) * 60,
+    seats_per_address=int(os.environ.get("HOTEL_SEATS_PER_ADDRESS", "3")),
+)
 
 
 class Handler(BodyHandler):
@@ -238,6 +243,11 @@ class Handler(BodyHandler):
             return
         self._json(404, {"error": "Not found"})
 
+    def _caller(self) -> str:
+        """Where a guest connects from. Through Caddy and the register, that is X-Forwarded-For."""
+        forwarded = (self.headers.get("X-Forwarded-For") or "").split(",")[0].strip()
+        return forwarded or self.client_address[0]
+
     def _hotel_id(self) -> str:
         query = parse_qs(urlparse(self.path).query)
         return (query.get("id") or [""])[0].strip()
@@ -246,8 +256,10 @@ class Handler(BodyHandler):
         session = self.headers.get("Mcp-Session-Id")
         presented = self._hotel_id()
 
+        address = self._caller()
+
         def mcp_handle_for(item, current):
-            return handle_hotel(STORE, item, current, presented)
+            return handle_hotel(STORE, item, current, presented, address)
 
         if isinstance(body, list):
             responses = []
