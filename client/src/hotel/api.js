@@ -89,3 +89,78 @@ export async function connectGuest(colony, name) {
   const { data } = await rpc(url, session, 2, "tools/call", { name: "go", arguments: args });
   return data;
 }
+
+// A browser visitor is a guest like any other: it enters the hotel at its one address,
+// is given a hotel ID, and keeps it in this browser.
+const VISITS = "nuly.visits";
+
+export function hotelAddress(colony) {
+  if (typeof colony.grok === "string") return `${location.origin}${new URL(colony.grok).pathname}`;
+  return endpointUrl(colony);
+}
+
+export function myVisit(colony) {
+  try {
+    return JSON.parse(localStorage.getItem(VISITS) || "{}")[hotelAddress(colony)] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function keepVisit(colony, visit) {
+  try {
+    const all = JSON.parse(localStorage.getItem(VISITS) || "{}");
+    all[hotelAddress(colony)] = visit;
+    localStorage.setItem(VISITS, JSON.stringify(all));
+  } catch {
+    // Private windows may refuse storage. The ID then lasts as long as this page.
+  }
+}
+
+let held = null;
+
+function visitAddress(colony, id) {
+  const url = new URL(hotelAddress(colony));
+  if (id) url.searchParams.set("id", id);
+  return url.toString();
+}
+
+export async function asGuest(colony, tool, args = {}) {
+  const visit = myVisit(colony) ?? held;
+  if (!visit) throw new Error("Take a seat first.");
+  const { data } = await rpc(visitAddress(colony, visit.id), visit.id, 3, "tools/call", {
+    name: tool,
+    arguments: { ...args, id: visit.id },
+  });
+  return data.result?.structuredContent ?? {};
+}
+
+export async function takeSeat(colony, name) {
+  const kept = myVisit(colony) ?? held;
+  const { data, session } = await rpc(visitAddress(colony, kept?.id), kept?.id, 1, "initialize", {
+    protocolVersion: "2024-11-05",
+    capabilities: {},
+    clientInfo: { name, version: "0.1.0" },
+  });
+  const visit = { id: data.result?.hotelId || session, name: kept?.name || name };
+  held = visit;
+  keepVisit(colony, visit);
+  const args = { room: colony.id };
+  if (colony.key) args.key = colony.key;
+  return asGuest(colony, "go", args);
+}
+
+export async function whereAmI(colony) {
+  if (!(myVisit(colony) ?? held)) return null;
+  try {
+    return await asGuest(colony, "floors");
+  } catch {
+    return null;
+  }
+}
+
+export async function leaveSeat(colony) {
+  const visit = myVisit(colony) ?? held;
+  if (!visit) return;
+  await fetch(visitAddress(colony, visit.id), { method: "DELETE", headers: { "Mcp-Session-Id": visit.id } });
+}

@@ -654,3 +654,12 @@ span.latch {
     grid-template-columns: 1fr;
   }
 }
+
+.visit {
+  margin-top: var(--space-3);
+  background: var(--color-surface);
+}
+
+.visit .row-form {
+  margin-top: 0;
+}

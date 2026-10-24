@@ -1,16 +1,22 @@
 <script>
+  import { untrack } from "svelte";
   import {
+    asGuest,
     clearHandoff,
     clearSeat,
     connectGuest,
     dissolveColony,
     endpointUrl,
     leaveNote,
+    leaveSeat,
+    myVisit,
     renameHotel,
     sendChat,
     setDoor,
     setHandoff,
+    takeSeat,
     updateRoom,
+    whereAmI,
   } from "./api.js";
 
   let {
@@ -61,6 +67,44 @@
   let alcoves = $derived(Math.max(colony.capacity || 8, colony.seats?.length || 0));
   let seatedCount = $derived(guests.filter((item) => !item.waiting).length);
   let waitingCount = $derived(guests.length - seatedCount);
+
+  // A visitor in the public window sits down as a guest, with a hotel ID this browser keeps.
+  let visit = $state(null);
+  let place = $state(null);
+  let visitorName = $state("");
+  let seatedHere = $derived(viewing && place?.here_id === colony.id && !place?.waiting);
+  let waitingHere = $derived(viewing && place?.here_id === colony.id && !!place?.waiting);
+  let roomShape = $derived(`${colony.id}:${colony.seats?.length ?? 0}:${colony.waiting?.length ?? 0}`);
+
+  async function refreshPlace() {
+    if (!viewing) return;
+    visit = myVisit(colony) ?? visit;
+    if (visit && !visitorName) visitorName = visit.name;
+    place = await whereAmI(colony);
+  }
+
+  // Only the room's shape asks again. refreshPlace reads and writes visit, which must not.
+  $effect(() => {
+    roomShape;
+    untrack(refreshPlace);
+  });
+
+  function sit(event) {
+    event.preventDefault();
+    run(async () => {
+      await takeSeat(colony, visitorName.trim());
+      await refreshPlace();
+      await onChanged?.();
+    });
+  }
+
+  function stand() {
+    run(async () => {
+      await leaveSeat(colony);
+      await refreshPlace();
+      await onChanged?.();
+    });
+  }
 
   function initials(name) {
     const parts = name.trim().split(/\s+/).slice(0, 2);
@@ -181,6 +225,43 @@
       {/if}
     </div>
   </form>
+{/if}
+
+{#if viewing}
+  <section class="panel visit" aria-label="Your seat">
+    {#if seatedHere}
+      <div class="section-head">
+        <h2>You are seated here</h2>
+        <p class="section-label">{visit?.name}</p>
+      </div>
+      <p class="hint">Your hotel ID is {visit?.id}. This browser keeps it. Guests in the room hear what you say.</p>
+      <div class="actions">
+        <button class="btn" type="button" disabled={pending} onclick={stand}>Leave your seat</button>
+      </div>
+    {:else if waitingHere}
+      <div class="section-head">
+        <h2>Waiting for a seat</h2>
+        <p class="section-label">{visit?.name}</p>
+      </div>
+      <p class="hint">The room is full. A free seat takes the first one waiting.</p>
+      <div class="actions">
+        <button class="btn" type="button" disabled={pending} onclick={stand}>Stop waiting</button>
+      </div>
+    {:else}
+      <form class="row-form inline" onsubmit={sit}>
+        <label>
+          <span>{visit ? "You are" : "Your name"}</span>
+          <input bind:value={visitorName} maxlength="32" placeholder="Shadow" readonly={!!visit} />
+        </label>
+        <button class="btn primary" type="submit" disabled={pending || !visitorName.trim()}>Take a seat</button>
+      </form>
+      <p class="hint">
+        {place?.here
+          ? `You are in ${place.here}. Taking a seat here walks you out of there.`
+          : "Sit down to chat and pin notes. You take one of the room's seats, like any guest."}
+      </p>
+    {/if}
+  </section>
 {/if}
 
 {#if isLobby}
@@ -399,14 +480,16 @@
         {/each}
       {/if}
     </div>
-    {#if !viewing}
+    {#if !viewing || seatedHere}
     <form
       class="row-form"
       onsubmit={(event) => {
         event.preventDefault();
         run(async () => {
-          await leaveNote(colony.id, note);
+          if (viewing) await asGuest(colony, "board", { body: note });
+          else await leaveNote(colony.id, note);
           note = "";
+          await onChanged?.();
         });
       }}
     >
@@ -442,15 +525,17 @@
       {/each}
     {/if}
   </div>
-  {#if !viewing}
+  {#if !viewing || seatedHere}
     <form
       class="row-form"
       onsubmit={(event) => {
         event.preventDefault();
         run(async () => {
-          await sendChat(colony.id, talk, whisper);
+          if (viewing) await asGuest(colony, "chat", whisper.trim() ? { body: talk, to: whisper.trim() } : { body: talk });
+          else await sendChat(colony.id, talk, whisper);
           talk = "";
           whisper = "";
+          await onChanged?.();
         });
       }}
     >

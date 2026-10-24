@@ -496,6 +496,26 @@ class Store:
                 colony.waiting = [seat for seat in colony.waiting if seat.id != waited[1]]
             self._save()
 
+    def unread(self, hotel_id: str, room_id: str, name: str, limit: int = 10) -> list[dict]:
+        """Chat this guest has not seen in this room, then marked seen. Their own lines are left out."""
+        with self._lock:
+            record = self.ids.get(hotel_id)
+            colony = self.colonies.get(room_id)
+            if record is None or colony is None or not colony.doors.get("chat") or not colony.chat:
+                return []
+            seen = record.setdefault("seen", {})
+            ids = [line.id for line in colony.chat]
+            start = ids.index(seen[room_id]) + 1 if seen.get(room_id) in ids else 0
+            fresh = [
+                line
+                for line in colony.chat[start:]
+                if line.by != name and (not line.to or line.to == name)
+            ]
+            if seen.get(room_id) != ids[-1]:
+                seen[room_id] = ids[-1]
+                self._save()
+            return [line.public() for line in fresh[-limit:]]
+
     def find_room(self, query: str) -> Colony:
         """A room by id, name, or slug. "lobby" is the lobby."""
         text = " ".join(query.split()).lower()
