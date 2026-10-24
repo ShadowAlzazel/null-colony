@@ -1,0 +1,6 @@
+__pycache__/
+*.py[cod]
+nullcolony/state.json
+nullcolony/state.json.tmp
+client/node_modules/
+client/dist/

@@ -1,0 +1,220 @@
+"""The process owns this. The window only reads and asks."""
+
+from __future__ import annotations
+
+import json
+import secrets
+import threading
+from pathlib import Path
+
+from nullcolony.model import CLIENTS, DOORS, Colony, Handoff, Note, Seat, clip, now, slugify
+
+MAX_SEATS = 12
+MAX_NOTES = 40
+
+
+class ColonyError(Exception):
+    def __init__(self, message: str, status: int = 400):
+        super().__init__(message)
+        self.status = status
+
+
+class Store:
+    def __init__(self, path: Path | None = None):
+        self.path = path
+        self._lock = threading.Lock()
+        self.colonies: dict[str, Colony] = {}
+        self.sessions: dict[str, tuple[str, str]] = {}
+        if path and path.exists():
+            self._load(path)
+
+    def _load(self, path: Path) -> None:
+        try:
+            raw = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return
+        for item in raw.get("colonies", []):
+            colony = Colony(
+                id=item["id"],
+                name=item["name"],
+                slug=item["slug"],
+                intent=item.get("intent", ""),
+                founded_at=item.get("founded_at") or now(),
+                doors={door: bool(item.get("doors", {}).get(door, True)) for door in DOORS},
+            )
+            for seat in item.get("seats", []):
+                colony.seats.append(Seat(**seat))
+            for note in item.get("notes", []):
+                colony.notes.append(Note(**note))
+            hand = item.get("handoff")
+            if hand:
+                colony.handoff = Handoff(**hand)
+            self.colonies[colony.id] = colony
+
+    def _save(self) -> None:
+        if not self.path:
+            return
+        payload = {
+            "colonies": [
+                {
+                    **colony.public(),
+                    "endpoint": colony.public()["endpoint"],
+                }
+                for colony in self.colonies.values()
+            ]
+        }
+        # public() is the on-disk shape too. Sessions are not kept: a restart
+        # drops endpoint guests, which is honest for a process that was down.
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.path.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        tmp.replace(self.path)
+
+    def _id(self, prefix: str) -> str:
+        return f"{prefix}_{secrets.token_hex(4)}"
+
+    def snapshot(self) -> dict:
+        with self._lock:
+            return {"colonies": [colony.public() for colony in self.colonies.values()]}
+
+    def found(self, name: str, intent: str) -> Colony:
+        name = clip(name, 48)
+        if not name:
+            raise ColonyError("A colony needs a name.")
+        intent = clip(intent, 160)
+        with self._lock:
+            colony_id = self._id("c")
+            while colony_id in self.colonies:
+                colony_id = self._id("c")
+            base = slugify(name)
+            slug = base
+            taken = {colony.slug for colony in self.colonies.values()}
+            if slug in taken:
+                slug = f"{base[:24]}-{colony_id[-4:]}"
+            colony = Colony(
+                id=colony_id,
+                name=name,
+                slug=slug,
+                intent=intent,
+                founded_at=now(),
+            )
+            self.colonies[colony_id] = colony
+            self._save()
+            return colony
+
+    def get(self, colony_id: str) -> Colony:
+        colony = self.colonies.get(colony_id)
+        if not colony:
+            raise ColonyError("No colony at that address.", 404)
+        return colony
+
+    def dissolve(self, colony_id: str) -> None:
+        with self._lock:
+            self.get(colony_id)
+            del self.colonies[colony_id]
+            self.sessions = {
+                key: value for key, value in self.sessions.items() if value[0] != colony_id
+            }
+            self._save()
+
+    def set_door(self, colony_id: str, door: str, open_: bool) -> Colony:
+        if door not in DOORS:
+            raise ColonyError("That is not a door.")
+        with self._lock:
+            colony = self.get(colony_id)
+            colony.doors[door] = bool(open_)
+            self._save()
+            return colony
+
+    def seat(self, colony_id: str, name: str, client: str, via: str) -> tuple[Colony, Seat]:
+        name = clip(name, 32)
+        if not name:
+            raise ColonyError("A guest needs a name.")
+        client = clip(client, 32) or "other"
+        if via == "window" and client not in CLIENTS:
+            client = "other"
+        with self._lock:
+            colony = self.get(colony_id)
+            if len(colony.seats) >= MAX_SEATS:
+                raise ColonyError("Every seat is taken.")
+            guest = Seat(
+                id=self._id("s"),
+                name=name,
+                client=client,
+                via=via,
+                arrived_at=now(),
+            )
+            colony.seats.append(guest)
+            self._save()
+            return colony, guest
+
+    def clear_seat(self, colony_id: str, seat_id: str) -> Colony:
+        with self._lock:
+            colony = self.get(colony_id)
+            before = len(colony.seats)
+            colony.seats = [seat for seat in colony.seats if seat.id != seat_id]
+            if len(colony.seats) == before:
+                raise ColonyError("That seat is already empty.", 404)
+            self.sessions = {
+                key: value
+                for key, value in self.sessions.items()
+                if not (value[0] == colony_id and value[1] == seat_id)
+            }
+            self._save()
+            return colony
+
+    def bind_session(self, session_id: str, colony_id: str, seat_id: str) -> None:
+        with self._lock:
+            self.sessions[session_id] = (colony_id, seat_id)
+
+    def session_seat(self, session_id: str, colony_id: str) -> Seat | None:
+        with self._lock:
+            bound = self.sessions.get(session_id)
+            if not bound or bound[0] != colony_id:
+                return None
+            colony = self.colonies.get(colony_id)
+            if not colony:
+                return None
+            for seat in colony.seats:
+                if seat.id == bound[1]:
+                    return seat
+            return None
+
+    def leave_note(self, colony_id: str, body: str, by: str, *, guest: bool) -> Note:
+        body = clip(body, 280)
+        if not body:
+            raise ColonyError("A note needs words.")
+        by = clip(by, 32) or "keeper"
+        with self._lock:
+            colony = self.get(colony_id)
+            if guest and not colony.doors.get("note"):
+                raise ColonyError("The note door is shut.")
+            note = Note(id=self._id("n"), body=body, by=by, at=now())
+            colony.notes.append(note)
+            if len(colony.notes) > MAX_NOTES:
+                colony.notes = colony.notes[-MAX_NOTES:]
+            self._save()
+            return note
+
+    def set_handoff(
+        self, colony_id: str, title: str, body: str, by: str, *, guest: bool
+    ) -> Handoff:
+        title = clip(title, 80)
+        body = clip(body, 500)
+        if not title or not body:
+            raise ColonyError("A handoff needs a title and a body.")
+        by = clip(by, 32) or "keeper"
+        with self._lock:
+            colony = self.get(colony_id)
+            if guest and not colony.doors.get("handoff"):
+                raise ColonyError("The handoff door is shut.")
+            colony.handoff = Handoff(title=title, body=body, by=by, at=now())
+            self._save()
+            return colony.handoff
+
+    def clear_handoff(self, colony_id: str) -> Colony:
+        with self._lock:
+            colony = self.get(colony_id)
+            colony.handoff = None
+            self._save()
+            return colony
