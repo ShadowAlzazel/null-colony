@@ -429,5 +429,37 @@ class ColonyTest(unittest.TestCase):
         self.assertEqual(keeper, {first, second})
         self.assertNotIn("hotel_id", self.store.snapshot()["guests"][0])
 
+    def test_a_visitor_with_the_key_takes_a_seat_and_is_heard(self):
+        quiet = self.store.found("Quiet", "Two of us", private=True, capacity=2)
+        _a, alo = self.hotel("initialize", {"clientInfo": {"name": "Alo"}})
+        self.call("go", {"room": "Quiet", "key": quiet.key}, alo)
+        self.call("board", {"body": "Left you a note."}, alo)
+
+        # The browser enters the same way, with the key it was given.
+        _v, me = self.hotel("initialize", {"clientInfo": {"name": "Shadow"}})
+        walked = self.call("go", {"room": quiet.id, "key": quiet.key}, me)
+        self.assertTrue(walked["result"]["structuredContent"]["seated"])
+        self.assertEqual([seat.name for seat in self.store.get(quiet.id).seats], ["Alo", "Shadow"])
+
+        # Two seats, two guests. The next one waits.
+        _c, cee = self.hotel("initialize", {"clientInfo": {"name": "Cee"}})
+        queued = self.call("go", {"room": "Quiet", "key": quiet.key}, cee)
+        self.assertFalse(queued["result"]["structuredContent"]["seated"])
+
+        self.call("chat", {"body": "Got your note."}, me)
+        heard = self.call("room", {}, alo)["result"]
+        self.assertIn("Shadow: Got your note.", heard["content"][-1]["text"])
+        self.assertEqual(heard["structuredContent"]["unread"][0]["by"], "Shadow")
+        again = self.call("room", {}, alo)["result"]
+        self.assertNotIn("unread", again["structuredContent"])
+
+        # A whisper reaches only the one it is for. Nobody is told their own words.
+        self.call("chat", {"body": "Just you.", "to": "Alo"}, me)
+        told = self.call("floors", {}, alo)["result"]
+        self.assertIn("Shadow (to you): Just you.", told["content"][-1]["text"])
+        mine = self.call("floors", {}, me)["result"]
+        self.assertNotIn("unread", mine["structuredContent"])
+        self.assertEqual(mine["structuredContent"]["here_id"], quiet.id)
+
 if __name__ == "__main__":
     unittest.main()

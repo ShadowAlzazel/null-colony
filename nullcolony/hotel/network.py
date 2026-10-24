@@ -402,13 +402,16 @@ def handle_hotel(
                 result = _floors(store, room_id if here else None)
                 if here:
                     result["id"] = session_id
+                    result["waiting"] = here[2]
                 text = _floors_text(result)
             else:
                 result = _go(store, session_id, here, arguments)
                 text = result["said"]
         except ColonyError as exc:
             return _error(req_id, -32003, str(exc)), None
-        return _ok(req_id, {"content": [{"type": "text", "text": text}], "structuredContent": result}), None
+        response = _ok(req_id, {"content": [{"type": "text", "text": text}], "structuredContent": result})
+        _deliver(store, response, session_id, params["name"])
+        return response, None
 
     colony = store.get(room_id)
     key = colony.key if colony.private and here else None
@@ -429,7 +432,28 @@ def handle_hotel(
                 " The room tools act on the room you are in."
             )
             response["result"]["hotelId"] = hotel_id
+        if method == "tools/call":
+            _deliver(store, response, session_id, params.get("name"))
     return response, issued
+
+
+def _deliver(store: Store, response: dict, hotel_id: str | None, tool: str | None) -> None:
+    """Hand a guest the chat they have not seen, on whatever tool they called.
+
+    A guest learns what was said without asking. Reading chat marks it seen too.
+    """
+    here = store.locate(hotel_id)
+    if not here or here[2]:
+        return
+    lines = store.unread(hotel_id, here[0], here[1])
+    if not lines or tool == "chat":
+        return
+    room = store.get(here[0]).name
+    said = "\n".join(
+        f"{line['by']}{' (to you)' if line.get('to') else ''}: {line['body']}" for line in lines
+    )
+    response["result"]["content"].append({"type": "text", "text": f"New in {room}:\n{said}"})
+    response["result"].setdefault("structuredContent", {})["unread"] = lines
 
 
 def _floors(store: Store, room_id: str | None) -> dict:
@@ -456,7 +480,7 @@ def _floors(store: Store, room_id: str | None) -> dict:
             shown.append(entry)
         floors.append({"level": floor["level"], "name": floor["name"], "lobby": floor.get("kind") == "lobby", "rooms": shown})
     here = next((room for floor in floors for room in floor["rooms"] if room.get("here")), None)
-    return {"here": here["name"] if here else None, "floors": floors}
+    return {"here": here["name"] if here else None, "here_id": here["id"] if here else None, "floors": floors}
 
 
 def _floors_text(result: dict) -> str:
