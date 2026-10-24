@@ -5,5 +5,7 @@ venv/
 nullcolony/state.json
 nullcolony/state.json.tmp
 nullcolony/hotel.json
+nullcolony/register.json
+nullcolony/*.tmp
 client/node_modules/
 client/dist/

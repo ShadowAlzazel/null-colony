@@ -1,6 +1,9 @@
 """The register remembers hotels that ping, and reads their lobbies live."""
 
+import threading
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from nullcolony.register.http import Book, RegisterError, mcp_target
 
@@ -37,7 +40,7 @@ class RegisterTest(unittest.TestCase):
         )
         lobby = book.read("h_local")["colonies"][0]
         self.assertEqual(lobby["endpoint"], "http://nullcolony.net:9011/mcp")
-        self.assertEqual(lobby["grok"], "https://nullcolony.net/h/h_local/mcp")
+        self.assertEqual(lobby["grok"], "https://nullcolony.net/h/front-desk/mcp")
 
     def test_the_lobby_has_a_short_address(self):
         def fetch(_reach):
@@ -59,10 +62,35 @@ class RegisterTest(unittest.TestCase):
         read = book.read("h_local")
         lobby = read["floors"][0]["lobby"]
         self.assertEqual(lobby["endpoint"], "http://nullcolony.net:9011/mcp")
-        self.assertEqual(lobby["grok"], "https://nullcolony.net/h/h_local/mcp")
+        self.assertEqual(lobby["grok"], "https://nullcolony.net/h/first-light/mcp")
         self.assertEqual(read["guests"][0]["name"], "Alo")
         self.assertEqual(mcp_target(["h", "h_local", "mcp"]), "h_local")
         self.assertIsNone(mcp_target(["h", "h_local", "c", "c_1", "mcp"]))
+
+    def test_null_colony_assigns_an_address_that_stays(self):
+        with TemporaryDirectory() as tmp:
+            kept = Path(tmp) / "register.json"
+            book = Book(fetch=lambda _reach: {"floors": []}, path=kept)
+            first = {"id": "h_one", "name": "First Light", "reach": "http://10.0.0.5:9011", "public": "http://x:9011"}
+            given = book.ping(first)
+            self.assertEqual(given["address"], "first-light")
+            self.assertEqual(given["mcp"], "https://nullcolony.net/h/first-light/mcp")
+
+            # Another hotel with the same name gets its own address.
+            other = book.ping({**first, "id": "h_two", "reach": "http://10.0.0.9:9011"})
+            self.assertEqual(other["address"], "first-light-2")
+
+            # A rename keeps the address. So does a register restart.
+            book.ping({**first, "name": "Dawn"})
+            again = Book(fetch=lambda _reach: {"floors": []}, path=kept)
+            self.assertEqual(again.ping({**first, "name": "Dawn"})["address"], "first-light")
+
+            # A hotel that lost its id, answering from the same place, keeps its address.
+            reborn = again.ping({**first, "id": "h_new"})
+            self.assertEqual(reborn["address"], "first-light")
+            self.assertEqual(again.find("first-light")["id"], "h_new")
+            self.assertEqual(again.read("first-light")["hotel"]["id"], "h_new")
+            self.assertIsNone(again.find("h_one"))
 
     def test_missing_hotel(self):
         book = Book()

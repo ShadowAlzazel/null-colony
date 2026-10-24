@@ -165,14 +165,14 @@
             class="hotel-row"
             type="button"
             onclick={() => {
-              hotelId = item.id;
+              hotelId = item.address ?? item.id;
               go(null);
               loadRegister();
             }}
           >
             <span>
               <strong>{item.name}</strong>
-              <small>{item.answering ? item.public : "Registered, not answering"}</small>
+              <small>{item.answering ? item.mcp ?? item.public : "Registered, not answering"}</small>
             </span>
             <span class="section-label">
               {item.answering ? `${item.lobbies} ${item.lobbies === 1 ? "floor" : "floors"}` : "quiet"}
