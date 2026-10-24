@@ -8,10 +8,11 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import urlparse
 
+from nullcolony.listen import serve as listen
 from nullcolony.model import clip
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -214,6 +215,4 @@ class Handler(BaseHTTPRequestHandler):
 
 def serve(host: str = "0.0.0.0", port: int | None = None) -> None:
     chosen = int(os.environ.get("REGISTER_PORT", "9010") if port is None else port)
-    server = ThreadingHTTPServer((host, chosen), Handler)
-    print(f"null-colony register listening on {host}:{chosen}", flush=True)
-    server.serve_forever()
+    listen(chosen, Handler, "null-colony register")

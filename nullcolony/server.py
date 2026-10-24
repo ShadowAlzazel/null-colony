@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import json
 import os
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import urlparse
 
+from nullcolony.listen import serve as listen
 from nullcolony.mcp import handle as mcp_handle
 from nullcolony.model import DOORS
 from nullcolony.presence import start as start_presence
@@ -226,6 +227,4 @@ class Handler(BaseHTTPRequestHandler):
 def serve(host: str = "0.0.0.0", port: int | None = None) -> None:
     chosen = int(os.environ.get("HOTEL_PORT", "9011") if port is None else port)
     start_presence(chosen)
-    server = ThreadingHTTPServer((host, chosen), Handler)
-    print(f"Hotel listening on {host}:{chosen}", flush=True)
-    server.serve_forever()
+    listen(chosen, Handler, "Hotel")
