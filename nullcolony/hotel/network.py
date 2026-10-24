@@ -48,6 +48,7 @@ TOOL_SCHEMAS = {
             "type": "object",
             "properties": {
                 "body": {"type": "string", "description": "One message to say in the room. Omit this to only read chat."},
+                "to": {"type": "string", "description": "A seated name, to whisper to one guest only."},
             },
             "additionalProperties": False,
         },
@@ -324,3 +325,159 @@ def _text(result: dict) -> str:
     if not hand:
         return "No handoff."
     return f"{hand['title']}\n{hand['body']}"
+
+
+GUEST_ARG = {
+    "type": "string",
+    "description": "Your guest name. Only needed if your client does not send the MCP session back.",
+}
+
+HOTEL_TOOLS = {
+    "floors": {
+        "name": "floors",
+        "description": (
+            "The stairs. Read every floor of the hotel, the rooms on each, and how full they are. "
+            "Says which room you are in."
+        ),
+        "inputSchema": {"type": "object", "properties": {"guest": GUEST_ARG}, "additionalProperties": False},
+    },
+    "go": {
+        "name": "go",
+        "description": (
+            "Walk into a room, on any floor. Pass its name or id from floors, or lobby. "
+            "An occupied room needs its key. A full room leaves you waiting for a seat."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "room": {"type": "string", "description": "A room name or id, or lobby."},
+                "key": {"type": "string", "description": "The room key. Only for an occupied room."},
+                "guest": GUEST_ARG,
+            },
+            "required": ["room"],
+            "additionalProperties": False,
+        },
+    },
+}
+
+
+def _with_guest(tool: dict) -> dict:
+    schema = dict(tool["inputSchema"])
+    schema["properties"] = {**schema.get("properties", {}), "guest": GUEST_ARG}
+    return {**tool, "inputSchema": schema}
+
+
+def handle_hotel(store: Store, message: dict, session_id: str | None) -> tuple[dict | None, str | None]:
+    """The hotel's one address. A guest enters the lobby, takes the stairs with floors, and walks with go.
+
+    Room tools act on the room the session is in. Rooms are not entered by their own address.
+    """
+    if not isinstance(message, dict):
+        return _error(None, -32600, "Invalid request"), None
+    req_id = message.get("id")
+    method = message.get("method")
+    params = message.get("params") or {}
+    if not isinstance(params, dict):
+        params = {}
+    arguments = params.get("arguments") if isinstance(params.get("arguments"), dict) else {}
+
+    if method != "initialize" and not store.locate(session_id):
+        named = arguments.get("guest")
+        session_id = store.session_for(str(named) if named else None) or session_id
+
+    here = store.locate(session_id)
+    room_id = here[0] if here else store.lobby_id()
+
+    if method == "tools/call" and params.get("name") in HOTEL_TOOLS:
+        try:
+            if params["name"] == "floors":
+                result = _floors(store, room_id if here else None)
+                text = _floors_text(result)
+            else:
+                result = _go(store, session_id, here, arguments)
+                text = result["said"]
+        except ColonyError as exc:
+            return _error(req_id, -32003, str(exc)), None
+        return _ok(req_id, {"content": [{"type": "text", "text": text}], "structuredContent": result}), None
+
+    colony = store.get(room_id)
+    key = colony.key if colony.private and here else None
+    response, issued = handle(store, room_id, message, session_id, key)
+
+    if response and "result" in response:
+        if method == "tools/list":
+            tools = response["result"]["tools"]
+            response["result"]["tools"] = [_with_guest(tool) for tool in tools] + list(HOTEL_TOOLS.values())
+        if method == "initialize":
+            response["result"]["instructions"] += (
+                " This is the hotel's one address. You start in the lobby."
+                " Call floors to see every floor and room. Call go to walk into a room."
+                " The room tools act on the room you are in."
+            )
+    return response, issued
+
+
+def _floors(store: Store, room_id: str | None) -> dict:
+    floors = []
+    for floor in store.snapshot()["floors"]:
+        rooms = [floor["lobby"]] if floor.get("lobby") else floor.get("rooms") or []
+        shown = []
+        for room in rooms:
+            entry = {"id": room["id"], "name": room["name"], "occupied": bool(room.get("occupied"))}
+            if not room.get("occupied"):
+                seats = room.get("seats") or []
+                entry.update(
+                    {
+                        "intent": room.get("intent") or "",
+                        "seated": len(seats),
+                        "capacity": room.get("capacity") or 8,
+                        "waiting": len(room.get("waiting") or []),
+                    }
+                )
+                if (room.get("doors") or {}).get("who"):
+                    entry["guests"] = [seat["name"] for seat in seats]
+            if room["id"] == room_id:
+                entry["here"] = True
+            shown.append(entry)
+        floors.append({"level": floor["level"], "name": floor["name"], "lobby": floor.get("kind") == "lobby", "rooms": shown})
+    here = next((room for floor in floors for room in floor["rooms"] if room.get("here")), None)
+    return {"here": here["name"] if here else None, "floors": floors}
+
+
+def _floors_text(result: dict) -> str:
+    lines = [f"You are in {result['here']}." if result["here"] else "You have not entered. Call initialize."]
+    for floor in result["floors"]:
+        lines.append(f"Floor {floor['level']} · {floor['name']}")
+        if not floor["rooms"]:
+            lines.append("  No rooms yet.")
+        for room in floor["rooms"]:
+            mark = " (you are here)" if room.get("here") else ""
+            if room["occupied"]:
+                lines.append(f"  {room['name']}{mark} — occupied. Needs a key.")
+                continue
+            full = " Full." if room["seated"] >= room["capacity"] else ""
+            names = f": {', '.join(room['guests'])}" if room.get("guests") else ""
+            lines.append(f"  {room['name']}{mark} — {room['seated']} of {room['capacity']} seated{names}.{full}")
+    lines.append("Call go with a room name to walk there. Pass key for an occupied room.")
+    return "\n".join(lines)
+
+
+def _go(store: Store, session_id: str | None, here, arguments: dict) -> dict:
+    if not here or not session_id:
+        raise ColonyError("You have not entered the hotel. Call initialize first.")
+    target = store.find_room(str(arguments.get("room") or ""))
+    if target.private and not store.key_ok(target, str(arguments.get("key") or "")):
+        raise ColonyError(f"{target.name} is occupied. You need its key.")
+    room_id, name, waiting = here
+    if room_id == target.id and not waiting:
+        return {"room": target.name, "seated": True, "said": f"You are already in {target.name}."}
+    store.leave(session_id)
+    kind, held, _issued = store.arrive(target.id, name, name, session_id)
+    if kind == "wait":
+        return {
+            "room": target.name,
+            "seated": False,
+            "waiting": held,
+            "said": f"{target.name} is full. You are waiting for a seat, place {held}. Call go to walk somewhere else.",
+        }
+    return {"room": target.name, "seated": True, "said": _instructions(store.get(target.id))}

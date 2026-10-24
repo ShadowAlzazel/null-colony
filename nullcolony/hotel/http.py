@@ -1,7 +1,9 @@
 """Hotel process.
 
 Browser routes are the window: /api/state, /api/enter, /api/colonies.
-Network is MCP on /c/<id>/mcp. /mcp is the lobby. A private room is refused here, on the hotel, not only at the register.
+Network is MCP on /mcp, the hotel's one address. A guest enters the lobby there and walks to
+rooms with go. /c/<id>/mcp still answers for older guests. A private room is refused here, on the
+hotel, not only at the register.
 """
 
 from __future__ import annotations
@@ -13,7 +15,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from nullcolony.listen import serve as listen
-from nullcolony.hotel.network import handle as mcp_handle
+from nullcolony.hotel.network import handle as mcp_handle, handle_hotel
 from nullcolony.hotel.model import DOORS
 from nullcolony.hotel.presence import identity, lobby_name, rename as rename_hotel, start as start_presence
 from nullcolony.hotel.store import ColonyError, Store
@@ -50,10 +52,7 @@ class Handler(BaseHTTPRequestHandler):
         self._send(204, b"", "text/plain")
 
     def _parts(self) -> list[str]:
-        parts = [part for part in urlparse(self.path).path.split("/") if part]
-        if parts == ["mcp"]:
-            return ["c", STORE.lobby_id(), "mcp"]
-        return parts
+        return [part for part in urlparse(self.path).path.split("/") if part]
 
     def do_GET(self) -> None:
         path = urlparse(self.path).path
@@ -73,6 +72,22 @@ class Handler(BaseHTTPRequestHandler):
         parts = self._parts()
         if len(parts) == 3 and parts[:2] == ["api", "colonies"]:
             self._colony(parts[2])
+            return
+        if parts == ["mcp"]:
+            if "text/event-stream" in (self.headers.get("Accept") or ""):
+                self.send_response(405)
+                self.send_header("Allow", "POST, DELETE, OPTIONS")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            self._json(
+                200,
+                {
+                    "hotel": identity()["name"],
+                    "endpoint": "/mcp",
+                    "speak": "POST JSON-RPC. initialize, tools/list, tools/call. Call floors, then go.",
+                },
+            )
             return
         if len(parts) == 3 and parts[0] == "c" and parts[2] == "mcp":
             accept = self.headers.get("Accept") or ""
@@ -211,6 +226,9 @@ class Handler(BaseHTTPRequestHandler):
                 )
                 self._json(200, hand.public())
                 return
+            if parts == ["mcp"]:
+                self._mcp(None, body)
+                return
             if len(parts) == 3 and parts[0] == "c" and parts[2] == "mcp":
                 self._mcp(parts[1], body)
                 return
@@ -222,6 +240,12 @@ class Handler(BaseHTTPRequestHandler):
     def do_DELETE(self) -> None:
         parts = self._parts()
         try:
+            if parts == ["mcp"]:
+                session = self.headers.get("Mcp-Session-Id")
+                if session:
+                    STORE.leave(session)
+                self._send(204, b"", "text/plain")
+                return
             if len(parts) == 3 and parts[0] == "c" and parts[2] == "mcp":
                 colony = STORE.get(parts[1])
                 if not STORE.key_ok(colony, self._presented_key()):
@@ -251,15 +275,21 @@ class Handler(BaseHTTPRequestHandler):
             return
         self._json(404, {"error": "Not found"})
 
-    def _mcp(self, colony_id: str, body: dict) -> None:
+    def _mcp(self, colony_id: str | None, body: dict) -> None:
+        """colony_id None is the hotel's one address."""
         session = self.headers.get("Mcp-Session-Id")
+        key = self._presented_key()
+
+        def mcp_handle_for(item, current):
+            if colony_id is None:
+                return handle_hotel(STORE, item, current)
+            return mcp_handle(STORE, colony_id, item, current, key)
+
         if isinstance(body, list):
             responses = []
             new_session = session
             for item in body:
-                response, issued = mcp_handle(
-                    STORE, colony_id, item, new_session or session, self._presented_key()
-                )
+                response, issued = mcp_handle_for(item, new_session or session)
                 if issued:
                     new_session = issued
                 if response is not None:
@@ -269,7 +299,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             self._json(200, responses, session=new_session)
             return
-        response, issued = mcp_handle(STORE, colony_id, body, session, self._presented_key())
+        response, issued = mcp_handle_for(body, session)
         session_id = issued or session
         if response is None:
             self._send(202, b"", "text/plain", session=session_id)

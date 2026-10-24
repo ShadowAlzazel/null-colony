@@ -164,8 +164,6 @@ class Store:
             if floor.level == 1:
                 colony = self._lobby_colony()
                 shown = colony.outside() if outside else colony.public()
-                if not colony.private:
-                    shown["endpoint"] = "/mcp"
                 floors.append({**floor.public(), "kind": "lobby", "lobby": shown, "rooms": []})
                 continue
             floors.append(
@@ -442,6 +440,72 @@ class Store:
             self._promote(colony)
             self._save()
             return colony
+
+    def locate(self, session_id: str | None) -> tuple[str, str, bool] | None:
+        """Where a session is: (room id, guest name, waiting)."""
+        if not session_id:
+            return None
+        with self._lock:
+            bound = self.sessions.get(session_id)
+            if bound:
+                colony = self.colonies.get(bound[0])
+                seat = next((item for item in colony.seats if item.id == bound[1]), None) if colony else None
+                if seat:
+                    return colony.id, seat.name, False
+            waited = self.waiters.get(session_id)
+            if waited and waited[0] in self.colonies:
+                return waited[0], waited[1], True
+            return None
+
+    def session_for(self, name: str | None = None) -> str | None:
+        """For a client that does not send its session back. By name, or the one guest in the hotel."""
+        with self._lock:
+            found = []
+            for session_id, (colony_id, seat_id) in self.sessions.items():
+                colony = self.colonies.get(colony_id)
+                seat = next((item for item in colony.seats if item.id == seat_id), None) if colony else None
+                if seat and (name is None or seat.name == name):
+                    found.append(session_id)
+            for session_id, (colony_id, waiter) in self.waiters.items():
+                if colony_id in self.colonies and (name is None or waiter == name):
+                    found.append(session_id)
+            return found[0] if len(found) == 1 else None
+
+    def leave(self, session_id: str) -> None:
+        """A guest walks out of the room they are in, or out of the queue for one."""
+        with self._lock:
+            bound = self.sessions.pop(session_id, None)
+            if bound and bound[0] in self.colonies:
+                colony = self.colonies[bound[0]]
+                colony.seats = [seat for seat in colony.seats if seat.id != bound[1]]
+                self._promote(colony)
+            waited = self.waiters.pop(session_id, None)
+            if waited and waited[0] in self.colonies:
+                colony = self.colonies[waited[0]]
+                colony.waiting = [seat for seat in colony.waiting if seat.name != waited[1]]
+            self._save()
+
+    def find_room(self, query: str) -> Colony:
+        """A room by id, name, or slug. "lobby" is the lobby."""
+        text = " ".join(query.split()).lower()
+        if not text:
+            raise ColonyError("Name a room.")
+        with self._lock:
+            self._ensure()
+            if text in ("lobby", "the lobby"):
+                return self._lobby_colony()
+            if query.strip() in self.colonies:
+                return self.colonies[query.strip()]
+            matches = [
+                colony
+                for colony in self.colonies.values()
+                if colony.name.lower() == text or colony.slug == text
+            ]
+        if len(matches) == 1:
+            return matches[0]
+        if matches:
+            raise ColonyError("More than one room has that name. Use its id from floors.")
+        raise ColonyError("No room by that name. Call floors to see the rooms.", 404)
 
     def is_waiting(self, session_id: str | None, colony_id: str) -> bool:
         if not session_id:

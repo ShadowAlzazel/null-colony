@@ -153,7 +153,7 @@ def _show_room(colony: dict, found: dict) -> dict:
     if not path.startswith("http"):
         shown["endpoint"] = found["public"] + (path if path.startswith("/") else f"/{path}")
     colony_id = str(shown.get("id") or "")
-    if path == "/mcp" and not shown.get("occupied"):
+    if path == "/mcp":
         shown["grok"] = grok_endpoint(found["id"], None)
     elif not shown.get("occupied") and re.fullmatch(r"[A-Za-z0-9_]{1,40}", colony_id):
         shown["grok"] = grok_endpoint(found["id"], colony_id)
@@ -309,10 +309,9 @@ class Handler(BaseHTTPRequestHandler):
         except (OSError, urllib.error.URLError, TimeoutError):
             self._json(502, {"error": "The hotel did not answer."})
             return
-        if isinstance(colony, dict) and colony.get("id") and key:
-            from urllib.parse import quote
-
-            colony["grok"] = grok_endpoint(hotel_id, str(colony["id"])) + "?key=" + quote(key, safe="")
+        if isinstance(colony, dict) and colony.get("id"):
+            colony["endpoint"] = found["public"] + "/mcp"
+            colony["grok"] = grok_endpoint(hotel_id, None)
         self._json(200, {"colony": colony})
 
     def _file(self, path: str) -> None:

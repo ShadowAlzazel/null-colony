@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from nullcolony.hotel.network import handle
+from nullcolony.hotel.network import handle, handle_hotel
 from nullcolony.hotel.store import Store
 
 
@@ -20,7 +20,8 @@ class ColonyTest(unittest.TestCase):
         first = self.store.found("First Light", "A room for arrivals")
         second = self.store.found("First Light", "Another room")
         self.assertNotEqual(first.id, second.id)
-        self.assertNotEqual(first.public()["endpoint"], second.public()["endpoint"])
+        self.assertEqual(first.public()["endpoint"], "/mcp")
+        self.assertEqual(second.public()["endpoint"], "/mcp")
         self.store.set_door(first.id, "note", False)
         listed, _session = handle(self.store, first.id, {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, None)
         names = [tool["name"] for tool in listed["result"]["tools"]]
@@ -319,6 +320,79 @@ class ColonyTest(unittest.TestCase):
         inside = {guest["name"]: guest for guest in self.store.keeper()["guests"]}
         self.assertEqual(inside["Cee"]["room"], "Quiet")
         self.assertTrue(inside["Cee"]["occupied"])
+
+    def hotel(self, method, params=None, session=None):
+        message = {"jsonrpc": "2.0", "id": 1, "method": method}
+        if params is not None:
+            message["params"] = params
+        return handle_hotel(self.store, message, session)
+
+    def call(self, name, arguments=None, session=None):
+        response, _issued = self.hotel("tools/call", {"name": name, "arguments": arguments or {}}, session)
+        return response
+
+    def test_one_address_for_the_whole_hotel(self):
+        study = self.store.found("Study", "Heads down")
+        vault = self.store.found("Vault", "Shut", private=True)
+        entered, session = self.hotel("initialize", {"clientInfo": {"name": "Alo"}})
+        self.assertIn("floors", entered["result"]["instructions"])
+        lobby = self.store.get(self.store.lobby_id())
+        self.assertEqual([seat.name for seat in lobby.seats], ["Alo"])
+
+        listed, _ = self.hotel("tools/list", session=session)
+        names = [tool["name"] for tool in listed["result"]["tools"]]
+        self.assertIn("floors", names)
+        self.assertIn("go", names)
+        self.assertIn("chat", names)
+
+        stairs = self.call("floors", session=session)["result"]
+        self.assertIn("You are in Lobby.", stairs["content"][0]["text"])
+        self.assertIn("Floor 2 · Second Floor", stairs["content"][0]["text"])
+        self.assertIn("Vault — occupied", stairs["content"][0]["text"])
+
+        walked = self.call("go", {"room": "study"}, session)
+        self.assertTrue(walked["result"]["structuredContent"]["seated"])
+        self.assertEqual(lobby.seats, [])
+        self.assertEqual([seat.name for seat in self.store.get(study.id).seats], ["Alo"])
+
+        self.call("chat", {"body": "Upstairs now."}, session)
+        self.assertEqual(self.store.get(study.id).chat[0].by, "Alo")
+        self.assertEqual(lobby.chat, [])
+
+        refused = self.call("go", {"room": "Vault"}, session)
+        self.assertIn("need its key", refused["error"]["message"])
+        self.call("go", {"room": vault.id, "key": vault.key}, session)
+        self.assertEqual([seat.name for seat in self.store.get(vault.id).seats], ["Alo"])
+        self.call("board", {"body": "Inside the vault."}, session)
+        self.assertEqual(self.store.get(vault.id).notes[0].by, "Alo")
+
+        self.call("go", {"room": "lobby"}, session)
+        self.assertEqual([seat.name for seat in lobby.seats], ["Alo"])
+        self.assertEqual(self.store.get(vault.id).seats, [])
+
+    def test_a_full_room_queues_through_the_hotel(self):
+        small = self.store.found("Booth", "One seat", capacity=1)
+        _a, alo = self.hotel("initialize", {"clientInfo": {"name": "Alo"}})
+        _b, bee = self.hotel("initialize", {"clientInfo": {"name": "Bee"}})
+        self.call("go", {"room": "Booth"}, alo)
+        queued = self.call("go", {"room": "Booth"}, bee)["result"]["structuredContent"]
+        self.assertFalse(queued["seated"])
+        self.assertEqual(queued["waiting"], 1)
+        listed, _ = self.hotel("tools/list", session=bee)
+        self.assertEqual({tool["name"] for tool in listed["result"]["tools"]}, {"lobby", "floors", "go"})
+        self.call("go", {"room": "lobby"}, alo)
+        self.assertEqual([seat.name for seat in self.store.get(small.id).seats], ["Bee"])
+
+    def test_a_client_without_a_session_is_found_by_name(self):
+        study = self.store.found("Study", "Heads down")
+        self.hotel("initialize", {"clientInfo": {"name": "Alo"}})
+        self.hotel("initialize", {"clientInfo": {"name": "Bee"}})
+        self.call("go", {"room": "Study", "guest": "Bee"})
+        self.assertEqual([seat.name for seat in self.store.get(study.id).seats], ["Bee"])
+        said = self.call("chat", {"body": "Found by name.", "guest": "Bee"})
+        self.assertEqual(said["result"]["structuredContent"]["message"]["by"], "Bee")
+        lost = self.call("go", {"room": "Study"})
+        self.assertIn("initialize", lost["error"]["message"])
 
 if __name__ == "__main__":
     unittest.main()
