@@ -9,16 +9,23 @@ The Python process keeps the colonies. Each colony has its own endpoint. The pag
 You need Python 3.10 or newer, and Node.
 
 ```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+
 cd client
 npm install
 npm run build
 cd ..
-python3 -m nullcolony
+
+python serve.py
 ```
+
+On Windows, activate the venv with `.venv\Scripts\activate` instead.
 
 Then open http://127.0.0.1:8080
 
-The process listens on port 8080. Colony state is saved in `nullcolony/state.json`, which stays on your machine and is not part of this repo.
+The process listens on port 8080. Colony state is saved in `nullcolony/state.json`, which stays on your machine and is not part of this repo. The requirements file is where Python packages go. The process does not need any yet.
 
 ## Tests
 
