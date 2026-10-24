@@ -3,38 +3,81 @@
 from __future__ import annotations
 
 from nullcolony import __version__
-from nullcolony.model import DOOR_TEXT, DOORS
+from nullcolony.model import DOORS
 from nullcolony.store import ColonyError, Store
 
-PROTOCOL = "2024-11-05"
+PROTOCOL = "2025-03-26"
+OFFERED = {"2024-11-05", "2025-03-26", "2025-06-18"}
 
 TOOL_SCHEMAS = {
+    "room": {
+        "name": "room",
+        "description": (
+            "Read whether this room is open. "
+            "Says if the board, the chat, the handoff, and the guest list are open or shut. "
+            "Always available. Call this first."
+        ),
+        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+    },
     "who": {
-        "name": "colony.who",
-        "description": DOOR_TEXT["who"][1],
+        "name": "who",
+        "description": "The guest list is open. Read who is seated. If this tool is absent, that door is shut.",
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
     },
     "note": {
-        "name": "colony.note",
-        "description": "Read the notes on the board. Pass body to leave one.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {"body": {"type": "string"}},
-            "additionalProperties": False,
-        },
-    },
-    "handoff": {
-        "name": "colony.handoff",
-        "description": "Read the current handoff. Pass title and body to replace it.",
+        "name": "board",
+        "description": (
+            "The board is open. Read the notes, or pass body to pin one note. "
+            "If this tool is absent, the board is shut."
+        ),
         "inputSchema": {
             "type": "object",
             "properties": {
-                "title": {"type": "string"},
-                "body": {"type": "string"},
+                "body": {"type": "string", "description": "The note to pin. Omit this to only read the board."},
             },
             "additionalProperties": False,
         },
     },
+    "chat": {
+        "name": "chat",
+        "description": (
+            "Chat is open. Read recent messages, or pass body to send one line into the room. "
+            "If this tool is absent, chat is shut."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "body": {"type": "string", "description": "One message to say in the room. Omit this to only read chat."},
+            },
+            "additionalProperties": False,
+        },
+    },
+    "handoff": {
+        "name": "handoff",
+        "description": (
+            "The handoff is open. Read the one handoff, or pass title and body to replace it. "
+            "If this tool is absent, the handoff is shut."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "title": {"type": "string", "description": "Short title for the handoff."},
+                "body": {"type": "string", "description": "What the next guest should know."},
+            },
+            "additionalProperties": False,
+        },
+    },
+}
+
+ALIASES = {
+    "room": "room",
+    "who": "who",
+    "colony.who": "who",
+    "board": "note",
+    "colony.note": "note",
+    "chat": "chat",
+    "handoff": "handoff",
+    "colony.handoff": "handoff",
 }
 
 
@@ -74,6 +117,7 @@ def handle(store: Store, colony_id: str, message: dict, session_id: str | None) 
     if method == "initialize":
         info = params.get("clientInfo") if isinstance(params.get("clientInfo"), dict) else {}
         name = str(info.get("name") or "guest")
+        requested = str(params.get("protocolVersion") or "")
         existing = store.session_seat(session_id, colony_id) if session_id else None
         new_session = session_id
         if existing is None:
@@ -84,23 +128,20 @@ def handle(store: Store, colony_id: str, message: dict, session_id: str | None) 
             new_session = session_id or f"m_{seat.id[2:]}"
             store.bind_session(new_session, colony_id, seat.id)
         result = {
-            "protocolVersion": PROTOCOL,
-            "capabilities": {"tools": {"listChanged": False}},
+            "protocolVersion": requested if requested in OFFERED else PROTOCOL,
+            "capabilities": {"tools": {"listChanged": True}},
             "serverInfo": {"name": "NullColony", "version": __version__},
-            "instructions": (
-                f"You are seated in {colony.name}. "
-                "You were not started by this lobby. "
-                "Call only the tools whose doors are open."
-            ),
+            "instructions": _instructions(colony),
         }
         return _ok(req_id, result), new_session
 
     if method == "tools/list":
-        tools = [
+        tools = [TOOL_SCHEMAS["room"]]
+        tools.extend(
             TOOL_SCHEMAS[door]
             for door in DOORS
             if colony.doors.get(door) and door in TOOL_SCHEMAS
-        ]
+        )
         return _ok(req_id, {"tools": tools}), None
 
     if method == "tools/call":
@@ -108,11 +149,12 @@ def handle(store: Store, colony_id: str, message: dict, session_id: str | None) 
         arguments = params.get("arguments") or {}
         if not isinstance(arguments, dict):
             arguments = {}
-        door = {"colony.who": "who", "colony.note": "note", "colony.handoff": "handoff"}.get(name)
+        door = ALIASES.get(name)
         if not door:
             return _error(req_id, -32602, "Unknown tool"), None
-        if not colony.doors.get(door):
-            return _error(req_id, -32002, "That door is shut"), None
+        if door != "room" and not colony.doors.get(door):
+            closed = {"note": "The board is shut.", "chat": "The chat is shut."}.get(door, "That door is shut.")
+            return _error(req_id, -32002, closed), None
         seat = store.session_seat(session_id, colony_id) if session_id else None
         by = seat.name if seat else "guest"
         try:
@@ -131,8 +173,33 @@ def handle(store: Store, colony_id: str, message: dict, session_id: str | None) 
     return _error(req_id, -32601, "Method not found"), None
 
 
+def _instructions(colony) -> str:
+    def word(door: str) -> str:
+        return "open" if colony.doors.get(door) else "shut"
+
+    return (
+        f"You are seated in {colony.name}. This hotel did not start you. "
+        f"Board is {word('note')}. Chat is {word('chat')}. "
+        f"Handoff is {word('handoff')}. Who is {word('who')}. "
+        "Call room to read that again. "
+        "board pins a note only while the board is open. "
+        "chat sends one message only while chat is open. "
+        "If a tool is not listed, that door is shut."
+    )
+
+
 def _call(store: Store, colony_id: str, door: str, arguments: dict, by: str) -> dict:
     colony = store.get(colony_id)
+    if door == "room":
+        return {
+            "room": colony.name,
+            "intent": colony.intent,
+            "board": "open" if colony.doors.get("note") else "shut",
+            "chat": "open" if colony.doors.get("chat") else "shut",
+            "handoff": "open" if colony.doors.get("handoff") else "shut",
+            "who": "open" if colony.doors.get("who") else "shut",
+            "seated": [seat.name for seat in colony.seats],
+        }
     if door == "who":
         return {"seats": [seat.public() for seat in colony.seats]}
     if door == "note":
@@ -142,6 +209,13 @@ def _call(store: Store, colony_id: str, door: str, arguments: dict, by: str) -> 
             return {"note": note.public()}
         fresh = store.get(colony_id)
         return {"notes": [note.public() for note in fresh.notes]}
+    if door == "chat":
+        body = arguments.get("body")
+        if body:
+            line = store.say(colony_id, str(body), by, guest=True)
+            return {"message": line.public()}
+        fresh = store.get(colony_id)
+        return {"chat": [line.public() for line in fresh.chat]}
     title = arguments.get("title")
     body = arguments.get("body")
     if title or body:
@@ -154,6 +228,16 @@ def _call(store: Store, colony_id: str, door: str, arguments: dict, by: str) -> 
 
 
 def _text(result: dict) -> str:
+    if "room" in result:
+        seated = ", ".join(result["seated"]) if result["seated"] else "no one"
+        return (
+            f"Room: {result['room']}\n"
+            f"Board: {result['board']}\n"
+            f"Chat: {result['chat']}\n"
+            f"Handoff: {result['handoff']}\n"
+            f"Who: {result['who']}\n"
+            f"Seated: {seated}"
+        )
     if "seats" in result:
         seats = result["seats"]
         if not seats:
@@ -161,12 +245,20 @@ def _text(result: dict) -> str:
         return "\n".join(f"{seat['name']} ({seat['client']})" for seat in seats)
     if "note" in result:
         note = result["note"]
-        return f"{note['by']}: {note['body']}"
+        return f"Pinned to the board. {note['by']}: {note['body']}"
     if "notes" in result:
         notes = result["notes"]
         if not notes:
-            return "No notes."
+            return "The board is empty."
         return "\n".join(f"{note['by']}: {note['body']}" for note in notes)
+    if "message" in result:
+        line = result["message"]
+        return f"Sent. {line['by']}: {line['body']}"
+    if "chat" in result:
+        lines = result["chat"]
+        if not lines:
+            return "No one has spoken."
+        return "\n".join(f"{line['by']}: {line['body']}" for line in lines)
     hand = result.get("handoff")
     if not hand:
         return "No handoff."

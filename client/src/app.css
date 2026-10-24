@@ -453,6 +453,16 @@ textarea {
   }
 }
 
+.room-state {
+  margin: 0.4rem 0 0;
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+}
+
+.chat {
+  margin-top: var(--space-3);
+}
+
 .register-list {
   margin-top: var(--space-4);
   display: grid;

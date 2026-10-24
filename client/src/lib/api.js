@@ -31,6 +31,9 @@ export const clearSeat = (id, seatId) =>
 export const leaveNote = (id, body) =>
   request(`/api/colonies/${id}/notes`, { method: "POST", body: { body, by: "keeper" } });
 
+export const sendChat = (id, body) =>
+  request(`/api/colonies/${id}/chat`, { method: "POST", body: { body, by: "keeper" } });
+
 export const setHandoff = (id, title, body) =>
   request(`/api/colonies/${id}/handoff`, { method: "POST", body: { title, body, by: "keeper" } });
 

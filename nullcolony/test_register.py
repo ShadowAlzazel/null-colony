@@ -37,6 +37,7 @@ class RegisterTest(unittest.TestCase):
         )
         lobby = book.read("h_local")["colonies"][0]
         self.assertEqual(lobby["endpoint"], "http://nullcolony.net:9011/c/c_1/mcp")
+        self.assertEqual(lobby["grok"], "https://nullcolony.net/h/h_local/c/c_1/mcp")
 
     def test_missing_hotel(self):
         book = Book()

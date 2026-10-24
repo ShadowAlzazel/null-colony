@@ -11,6 +11,7 @@ from nullcolony.model import CLIENTS, DOORS, Colony, Handoff, Note, Seat, clip, 
 
 MAX_SEATS = 12
 MAX_NOTES = 40
+MAX_CHAT = 40
 
 
 class ColonyError(Exception):
@@ -46,6 +47,8 @@ class Store:
                 colony.seats.append(Seat(**seat))
             for note in item.get("notes", []):
                 colony.notes.append(Note(**note))
+            for line in item.get("chat", []):
+                colony.chat.append(Note(**line))
             hand = item.get("handoff")
             if hand:
                 colony.handoff = Handoff(**hand)
@@ -188,13 +191,29 @@ class Store:
         with self._lock:
             colony = self.get(colony_id)
             if guest and not colony.doors.get("note"):
-                raise ColonyError("The note door is shut.")
+                raise ColonyError("The board is shut.")
             note = Note(id=self._id("n"), body=body, by=by, at=now())
             colony.notes.append(note)
             if len(colony.notes) > MAX_NOTES:
                 colony.notes = colony.notes[-MAX_NOTES:]
             self._save()
             return note
+
+    def say(self, colony_id: str, body: str, by: str, *, guest: bool) -> Note:
+        body = clip(body, 280)
+        if not body:
+            raise ColonyError("A message needs words.")
+        by = clip(by, 32) or "keeper"
+        with self._lock:
+            colony = self.get(colony_id)
+            if guest and not colony.doors.get("chat"):
+                raise ColonyError("The chat is shut.")
+            line = Note(id=self._id("m"), body=body, by=by, at=now())
+            colony.chat.append(line)
+            if len(colony.chat) > MAX_CHAT:
+                colony.chat = colony.chat[-MAX_CHAT:]
+            self._save()
+            return line
 
     def set_handoff(
         self, colony_id: str, title: str, body: str, by: str, *, guest: bool

@@ -6,12 +6,13 @@ import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
-DOORS = ("who", "note", "handoff")
+DOORS = ("who", "note", "chat", "handoff")
 
 DOOR_TEXT = {
-    "who": ("Who", "Guests may ask who is seated."),
-    "note": ("Note", "Guests may read the board and leave a note."),
-    "handoff": ("Handoff", "Guests may read or replace the one handoff."),
+    "who": ("Who", "Open: a guest may ask who is seated. Shut: that tool is absent."),
+    "note": ("Board", "Open: a guest may read the board and pin a note. Shut: the board is closed."),
+    "chat": ("Chat", "Open: a guest may read the room and send a message. Shut: chat is closed."),
+    "handoff": ("Handoff", "Open: a guest may read or replace the one handoff. Shut: the handoff is closed."),
 }
 
 CLIENTS = ("openclaw", "claude", "grok", "codex", "other")
@@ -83,6 +84,7 @@ class Colony:
     doors: dict = field(default_factory=lambda: {door: True for door in DOORS})
     seats: list = field(default_factory=list)
     notes: list = field(default_factory=list)
+    chat: list = field(default_factory=list)
     handoff: Handoff | None = None
 
     def public(self) -> dict:
@@ -95,6 +97,7 @@ class Colony:
             "doors": {door: bool(self.doors.get(door)) for door in DOORS},
             "seats": [seat.public() for seat in self.seats],
             "notes": [note.public() for note in self.notes],
+            "chat": [line.public() for line in self.chat],
             "handoff": self.handoff.public() if self.handoff else None,
             "endpoint": f"/c/{self.id}/mcp",
         }

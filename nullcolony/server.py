@@ -52,6 +52,13 @@ class Handler(BaseHTTPRequestHandler):
             return
         parts = [part for part in path.split("/") if part]
         if len(parts) == 3 and parts[0] == "c" and parts[2] == "mcp":
+            accept = self.headers.get("Accept") or ""
+            if "text/event-stream" in accept:
+                self.send_response(405)
+                self.send_header("Allow", "POST, DELETE, OPTIONS")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
             colony_id = parts[1]
             try:
                 colony = STORE.get(colony_id)
@@ -100,6 +107,12 @@ class Handler(BaseHTTPRequestHandler):
                 )
                 self._json(201, note.public())
                 return
+            if len(parts) == 4 and parts[:2] == ["api", "colonies"] and parts[3] == "chat":
+                line = STORE.say(
+                    parts[2], str(body.get("body", "")), str(body.get("by", "keeper")), guest=False
+                )
+                self._json(201, line.public())
+                return
             if len(parts) == 4 and parts[:2] == ["api", "colonies"] and parts[3] == "handoff":
                 hand = STORE.set_handoff(
                     parts[2],
@@ -122,6 +135,9 @@ class Handler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         parts = [part for part in path.split("/") if part]
         try:
+            if len(parts) == 3 and parts[0] == "c" and parts[2] == "mcp":
+                self._send(204, b"", "text/plain")
+                return
             if len(parts) == 3 and parts[:2] == ["api", "colonies"]:
                 STORE.dissolve(parts[2])
                 self._json(200, {"ok": True})
@@ -156,11 +172,17 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, responses, session=new_session)
             return
         response, issued = mcp_handle(STORE, colony_id, body, session)
+        session_id = issued or session
         if response is None:
-            self._send(202, b"", "text/plain", session=issued or session)
+            self._send(202, b"", "text/plain", session=session_id)
             return
-        status = 200 if "error" not in response else 200
-        self._json(status, response, session=issued or session)
+        accept = self.headers.get("Accept") or ""
+        if "text/event-stream" in accept and "application/json" not in accept:
+            data = json.dumps(response).encode("utf-8")
+            body_bytes = b"event: message\ndata: " + data + b"\n\n"
+            self._send(200, body_bytes, "text/event-stream", session=session_id)
+            return
+        self._json(200, response, session=session_id)
 
     def _body(self) -> dict:
         length = int(self.headers.get("Content-Length") or 0)

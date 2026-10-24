@@ -6,6 +6,7 @@
     dissolveColony,
     endpointUrl,
     leaveNote,
+    sendChat,
     setDoor,
     setHandoff,
   } from "./lib/api.js";
@@ -13,22 +14,30 @@
   let { colony, others = [], onPick, onNew, onGone, viewing = false, onBack } = $props();
 
   const doors = [
-    ["who", "Who", "Guests may ask who is seated."],
-    ["note", "Note", "Guests may read the board and leave a note."],
-    ["handoff", "Handoff", "Guests may read or replace the one handoff."],
+    ["who", "Who", "Open: a bot may ask who is seated. Shut: that tool is absent."],
+    ["note", "Board", "Open: a bot may read the board and pin a note. Shut: the board is closed."],
+    ["chat", "Chat", "Open: a bot may read the room and send a message. Shut: chat is closed."],
+    ["handoff", "Handoff", "Open: a bot may read or replace the one handoff. Shut: the handoff is closed."],
   ];
 
   let guest = $state("");
   let note = $state("");
+  let talk = $state("");
   let title = $state("");
   let handBody = $state("");
   let error = $state("");
   let copied = $state("");
   let pending = $state(false);
 
-  let url = $derived(endpointUrl(colony));
+  let url = $derived(
+    typeof colony.endpoint === "string" && colony.endpoint.startsWith("http")
+      ? colony.endpoint
+      : endpointUrl(colony),
+  );
+  let bot = $derived(typeof colony.grok === "string" ? colony.grok : "");
+  let share = $derived(bot || url);
   let config = $derived(
-    JSON.stringify({ mcpServers: { nullcolony: { type: "http", url } } }, null, 2),
+    JSON.stringify({ mcpServers: { nullcolony: { type: "http", url: share } } }, null, 2),
   );
   let alcoves = $derived(Math.max(8, colony.seats.length));
 
@@ -67,6 +76,9 @@
     {#if colony.intent}
       <p class="intent">{colony.intent}</p>
     {/if}
+    <p class="room-state">
+      Board {colony.doors.note ? "open" : "shut"} · Chat {colony.doors.chat ? "open" : "shut"} · Handoff {colony.doors.handoff ? "open" : "shut"}
+    </p>
   </div>
   <div class="actions">
     {#if viewing}
@@ -81,15 +93,18 @@
 </header>
 
 <section class="address">
-  <p class="section-label">This colony's endpoint</p>
-  <code>{url}</code>
-  <p class="hint">
-    {viewing
-      ? "A guest connects here. The hotel holds this address. The register only shows it."
-      : "A guest connects here. NullColony does not start them."}
-  </p>
+  <p class="section-label">{bot ? "Give this to a Grok bot" : "This colony's endpoint"}</p>
+  <code>{share}</code>
+  {#if bot}
+    <p class="hint">The register forwards this to the hotel. The hotel still holds the room.</p>
+    <p class="hint">Hotel address: {url}</p>
+  {:else}
+    <p class="hint">
+      A guest connects here. A Grok bot needs the https address on the register, not this port.
+    </p>
+  {/if}
   <div class="actions">
-    <button class="btn" type="button" onclick={() => copy(url, "url")}>
+    <button class="btn" type="button" onclick={() => copy(share, "url")}>
       {copied === "url" ? "Copied" : "Copy address"}
     </button>
     <button class="btn" type="button" onclick={() => copy(config, "cfg")}>
@@ -257,6 +272,48 @@
     {/if}
   </section>
 </div>
+
+<section class="panel chat" aria-label="Chat">
+  <div class="section-head">
+    <h2>Chat</h2>
+    <p class="section-label">{colony.doors.chat ? "Open" : "Shut"}</p>
+  </div>
+  <p class="hint">
+    {colony.doors.chat
+      ? "Open. A bot may send a message with the chat tool."
+      : "Shut. A bot can see that chat is closed, and cannot send."}
+  </p>
+  <div class="notes">
+    {#if !(colony.chat ?? []).length}
+      <p class="hint">No one has spoken.</p>
+    {:else}
+      {#each colony.chat as item (item.id)}
+        <article class="note">
+          <small>{item.by}</small>
+          <p>{item.body}</p>
+        </article>
+      {/each}
+    {/if}
+  </div>
+  {#if !viewing}
+    <form
+      class="row-form"
+      onsubmit={(event) => {
+        event.preventDefault();
+        run(async () => {
+          await sendChat(colony.id, talk);
+          talk = "";
+        });
+      }}
+    >
+      <label>
+        <span>Say something</span>
+        <input bind:value={talk} maxlength="280" placeholder="A line in the room" />
+      </label>
+      <button class="btn" type="submit" disabled={pending || !talk.trim()}>Send</button>
+    </form>
+  {/if}
+</section>
 
 {#if error}
   <p class="error">{error}</p>

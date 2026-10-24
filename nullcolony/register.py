@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import threading
 import time
 import urllib.error
@@ -107,6 +108,9 @@ class Book:
             path = str(shown.get("endpoint") or f"/c/{shown.get('id')}/mcp")
             if not path.startswith("http"):
                 shown["endpoint"] = found["public"] + (path if path.startswith("/") else f"/{path}")
+            colony_id = str(shown.get("id") or "")
+            if re.fullmatch(r"[A-Za-z0-9_]{1,40}", colony_id):
+                shown["grok"] = grok_endpoint(found["id"], colony_id)
             colonies.append(shown)
         return {"hotel": self._public(found, len(colonies), True), "colonies": colonies}
 
@@ -117,6 +121,17 @@ class Book:
         if answering is not None:
             shown["answering"] = answering
         return shown
+
+
+def grok_endpoint(hotel_id: str, colony_id: str) -> str:
+    base = os.environ.get("REGISTER_PUBLIC", "https://nullcolony.net").rstrip("/")
+    return f"{base}/h/{hotel_id}/c/{colony_id}/mcp"
+
+
+def mcp_target(parts: list[str]) -> tuple[str, str] | None:
+    if len(parts) == 5 and parts[0] == "h" and parts[2] == "c" and parts[4] == "mcp":
+        return parts[1], parts[3]
+    return None
 
 
 def _fetch_state(reach: str) -> dict:
@@ -153,10 +168,14 @@ class Handler(BaseHTTPRequestHandler):
             if len(parts) == 3 and parts[:2] == ["api", "hotels"]:
                 self._json(200, BOOK.read(parts[2]))
                 return
+            target = mcp_target(parts)
+            if target:
+                self._forward(*target, "GET")
+                return
         except RegisterError as exc:
             self._json(exc.status, {"error": str(exc)})
             return
-        if parts and parts[0] in ("api", "c"):
+        if parts and parts[0] in ("api", "c", "h"):
             self._json(404, {"error": "Not found"})
             return
         self._file(path)
@@ -164,6 +183,10 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         path = urlparse(self.path).path
         parts = [part for part in path.split("/") if part]
+        target = mcp_target(parts)
+        if target:
+            self._forward(*target, "POST")
+            return
         if parts not in (["api", "hotels", "ping"], ["register"]):
             self._json(404, {"error": "Not found"})
             return
@@ -176,6 +199,46 @@ class Handler(BaseHTTPRequestHandler):
             self._json(exc.status, {"error": str(exc)})
         except json.JSONDecodeError:
             self._json(400, {"error": "The body was not JSON."})
+
+    def do_DELETE(self) -> None:
+        parts = [part for part in urlparse(self.path).path.split("/") if part]
+        target = mcp_target(parts)
+        if not target:
+            self._json(404, {"error": "Not found"})
+            return
+        self._forward(*target, "DELETE")
+
+    def _forward(self, hotel_id: str, colony_id: str, method: str) -> None:
+        if not re.fullmatch(r"[A-Za-z0-9_]{1,40}", hotel_id) or not re.fullmatch(
+            r"[A-Za-z0-9_]{1,40}", colony_id
+        ):
+            self._json(404, {"error": "Not found"})
+            return
+        found = next((entry for entry in BOOK._fresh() if entry["id"] == hotel_id), None)
+        if not found:
+            self._json(404, {"error": "That hotel is not registered."})
+            return
+        length = int(self.headers.get("Content-Length") or 0)
+        payload = self.rfile.read(length) if length and method == "POST" else None
+        request = urllib.request.Request(
+            f"{found['reach']}/c/{colony_id}/mcp",
+            data=payload,
+            method=method,
+        )
+        for key in ("Content-Type", "Accept", "Mcp-Session-Id", "Authorization"):
+            value = self.headers.get(key)
+            if value:
+                request.add_header(key, value)
+        try:
+            with urllib.request.urlopen(request, timeout=20) as response:
+                status, body, headers = response.status, response.read(), response.headers
+        except urllib.error.HTTPError as exc:
+            status, body, headers = exc.code, exc.read(), exc.headers
+        except (OSError, urllib.error.URLError, TimeoutError):
+            self._json(502, {"error": "The hotel did not answer."})
+            return
+        content_type = headers.get("Content-Type") or "application/octet-stream"
+        self._send(status, body, content_type, session=headers.get("Mcp-Session-Id"))
 
     def _file(self, path: str) -> None:
         if path == "/favicon.svg" and (PUBLIC / "favicon.svg").is_file():
@@ -201,14 +264,17 @@ class Handler(BaseHTTPRequestHandler):
         body = json.dumps(payload).encode("utf-8")
         self._send(status, body, "application/json; charset=utf-8")
 
-    def _send(self, status: int, body: bytes, content_type: str) -> None:
+    def _send(self, status: int, body: bytes, content_type: str, session: str | None = None) -> None:
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-cache")
         self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type, Accept")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, Accept, Mcp-Session-Id, Authorization")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
+        self.send_header("Access-Control-Expose-Headers", "Mcp-Session-Id")
+        if session:
+            self.send_header("Mcp-Session-Id", session)
         self.end_headers()
         self.wfile.write(body)
 
