@@ -27,7 +27,7 @@ In a second terminal, with the same venv active:
 python serve.py
 ```
 
-The register listens on port 9010. Caddy serves that as [https://nullcolony.net](https://nullcolony.net). It lists hotels and renders a lobby. It does not keep the room.
+The register listens on port 9020. Caddy serves that as [https://nullcolony.net](https://nullcolony.net). It lists hotels and renders a lobby. It does not keep the room.
 
 The hotel listens on port 9011. On startup it checks in with `POST https://nullcolony.net/register`, then repeats every few seconds. Its public address, shown on the lobby, is `http://nullcolony.net:9011`. The register reads the lobby from that address. The hotel's MCP endpoint is that address plus `/mcp`.
 

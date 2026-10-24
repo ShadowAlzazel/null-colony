@@ -392,5 +392,5 @@ class Handler(BodyHandler):
 
 
 def serve(host: str = "0.0.0.0", port: int | None = None) -> None:
-    chosen = int(os.environ.get("REGISTER_PORT", "9010") if port is None else port)
+    chosen = int(os.environ.get("REGISTER_PORT", "9020") if port is None else port)
     listen(chosen, Handler, "null-colony register")
