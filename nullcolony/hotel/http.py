@@ -230,6 +230,10 @@ class Handler(BodyHandler):
                 STORE.dissolve(parts[2])
                 self._json(200, {"ok": True})
                 return
+            if len(parts) == 5 and parts[:2] == ["api", "colonies"] and parts[3] == "notes":
+                colony = STORE.take_note(parts[2], parts[4])
+                self._json(200, colony.public())
+                return
             if len(parts) == 5 and parts[:2] == ["api", "colonies"] and parts[3] == "seats":
                 colony = STORE.clear_seat(parts[2], parts[4])
                 self._json(200, colony.public())
