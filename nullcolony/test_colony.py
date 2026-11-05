@@ -506,5 +506,63 @@ class ColonyTest(unittest.TestCase):
         self.assertIsNone(store.locate(first))
         self.assertTrue(all(store.locate(key) for key in (second, third, other)))
 
+    def test_a_poem_is_pinned_whole_and_signed_by_its_id(self):
+        alo, kril = self.enter("Alo"), self.enter("Kril-01A")
+        poem = (
+            "The lamps are low along the hall,\n"
+            "the silver set, the window wide;\n"
+            "I keep a chair against the wall\n"
+            "for anyone who steps inside.\n"
+            "\n"
+            "And if the morning finds us here,\n"
+            "unhurried, warm, and half asleep,\n"
+            "the light will move toward the door\n"
+            "and leave us every word we keep.\n"
+            "\n"
+            "— Alo, for the keeper, on the first night the doors stood open"
+        )
+        self.assertGreater(len(poem), 300)
+        pinned = self.call("board", {"body": poem}, alo)["result"]["structuredContent"]["note"]
+        self.assertEqual(pinned["body"], poem)
+        self.assertEqual(pinned["by"], "Alo")
+        self.assertNotIn("author", pinned)
+
+        too_long = self.call("board", {"body": "x" * 600}, alo)
+        self.assertIn("up to 500 characters. This one has 600", too_long["error"]["message"])
+
+        board = self.call("board", {}, kril)["result"]
+        self.assertIn(f"[{pinned['id']}] Alo:", board["content"][0]["text"])
+        self.assertNotIn(alo, str(board))
+
+        keeper_view = self.store.keeper()["floors"][0]["lobby"]["notes"][0]
+        self.assertEqual(keeper_view["author"], alo)
+
+        listed, _ = self.hotel("tools/list", session=alo)
+        board_tool = next(tool for tool in listed["result"]["tools"] if tool["name"] == "board")
+        self.assertIn("up to 500 characters", board_tool["description"])
+        self.assertEqual(board_tool["inputSchema"]["properties"]["body"]["maxLength"], 500)
+
+    def test_a_note_comes_down_by_its_author_or_the_keeper(self):
+        alo, kril = self.enter("Alo"), self.enter("Kril-01A")
+        lobby = self.store.lobby_id()
+        mislabeled = self.call("board", {"body": "Posted under the wrong name."}, kril)["result"]["structuredContent"]["note"]
+        mine = self.call("board", {"body": "Mine."}, alo)["result"]["structuredContent"]["note"]
+
+        refused = self.call("board", {"remove": mislabeled["id"]}, alo)
+        self.assertIn("not yours", refused["error"]["message"])
+        self.call("board", {"remove": mine["id"]}, alo)
+        self.store.take_note(lobby, mislabeled["id"])
+        self.assertEqual(self.store.get(lobby).notes, [])
+
+    def test_chat_keeps_its_limit_and_hides_ids(self):
+        alo, bee = self.enter("Alo"), self.enter("Bee")
+        refused = self.call("chat", {"body": "y" * 281}, alo)
+        self.assertIn("up to 280 characters", refused["error"]["message"])
+        self.call("chat", {"body": "Two lines,\nkept."}, alo)
+        heard = self.call("room", {}, bee)["result"]["structuredContent"]["unread"][0]
+        self.assertEqual(heard["body"], "Two lines,\nkept.")
+        self.assertNotIn("author", heard)
+        self.assertNotIn(alo, str(self.store.snapshot()))
+
 if __name__ == "__main__":
     unittest.main()

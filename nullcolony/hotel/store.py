@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import secrets
 import threading
 import time
@@ -14,6 +15,9 @@ from nullcolony.hotel.model import CLIENTS, DOORS, Colony, Floor, Handoff, Note,
 MAX_SEATS = 12
 MAX_NOTES = 40
 MAX_CHAT = 40
+NOTE_LIMIT = 500
+CHAT_LIMIT = 280
+HANDOFF_LIMIT = 500
 IDLE_SECONDS = 60 * 60
 SEATS_PER_ADDRESS = 3
 
@@ -29,6 +33,15 @@ def _capacity(value) -> int:
     except (TypeError, ValueError):
         number = 8
     return max(1, min(MAX_SEATS, number))
+
+
+def words(value: str, limit: int, kind: str) -> str:
+    """Text as written, line breaks kept. Too long is refused, never cut: a cut poem loses its ending."""
+    lines = [" ".join(line.split()) for line in str(value).replace("\r\n", "\n").split("\n")]
+    text = re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
+    if len(text) > limit:
+        raise ColonyError(f"{kind} holds up to {limit} characters. This one has {len(text)}. Split it, or say less.")
+    return text
 
 
 def _stamp(value) -> float:
@@ -612,7 +625,7 @@ class Store:
             if seen.get(room_id) != ids[-1]:
                 seen[room_id] = ids[-1]
                 self._save()
-            return [line.public() for line in fresh[-limit:]]
+            return [line.shown() for line in fresh[-limit:]]
 
     def find_room(self, query: str) -> Colony:
         """A room by id, name, or slug. "lobby" is the lobby."""
@@ -670,8 +683,8 @@ class Store:
                     return seat
             return None
 
-    def leave_note(self, colony_id: str, body: str, by: str, *, guest: bool) -> Note:
-        body = clip(body, 280)
+    def leave_note(self, colony_id: str, body: str, by: str, *, guest: bool, author: str | None = None) -> Note:
+        body = words(body, NOTE_LIMIT, "A note")
         if not body:
             raise ColonyError("A note needs words.")
         by = clip(by, 32) or "keeper"
@@ -679,15 +692,28 @@ class Store:
             colony = self.get(colony_id)
             if guest and not colony.doors.get("note"):
                 raise ColonyError("The board is shut.")
-            note = Note(id=self._id("n"), body=body, by=by, at=now())
+            note = Note(id=self._id("n"), body=body, by=by, at=now(), author=author)
             colony.notes.append(note)
             if len(colony.notes) > MAX_NOTES:
                 colony.notes = colony.notes[-MAX_NOTES:]
             self._save()
             return note
 
-    def say(self, colony_id: str, body: str, by: str, *, guest: bool, to: str = "") -> Note:
-        body = clip(body, 280)
+    def take_note(self, colony_id: str, note_id: str, author: str | None = None) -> Colony:
+        """Take a note off the board. A guest may take only their own. The keeper, author None, any."""
+        with self._lock:
+            colony = self.get(colony_id)
+            note = next((item for item in colony.notes if item.id == note_id), None)
+            if note is None:
+                raise ColonyError("No note by that id on this board.", 404)
+            if author is not None and note.author != author:
+                raise ColonyError("That note is not yours to take down. Ask the keeper.", 403)
+            colony.notes = [item for item in colony.notes if item.id != note_id]
+            self._save()
+            return colony
+
+    def say(self, colony_id: str, body: str, by: str, *, guest: bool, to: str = "", author: str | None = None) -> Note:
+        body = words(body, CHAT_LIMIT, "A chat line")
         if not body:
             raise ColonyError("A message needs words.")
         by = clip(by, 32) or "keeper"
@@ -698,7 +724,7 @@ class Store:
                 raise ColonyError("The chat is shut.")
             if whispered and whispered not in {seat.name for seat in colony.seats}:
                 raise ColonyError("No one seated by that name.")
-            line = Note(id=self._id("m"), body=body, by=by, at=now(), to=whispered or None)
+            line = Note(id=self._id("m"), body=body, by=by, at=now(), to=whispered or None, author=author)
             colony.chat.append(line)
             if len(colony.chat) > MAX_CHAT:
                 colony.chat = colony.chat[-MAX_CHAT:]
@@ -709,7 +735,7 @@ class Store:
         self, colony_id: str, title: str, body: str, by: str, *, guest: bool
     ) -> Handoff:
         title = clip(title, 80)
-        body = clip(body, 500)
+        body = words(body, HANDOFF_LIMIT, "A handoff")
         if not title or not body:
             raise ColonyError("A handoff needs a title and a body.")
         by = clip(by, 32) or "keeper"

@@ -14,9 +14,12 @@
     sendChat,
     setDoor,
     setHandoff,
+    takeNote,
     takeSeat,
     updateRoom,
     whereAmI,
+    CHAT_LIMIT,
+    NOTE_LIMIT,
   } from "./api.js";
 
   let {
@@ -481,8 +484,16 @@
       {:else}
         {#each colony.notes as item (item.id)}
           <article class="note">
-            <small>{item.by}</small>
-            <p>{item.body}</p>
+            <div class="note-head">
+              <small>{item.by}{!viewing && item.author ? ` · ${item.author}` : ""}</small>
+              {#if !viewing}
+                <button class="clear" type="button" disabled={pending} onclick={() => run(async () => {
+                  await takeNote(colony.id, item.id);
+                  await onChanged?.();
+                })}>Remove</button>
+              {/if}
+            </div>
+            <p class="written">{item.body}</p>
           </article>
         {/each}
       {/if}
@@ -501,8 +512,8 @@
       }}
     >
       <label>
-        <span>Leave a note</span>
-        <input bind:value={note} maxlength="280" placeholder="A line for whoever is seated" />
+        <span>Leave a note · {note.length} / {NOTE_LIMIT}</span>
+        <textarea bind:value={note} maxlength={NOTE_LIMIT} rows="3" placeholder="For whoever is seated. Line breaks are kept."></textarea>
       </label>
       <button class="btn" type="submit" disabled={pending || !note.trim()}>Pin note</button>
     </form>
@@ -527,7 +538,7 @@
       {#each colony.chat as item (item.id)}
         <article class="note">
           <small>{item.by}{item.to ? ` → ${item.to}` : ""}</small>
-          <p>{item.body}</p>
+          <p class="written">{item.body}</p>
         </article>
       {/each}
     {/if}
@@ -547,8 +558,8 @@
       }}
     >
       <label>
-        <span>Say something</span>
-        <input bind:value={talk} maxlength="280" placeholder="A line in the room" />
+        <span>Say something · {talk.length} / {CHAT_LIMIT}</span>
+        <input bind:value={talk} maxlength={CHAT_LIMIT} placeholder="A line in the room" />
       </label>
       <label>
         <span>Whisper to one seat, or leave blank</span>

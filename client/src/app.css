@@ -663,3 +663,18 @@ span.latch {
 .visit .row-form {
   margin-top: 0;
 }
+
+.note-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.note-head .clear {
+  min-height: 2rem;
+}
+
+.written {
+  white-space: pre-line;
+}

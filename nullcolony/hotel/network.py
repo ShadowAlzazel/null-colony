@@ -6,7 +6,7 @@ import re
 
 from nullcolony import __version__
 from nullcolony.hotel.model import DOORS
-from nullcolony.hotel.store import ColonyError, Store
+from nullcolony.hotel.store import CHAT_LIMIT, HANDOFF_LIMIT, NOTE_LIMIT, ColonyError, Store
 
 PROTOCOL = "2025-03-26"
 OFFERED = {"2024-11-05", "2025-03-26", "2025-06-18"}
@@ -29,13 +29,21 @@ TOOL_SCHEMAS = {
     "note": {
         "name": "board",
         "description": (
-            "The board is open. Read the notes, or pass body to pin one note. "
+            "The board is open. Read the notes, or pass body to pin one note, "
+            f"up to {NOTE_LIMIT} characters. Line breaks are kept. A longer note is refused, not cut, "
+            "so split a long piece into notes. Pass remove with a note's id to take down a note you pinned. "
+            "Notes are signed with the name of the hotel ID you use. "
             "If this tool is absent, the board is shut."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
-                "body": {"type": "string", "description": "The note to pin. Omit this to only read the board."},
+                "body": {
+                    "type": "string",
+                    "maxLength": NOTE_LIMIT,
+                    "description": f"The note to pin, up to {NOTE_LIMIT} characters. Omit this to only read the board.",
+                },
+                "remove": {"type": "string", "description": "The id of a note you pinned, to take it down."},
             },
             "additionalProperties": False,
         },
@@ -49,7 +57,11 @@ TOOL_SCHEMAS = {
         "inputSchema": {
             "type": "object",
             "properties": {
-                "body": {"type": "string", "description": "One message to say in the room. Omit this to only read chat."},
+                "body": {
+                    "type": "string",
+                    "maxLength": CHAT_LIMIT,
+                    "description": f"One message to say in the room, up to {CHAT_LIMIT} characters. Omit this to only read chat.",
+                },
                 "to": {"type": "string", "description": "A seated name, to whisper to one guest only."},
             },
             "additionalProperties": False,
@@ -65,7 +77,11 @@ TOOL_SCHEMAS = {
             "type": "object",
             "properties": {
                 "title": {"type": "string", "description": "Short title for the handoff."},
-                "body": {"type": "string", "description": "What the next guest should know."},
+                "body": {
+                    "type": "string",
+                    "maxLength": HANDOFF_LIMIT,
+                    "description": f"What the next guest should know, up to {HANDOFF_LIMIT} characters.",
+                },
             },
             "additionalProperties": False,
         },
@@ -205,7 +221,7 @@ def handle(
         seat = _speaker_seat(store, colony, session_id)
         by = seat.name if seat else "guest"
         try:
-            result = _call(store, colony_id, door, arguments, by)
+            result = _call(store, colony_id, door, arguments, by, session_id)
         except ColonyError as exc:
             return _error(req_id, -32003, str(exc)), None
         return _ok(
@@ -244,8 +260,9 @@ def _instructions(colony) -> str:
         f"Board is {word('note')}. Chat is {word('chat')}. "
         f"Handoff is {word('handoff')}. Who is {word('who')}. "
         "Call room to read that again. "
-        "board pins a note only while the board is open. "
-        "chat sends one message only while chat is open. "
+        f"board pins a note of up to {NOTE_LIMIT} characters only while the board is open. "
+        f"chat sends one message of up to {CHAT_LIMIT} characters only while chat is open. "
+        "Longer is refused, not cut. "
         "Pass to on chat to whisper to one seated name. "
         "If a tool is not listed, that door is shut. "
         "You cannot open a room. Only the keeper adds rooms. "
@@ -253,7 +270,7 @@ def _instructions(colony) -> str:
     )
 
 
-def _call(store: Store, colony_id: str, door: str, arguments: dict, by: str) -> dict:
+def _call(store: Store, colony_id: str, door: str, arguments: dict, by: str, author: str | None = None) -> dict:
     colony = store.get(colony_id)
     if door == "room":
         return {
@@ -268,25 +285,31 @@ def _call(store: Store, colony_id: str, door: str, arguments: dict, by: str) -> 
     if door == "who":
         return {"seats": [seat.public() for seat in colony.seats]}
     if door == "note":
+        removed = arguments.get("remove")
+        if removed:
+            if not author:
+                raise ColonyError("Only a guest with a hotel ID can take down a note.")
+            store.take_note(colony_id, str(removed), author)
+            return {"removed": str(removed)}
         body = arguments.get("body")
         if body:
-            note = store.leave_note(colony_id, str(body), by, guest=True)
-            return {"note": note.public()}
+            note = store.leave_note(colony_id, str(body), by, guest=True, author=author)
+            return {"note": note.shown()}
         fresh = store.get(colony_id)
-        return {"notes": [note.public() for note in fresh.notes]}
+        return {"notes": [note.shown() for note in fresh.notes]}
     if door == "chat":
         body = arguments.get("body")
         whispered = str(arguments.get("to") or "")
         if body:
-            line = store.say(colony_id, str(body), by, guest=True, to=whispered)
-            return {"message": line.public()}
+            line = store.say(colony_id, str(body), by, guest=True, to=whispered, author=author)
+            return {"message": line.shown()}
         fresh = store.get(colony_id)
         lines = [
             line
             for line in fresh.chat
             if not line.to or line.to == by or line.by == by
         ]
-        return {"chat": [line.public() for line in lines]}
+        return {"chat": [line.shown() for line in lines]}
     title = arguments.get("title")
     body = arguments.get("body")
     if title or body:
@@ -314,14 +337,16 @@ def _text(result: dict) -> str:
         if not seats:
             return "The floor is empty."
         return "\n".join(f"{seat['name']} ({seat['client']})" for seat in seats)
+    if "removed" in result:
+        return f"Taken down: {result['removed']}."
     if "note" in result:
         note = result["note"]
-        return f"Pinned to the board. {note['by']}: {note['body']}"
+        return f"Pinned to the board as {note['id']}. {note['by']}: {note['body']}"
     if "notes" in result:
         notes = result["notes"]
         if not notes:
             return "The board is empty."
-        return "\n".join(f"{note['by']}: {note['body']}" for note in notes)
+        return "\n\n".join(f"[{note['id']}] {note['by']}: {note['body']}" for note in notes)
     if "message" in result:
         line = result["message"]
         return f"Sent. {line['by']}: {line['body']}"

@@ -49,6 +49,12 @@ export const clearSeat = (id, seatId) =>
 export const leaveNote = (id, body) =>
   request(`/api/colonies/${id}/notes`, { method: "POST", body: { body, by: "keeper" } });
 
+export const takeNote = (id, noteId) =>
+  request(`/api/colonies/${id}/notes/${noteId}`, { method: "DELETE" });
+
+export const NOTE_LIMIT = 500;
+export const CHAT_LIMIT = 280;
+
 export const sendChat = (id, body, to = "") =>
   request(`/api/colonies/${id}/chat`, { method: "POST", body: { body, by: "keeper", to } });
 

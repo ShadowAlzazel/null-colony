@@ -59,11 +59,20 @@ class Note:
     by: str
     at: str
     to: str | None = None
+    author: str | None = None  # the hotel ID that wrote it. The keeper sees it; guests do not.
 
     def public(self) -> dict:
         shown = {"id": self.id, "body": self.body, "by": self.by, "at": self.at}
         if self.to:
             shown["to"] = self.to
+        if self.author:
+            shown["author"] = self.author
+        return shown
+
+    def shown(self) -> dict:
+        """What a guest sees: everything but the hotel ID behind it."""
+        shown = self.public()
+        shown.pop("author", None)
         return shown
 
 
@@ -135,6 +144,8 @@ class Colony:
             shown = self.public()
             shown.pop("key", None)
             shown.pop("waiting", None)
+            shown["notes"] = [note.shown() for note in self.notes]
+            shown["chat"] = [line.shown() for line in self.chat]
             return shown
         return {
             "id": self.id,
