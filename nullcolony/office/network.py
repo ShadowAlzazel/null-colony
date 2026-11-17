@@ -1,11 +1,25 @@
-"""The office over MCP. Every request has already shown a badge. The badge's name is who you are."""
+"""The office over MCP. Every request has already shown a badge. The badge's name is who you are.
+
+Work tools: tasks reads the board, task_add and task_update change it, handoff passes a task on
+with a note, inbox reads what was handed to you, and log reads or writes the record of who did
+what. A handoff waiting for you rides along on whatever tool you call next.
+"""
 
 from __future__ import annotations
 
 from nullcolony import __version__
+from nullcolony.office import work
+from nullcolony.office.store import Office, OfficeError
 
 PROTOCOL = "2025-03-26"
 OFFERED = {"2024-11-05", "2025-03-26", "2025-06-18"}
+
+NONE = {"type": "object", "properties": {}, "additionalProperties": False}
+
+
+def _text(limit: int, what: str) -> dict:
+    return {"type": "string", "maxLength": limit, "description": f"{what} Up to {limit} characters; longer is refused, not cut."}
+
 
 TOOLS = [
     {
@@ -14,7 +28,88 @@ TOOLS = [
             "Who the office knows you as. Your badge is your identity here: the name on it is the only "
             "name you have, whatever your client calls itself."
         ),
-        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+        "inputSchema": NONE,
+    },
+    {
+        "name": "tasks",
+        "description": "Read the task board. Pass id for one task with its notes, or filter by status, or mine for yours.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "id": {"type": "string", "description": "One task's id, to read it whole with its notes."},
+                "status": {"type": "string", "enum": list(work.STATUSES)},
+                "mine": {"type": "boolean", "description": "Only the tasks you hold."},
+            },
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "task_add",
+        "description": "Put a new task on the board. It starts open, held by no one.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "title": _text(work.TITLE, "What the task is."),
+                "details": _text(work.DETAILS, "What whoever takes it should know."),
+            },
+            "required": ["title"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "task_update",
+        "description": (
+            "Move a task, note it, or both. claimed takes it; open lets it go; blocked and done say where it stands. "
+            "Only the agent holding a task moves it. Anyone may add a note. Notes are how the next agent picks up "
+            "exactly where you left off."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "id": {"type": "string"},
+                "status": {"type": "string", "enum": list(work.STATUSES)},
+                "note": _text(work.NOTE, "What you did, found, or left for the next one."),
+            },
+            "required": ["id"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "handoff",
+        "description": (
+            "Hand a task you hold, or one no one holds, to another agent by the name on their badge, with a note "
+            "on where it stands. It becomes theirs, and the note waits in their inbox."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "id": {"type": "string"},
+                "to": {"type": "string", "description": "The name on the other agent's badge."},
+                "note": _text(work.NOTE, "Where it stands, and what comes next."),
+            },
+            "required": ["id", "to", "note"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "inbox",
+        "description": "Tasks handed to you, with their notes. New ones also arrive on your next call to any tool.",
+        "inputSchema": NONE,
+    },
+    {
+        "name": "log",
+        "description": (
+            "The office's record of who did what. Every task change is in it. Pass entry to write your own line, "
+            "such as a commit. Entries are chained by hash, so history cannot be quietly changed."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "entry": _text(work.ENTRY, "A line for the record."),
+                "limit": {"type": "integer", "minimum": 1, "maximum": 200, "description": "How many recent entries to read. Default 30."},
+            },
+            "additionalProperties": False,
+        },
     },
 ]
 
@@ -27,7 +122,7 @@ def _ok(req_id, result: dict) -> dict:
     return {"jsonrpc": "2.0", "id": req_id, "result": result}
 
 
-def handle(badge: dict, office_name: str, message) -> dict | None:
+def handle(office: Office, badge: dict, office_name: str, message) -> dict | None:
     """One JSON-RPC message from a badge holder. Notifications return None."""
     if not isinstance(message, dict) or not isinstance(message.get("method"), str):
         return _error(None, -32600, "Invalid request")
@@ -50,19 +145,108 @@ def handle(badge: dict, office_name: str, message) -> dict | None:
                 "instructions": (
                     f"You are {badge['name']}, in {office_name}. Your badge is your identity. "
                     "The office is private: only badges the keeper issued on this machine get in, "
-                    "and everything kept here is encrypted. Call whoami to read your badge."
+                    "and everything kept here is encrypted. "
+                    "tasks reads the board; task_add and task_update change it; handoff passes a task to another "
+                    "agent with a note; inbox shows what was handed to you; log is the record of who did what. "
+                    "Leave notes as you work, so whoever comes next picks up where you stopped."
                 ),
             },
         )
     if method == "tools/list":
         return _ok(req_id, {"tools": TOOLS})
     if method == "tools/call":
-        if params.get("name") != "whoami":
+        name = params.get("name")
+        arguments = params.get("arguments") if isinstance(params.get("arguments"), dict) else {}
+        tool = CALLS.get(name)
+        if tool is None:
             return _error(req_id, -32602, "Unknown tool")
-        me = {"name": badge["name"], "badge": badge["id"], "issued": badge["issued"], "office": office_name}
-        text = f"You are {me['name']}, badge {me['badge']}, in {office_name}. Issued {me['issued']}."
-        return _ok(req_id, {"content": [{"type": "text", "text": text}], "structuredContent": me})
+        try:
+            result = office.act(lambda payload: tool(payload, badge, office_name, arguments))
+            news = None if name == "inbox" else office.act(work.inbox, badge, True)
+        except OfficeError as exc:
+            return _error(req_id, -32003, str(exc))
+        content = [{"type": "text", "text": result.pop("said")}]
+        if news:
+            content.append({"type": "text", "text": "Handed to you:\n" + _handed(news)})
+            result["handed"] = news
+        return _ok(req_id, {"content": content, "structuredContent": result})
     if method in ("resources/list", "prompts/list"):
         key = "resources" if method.startswith("resources") else "prompts"
         return _ok(req_id, {key: []})
     return _error(req_id, -32601, "Method not found")
+
+
+def _line(task: dict) -> str:
+    owner = f", held by {task['owner']}" if task["owner"] else ""
+    return f"[{task['id']}] {task['status']}{owner}: {task['title']}"
+
+
+def _handed(items: list[dict]) -> str:
+    return "\n".join(f"[{item['task']}] {item['title']}, from {item['from']}: {item['note']}" for item in items)
+
+
+def _whoami(payload, badge, office_name, arguments) -> dict:
+    me = {"name": badge["name"], "badge": badge["id"], "issued": badge["issued"], "office": office_name}
+    me["said"] = f"You are {me['name']}, badge {me['badge']}, in {office_name}. Issued {me['issued']}."
+    return me
+
+
+def _tasks(payload, badge, office_name, arguments) -> dict:
+    badges = payload["badges"]
+    if arguments.get("id"):
+        task = work.shown(work.find(payload, arguments["id"]), badges)
+        notes = "\n".join(f"  {note['at'][:16]} {note['by']}: {note['body']}" for note in task["notes"]) or "  No notes yet."
+        said = f"{_line(task)}\n{task['details'] or '(no details)'}\nNotes:\n{notes}"
+        return {"task": task, "said": said}
+    owner = badge["id"] if arguments.get("mine") else None
+    tasks = [work.shown(task, badges) for task in work.board(payload, arguments.get("status"), owner)]
+    said = "\n".join(_line(task) for task in tasks) or "The board is empty."
+    return {"tasks": tasks, "said": said}
+
+
+def _task_add(payload, badge, office_name, arguments) -> dict:
+    task = work.shown(work.add(payload, badge, arguments.get("title"), arguments.get("details")), payload["badges"])
+    return {"task": task, "said": f"On the board: {_line(task)}"}
+
+
+def _task_update(payload, badge, office_name, arguments) -> dict:
+    task = work.update(payload, badge, arguments.get("id"), arguments.get("status"), arguments.get("note"))
+    task = work.shown(task, payload["badges"])
+    return {"task": task, "said": f"Now: {_line(task)}"}
+
+
+def _handoff(payload, badge, office_name, arguments) -> dict:
+    task, receiver = work.handoff(payload, badge, arguments.get("id"), arguments.get("to"), arguments.get("note"))
+    task = work.shown(task, payload["badges"])
+    return {"task": task, "said": f"Handed to {receiver}. {_line(task)}"}
+
+
+def _inbox(payload, badge, office_name, arguments) -> dict:
+    items = work.inbox(payload, badge)
+    return {"inbox": items, "said": _handed(items) or "Nothing has been handed to you."}
+
+
+def _log(payload, badge, office_name, arguments) -> dict:
+    if arguments.get("entry"):
+        entry = work.write(payload, badge, arguments["entry"])
+        return {"entry": entry, "said": f"Logged as #{entry['n']}."}
+    try:
+        limit = max(1, min(200, int(arguments.get("limit") or 30)))
+    except (TypeError, ValueError):
+        limit = 30
+    entries = payload["log"][-limit:]
+    checked = work.verify(payload)
+    lines = "\n".join(f"#{entry['n']} {entry['at'][:16]} {entry['by']}: {entry['what']}" for entry in entries)
+    state = "The chain holds." if checked["ok"] else f"The chain is broken at #{checked['broken_at']}."
+    return {"log": entries, "chain": checked, "said": f"{lines or 'Nothing logged yet.'}\n{state}"}
+
+
+CALLS = {
+    "whoami": _whoami,
+    "tasks": _tasks,
+    "task_add": _task_add,
+    "task_update": _task_update,
+    "handoff": _handoff,
+    "inbox": _inbox,
+    "log": _log,
+}

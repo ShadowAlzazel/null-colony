@@ -40,6 +40,9 @@
   code, pre { font-size: 0.85rem; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 0.6rem 0.75rem; overflow-wrap: anywhere; white-space: pre-wrap; margin: 0; }
   .once { border-color: var(--seal); }
   .error { color: var(--seal); font-size: 0.875rem; }
+  .item { padding: 0.6rem 0; border-top: 1px solid var(--line); display: grid; gap: 0.15rem; }
+  .item p { white-space: pre-line; }
+  .broken { color: var(--seal); }
   [hidden] { display: none !important; }
   @media (max-width: 600px) { header { display: grid; } h1 { font-size: 2rem; } }
 </style>
@@ -88,6 +91,14 @@
     </form>
   </section>
 
+  <section id="work" hidden>
+    <h2>The board</h2>
+    <div id="tasks"></div>
+    <h2>The log</h2>
+    <p class="hint" id="chain"></p>
+    <div id="log"></div>
+  </section>
+
   <p class="error" id="error" role="alert"></p>
 </main>
 <script>
@@ -134,6 +145,29 @@
     }) : [Object.assign(document.createElement("p"), { className: "hint", textContent: "No badges yet. No one can enter." })]));
   }
 
+  function item(head, body) {
+    const row = document.createElement("div");
+    row.className = "item";
+    const top = Object.assign(document.createElement("span"), { className: "hint", textContent: head });
+    row.append(top, Object.assign(document.createElement("p"), { textContent: body }));
+    return row;
+  }
+
+  function renderWork(data) {
+    const empty = (text) => [Object.assign(document.createElement("p"), { className: "hint", textContent: text })];
+    $("tasks").replaceChildren(...(data.tasks.length ? data.tasks.map((task) => item(
+      `${task.id} · ${task.status}${task.owner ? ` · held by ${task.owner}` : ""} · ${task.notes.length} notes`,
+      task.title,
+    )) : empty("No tasks yet.")));
+    $("chain").textContent = data.chain.ok
+      ? `${data.chain.entries} entries. The chain holds: nothing has been changed or removed.`
+      : `The chain is broken at #${data.chain.broken_at}. Something in the record was changed.`;
+    $("chain").className = data.chain.ok ? "hint" : "hint broken";
+    $("log").replaceChildren(...(data.log.length ? data.log.map((entry) => item(
+      `#${entry.n} · ${entry.at.replace("T", " ").slice(0, 16)} · ${entry.by}`, entry.what,
+    )) : empty("Nothing logged yet.")));
+  }
+
   async function refresh() {
     const door = await call("/api/door");
     $("name").textContent = door.name;
@@ -144,6 +178,7 @@
         const data = await call("/api/badges");
         address = data.mcp || `${location.origin}/mcp`;
         render(data.badges);
+        renderWork(await call("/api/work"));
         inside = true;
       } catch (err) {
         if (err.status !== 401) throw err;
@@ -163,6 +198,7 @@
     $("pass").autocomplete = door.built ? "current-password" : "new-password";
     show("gate", !inside);
     show("badges", inside);
+    show("work", inside);
     show("seal", inside);
   }
 

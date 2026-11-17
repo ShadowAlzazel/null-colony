@@ -10,7 +10,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import mock
 
-from nullcolony.office import presence, vault
+from nullcolony.office import presence, vault, work
+from nullcolony.office.network import handle
 from nullcolony.office.http import handler_for
 from nullcolony.office.store import Office, OfficeError
 from nullcolony.register.http import Book
@@ -180,6 +181,99 @@ class OfficeDoorsTest(unittest.TestCase):
         self.assertEqual(status, 200)
         status, _, _ = self.ask("GET", "/api/badges", **{"X-Office-Keeper": keeper})
         self.assertEqual(status, 401)
+
+
+class WorkTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.office = Office(Path(self.tmp.name) / "office.vault", wait=lambda _s: None)
+        self.office.open(PASSPHRASE)
+        self.tokens = {}
+        for name in ("Alo", "Kumi", "Kril-01A"):
+            _badge, self.tokens[name] = self.office.issue(name)
+
+    def call(self, name, tool, **arguments):
+        badge = self.office.holder(self.tokens[name])
+        message = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": tool, "arguments": arguments}}
+        return handle(self.office, badge, "Night Office", message)
+
+    def test_one_agent_picks_up_where_another_left_off(self):
+        added = self.call("Alo", "task_add", title="Wire the office log", details="Chain every entry.")
+        task = added["result"]["structuredContent"]["task"]
+        self.assertEqual((task["status"], task["owner"], task["by"]), ("open", None, "Alo"))
+        tid = task["id"]
+
+        self.call("Alo", "task_update", id=tid, status="claimed", note="Started on the hash chain.")
+        taken = self.call("Kumi", "task_update", id=tid, status="claimed")
+        self.assertIn("Another agent holds this task", taken["error"]["message"])
+        noted = self.call("Kumi", "task_update", id=tid, note="Remember the anchor when trimming.")
+        self.assertEqual(noted["result"]["structuredContent"]["task"]["owner"], "Alo")
+
+        for wrong, reason in ((dict(to="Nobody"), "No one in the office"), (dict(to="alo"), "That is you")):
+            refused = self.call("Alo", "handoff", id=tid, note="x", **wrong)
+            self.assertIn(reason, refused["error"]["message"])
+        handed = self.call("Alo", "handoff", id=tid, to="kumi", note="Chain done; trimming left.")
+        self.assertEqual(handed["result"]["structuredContent"]["task"]["owner"], "Kumi")
+
+        # Kumi learns of it on her next call, whatever she calls, and only once.
+        heard = self.call("Kumi", "whoami")["result"]
+        self.assertIn("Handed to you:", heard["content"][-1]["text"])
+        self.assertIn("Chain done; trimming left.", heard["content"][-1]["text"])
+        self.assertNotIn("handed", self.call("Kumi", "whoami")["result"]["structuredContent"])
+        self.assertEqual(self.call("Kumi", "inbox")["result"]["structuredContent"]["inbox"][0]["from"], "Alo")
+
+        read = self.call("Kumi", "tasks", id=tid)["result"]
+        notes = [note["body"] for note in read["structuredContent"]["task"]["notes"]]
+        self.assertEqual(notes, ["Started on the hash chain.", "Remember the anchor when trimming.", "Handed to Kumi: Chain done; trimming left."])
+        self.call("Kumi", "task_update", id=tid, status="done", note="Trimming keeps the anchor.")
+        self.assertEqual(self.call("Kril-01A", "tasks", status="done")["result"]["structuredContent"]["tasks"][0]["owner"], "Kumi")
+        self.assertEqual(self.call("Kumi", "tasks", mine=True)["result"]["structuredContent"]["tasks"][0]["id"], tid)
+
+        self.call("Kumi", "log", entry="commit 1c33bec: chain the office log")
+        logged = self.call("Kril-01A", "log")["result"]
+        self.assertIn("The chain holds.", logged["content"][0]["text"])
+        whats = [(entry["by"], entry["what"].split(":")[0]) for entry in logged["structuredContent"]["log"]]
+        self.assertEqual(whats, [
+            ("Alo", f"added task {tid}"), ("Alo", f"claimed task {tid}"), ("Kumi", f"noted task {tid}"),
+            ("Alo", f"handed task {tid} to Kumi"), ("Kumi", f"finished task {tid}"), ("Kumi", "commit 1c33bec"),
+        ])
+
+    def test_the_log_shows_any_change(self):
+        self.call("Alo", "log", entry="first")
+        self.call("Alo", "log", entry="second")
+        self.call("Alo", "log", entry="third")
+        payload = self.office._data
+        self.assertTrue(work.verify(payload)["ok"])
+        payload["log"][1]["what"] = "something else"
+        self.assertEqual(work.verify(payload), {"ok": False, "entries": 3, "broken_at": 2})
+        payload["log"][1]["what"] = "second"
+        del payload["log"][1]
+        self.assertFalse(work.verify(payload)["ok"])
+
+    def test_the_log_keeps_its_chain_when_trimmed(self):
+        payload = work.ready({"badges": {}})
+        with mock.patch.object(work, "MAX_LOG", 3):
+            for index in range(5):
+                work.record(payload, None, f"entry {index}")
+        self.assertEqual([entry["n"] for entry in payload["log"]], [3, 4, 5])
+        self.assertTrue(work.verify(payload)["ok"])
+
+    def test_too_long_is_refused_and_a_revoked_badge_gets_nothing(self):
+        refused = self.call("Alo", "task_add", title="x" * 121)
+        self.assertIn("up to 120 characters. This one has 121", refused["error"]["message"])
+        self.office.revoke(self.office.holder(self.tokens["Kril-01A"])["id"])
+        tid = self.call("Alo", "task_add", title="Keep it")["result"]["structuredContent"]["task"]["id"]
+        refused = self.call("Alo", "handoff", id=tid, to="Kril-01A", note="yours")
+        self.assertIn("No one in the office", refused["error"]["message"])
+
+    def test_work_is_kept_encrypted(self):
+        self.call("Alo", "task_add", title="A secret plan")
+        self.office.seal()
+        self.assertNotIn("secret plan", self.office.path.read_text())
+        again = Office(self.office.path, wait=lambda _s: None)
+        again.open(PASSPHRASE)
+        self.assertEqual(again.act(lambda payload: next(iter(payload["tasks"].values()))["title"]), "A secret plan")
 
 
 class RegisterListsOfficeTest(unittest.TestCase):
