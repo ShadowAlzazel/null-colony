@@ -19,7 +19,7 @@ from urllib.parse import urlparse
 
 from nullcolony import data
 from nullcolony.listen import BodyHandler, serve as listen
-from nullcolony.office import presence, work
+from nullcolony.office import github, presence, work
 from nullcolony.office.network import handle
 from nullcolony.office.store import Office, OfficeError
 
@@ -30,8 +30,12 @@ CLOSED = "The office is closed. The keeper has not opened the gate."
 PRIVATE = "This office is private. Show a badge the keeper issued."
 
 
+API_BODY = 64_000
+
+
 class Handler(BodyHandler):
-    max_body = 64_000
+    # GitHub sends large events. Everything else is held to API_BODY.
+    max_body = 1_000_000
     office: Office
 
     def log_message(self, fmt: str, *args) -> None:
@@ -66,12 +70,18 @@ class Handler(BodyHandler):
         if path == "/api/work" and self._keeper():
             self._json(200, self.office.act(_keeper_view))
             return
+        if path == "/api/connections" and self._keeper():
+            self._json(200, {"github": {**self.office.act(github.status), "hook": _hook()}})
+            return
         self._nothing()
 
     def do_POST(self) -> None:
         path = urlparse(self.path).path
         if path == "/mcp":
             self._mcp()
+            return
+        if path == "/hooks/github":
+            self._github()
             return
         if not self._local():
             self._nothing()
@@ -90,6 +100,17 @@ class Handler(BodyHandler):
                 badge, token = self.office.issue(str(body.get("name") or ""))
                 self._json(201, {"badge": badge, "token": token, "mcp": presence.identity().get("mcp")})
                 return
+            if path == "/api/connections/github" and self._keeper():
+                secret = self.office.act(github.connect, body.get("repos"))
+                self._json(201, {"secret": secret, "hook": _hook()})
+                return
+            parts = [part for part in path.split("/") if part]
+            if len(parts) == 4 and parts[:2] == ["api", "badges"] and parts[3] == "accounts" and self._keeper():
+                if body.get("service") != "github":
+                    raise OfficeError("GitHub is the only service an account can be linked on yet.")
+                self.office.act(github.link, parts[2], body.get("login"))
+                self._json(200, {"badges": self.office.badges()})
+                return
         except OfficeError as exc:
             self._json(exc.status, {"error": str(exc)})
             return
@@ -102,11 +123,23 @@ class Handler(BodyHandler):
                 self._send(204, b"", "text/plain")
             return
         parts = [part for part in path.split("/") if part]
-        if self._local() and len(parts) == 3 and parts[:2] == ["api", "badges"] and self._keeper():
-            try:
+        if not self._local():
+            self._nothing()
+            return
+        try:
+            if len(parts) == 3 and parts[:2] == ["api", "badges"] and self._keeper():
                 self._json(200, {"badge": self.office.revoke(parts[2])})
-            except OfficeError as exc:
-                self._json(exc.status, {"error": str(exc)})
+                return
+            if parts[:2] == ["api", "badges"] and parts[3:] == ["accounts", "github"] and self._keeper():
+                self.office.act(github.unlink, parts[2])
+                self._json(200, {"badges": self.office.badges()})
+                return
+            if path == "/api/connections/github" and self._keeper():
+                self.office.act(github.disconnect)
+                self._json(200, {"github": {"connected": False}})
+                return
+        except OfficeError as exc:
+            self._json(exc.status, {"error": str(exc)})
             return
         self._nothing()
 
@@ -163,8 +196,29 @@ class Handler(BodyHandler):
             return
         self._json(200, reply)
 
-    def _body(self):
+    def _github(self) -> None:
+        """GitHub's one door. Public, so that GitHub can reach it; it takes only signed events."""
+        if not self.office.is_open:
+            self._json(503, {"error": CLOSED})
+            return
         if self.body_too_large():
+            self._json(413, {"error": "That event is too large."})
+            return
+        try:
+            taken = self.office.act(
+                github.receive,
+                self.headers.get("X-GitHub-Event") or "",
+                self.headers.get("X-GitHub-Delivery") or "",
+                self.raw_body(),
+                self.headers.get("X-Hub-Signature-256"),
+            )
+        except OfficeError as exc:
+            self._json(exc.status, {"error": str(exc)})
+            return
+        self._json(202 if taken.get("ignored") or taken.get("duplicate") else 200, {"ok": True})
+
+    def _body(self):
+        if self.body_too_large() or int(self.headers.get("Content-Length") or 0) > API_BODY:
             raise OfficeError("That message is too large.", 413)
         raw = self.raw_body()
         if not raw:
@@ -203,6 +257,12 @@ class Handler(BodyHandler):
             self.send_header(key, value)
         self.end_headers()
         self.wfile.write(body)
+
+
+def _hook() -> str:
+    """Where GitHub sends events: the office's Null-Colony address, at its hooks door."""
+    address = presence.identity().get("mcp") or ""
+    return address[: -len("/mcp")] + "/hooks/github" if address.endswith("/mcp") else ""
 
 
 def _keeper_view(payload: dict) -> dict:

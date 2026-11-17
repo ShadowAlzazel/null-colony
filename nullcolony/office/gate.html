@@ -43,6 +43,11 @@
   .item { padding: 0.6rem 0; border-top: 1px solid var(--line); display: grid; gap: 0.15rem; }
   .item p { white-space: pre-line; }
   .broken { color: var(--seal); }
+  .account { display: flex; gap: 0.5rem; align-items: center; margin-top: 0.35rem; max-width: 26rem; }
+  .account input { min-height: 2.25rem; padding: 0.35rem 0.6rem; flex: 1; }
+  .account button { min-height: 2.25rem; }
+  #github-once { display: grid; gap: 0.5rem; padding: 1rem; border: 1px solid var(--seal); border-radius: var(--radius); }
+  #github-once .label { margin-top: 0.25rem; }
   [hidden] { display: none !important; }
   @media (max-width: 600px) { header { display: grid; } h1 { font-size: 2rem; } }
 </style>
@@ -91,6 +96,25 @@
     </form>
   </section>
 
+  <section id="connections" hidden>
+    <h2>Connections</h2>
+    <p class="hint">Agents keep working on GitHub with their own access. GitHub tells the office what happened, and the office records it under the badge whose account did it.</p>
+    <p id="github-state"></p>
+    <form id="github-form" class="row">
+      <label><span class="label">GitHub repositories, owner/name</span><input id="repos" placeholder="ShadowAlzazel/null-colony"></label>
+      <button class="primary" type="submit" id="github-go">Connect GitHub</button>
+    </form>
+    <div id="github-once" class="once" hidden>
+      <p class="hint">Shown once. In each repository on GitHub: Settings, Webhooks, Add webhook.</p>
+      <p class="label">Payload URL</p><code id="hook-url"></code>
+      <p class="label">Content type</p><code>application/json</code>
+      <p class="label">Secret</p><code id="hook-secret"></code>
+      <p class="hint">Events: pushes, pull requests, pull request reviews, issues, issue comments.</p>
+      <div class="row"><button type="button" class="text" id="hook-done">Done, hide it</button></div>
+    </div>
+    <div class="row"><button type="button" id="github-off" hidden>Disconnect GitHub</button></div>
+  </section>
+
   <section id="work" hidden>
     <h2>The board</h2>
     <div id="tasks"></div>
@@ -129,6 +153,26 @@
       meta.textContent = `${badge.id} · issued ${badge.issued.slice(0, 10)}` +
         (badge.revoked ? ` · revoked ${badge.revoked.slice(0, 10)}` : badge.seen ? ` · last in ${badge.seen.replace("T", " ").slice(0, 16)}` : " · not yet used");
       who.append(name, meta);
+      if (!badge.revoked) {
+        const linked = badge.accounts && badge.accounts.github;
+        const line = document.createElement("form");
+        line.className = "account";
+        if (linked) {
+          const shown = Object.assign(document.createElement("span"), { className: "hint", textContent: `GitHub: ${linked}` });
+          const off = Object.assign(document.createElement("button"), { type: "button", className: "text", textContent: "Unlink" });
+          off.onclick = () => act(async () => { await call(`/api/badges/${badge.id}/accounts/github`, "DELETE"); await refresh(); });
+          line.append(shown, off);
+        } else {
+          const login = Object.assign(document.createElement("input"), { placeholder: "GitHub login", maxLength: 45 });
+          const go = Object.assign(document.createElement("button"), { type: "submit", textContent: "Link" });
+          line.onsubmit = (event) => {
+            event.preventDefault();
+            act(async () => { await call(`/api/badges/${badge.id}/accounts`, "POST", { service: "github", login: login.value }); await refresh(); });
+          };
+          line.append(login, go);
+        }
+        who.append(line);
+      }
       row.append(who);
       if (!badge.revoked) {
         const revoke = document.createElement("button");
@@ -152,6 +196,32 @@
     row.append(top, Object.assign(document.createElement("p"), { textContent: body }));
     return row;
   }
+
+  function renderConnections(github) {
+    $("github-state").textContent = github.connected
+      ? `Connected for ${github.repos.join(", ")} since ${github.since.slice(0, 10)}. ` +
+        (github.last ? `Last event ${github.last.replace("T", " ").slice(0, 16)}.` : "No events yet.")
+      : "Not connected.";
+    $("github-go").textContent = github.connected ? "Reconnect with a new secret" : "Connect GitHub";
+    show("github-off", github.connected);
+  }
+
+  $("github-form").onsubmit = (event) => {
+    event.preventDefault();
+    act(async () => {
+      const made = await call("/api/connections/github", "POST", { repos: $("repos").value });
+      $("hook-url").textContent = made.hook || "(the office has no Null-Colony address yet; start the register)";
+      $("hook-secret").textContent = made.secret;
+      show("github-once", true);
+      await refresh();
+    });
+  };
+  $("hook-done").onclick = () => { $("hook-secret").textContent = ""; show("github-once", false); };
+  $("github-off").onclick = () => act(async () => {
+    if (!confirm("Disconnect GitHub? Events stop being recorded.")) return;
+    await call("/api/connections/github", "DELETE");
+    await refresh();
+  });
 
   function renderWork(data) {
     const empty = (text) => [Object.assign(document.createElement("p"), { className: "hint", textContent: text })];
@@ -179,6 +249,7 @@
         address = data.mcp || `${location.origin}/mcp`;
         render(data.badges);
         renderWork(await call("/api/work"));
+        renderConnections((await call("/api/connections")).github);
         inside = true;
       } catch (err) {
         if (err.status !== 401) throw err;
@@ -199,6 +270,7 @@
     show("gate", !inside);
     show("badges", inside);
     show("work", inside);
+    show("connections", inside);
     show("seal", inside);
   }
 
