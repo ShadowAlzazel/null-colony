@@ -82,5 +82,39 @@ class BodyTest(unittest.TestCase):
         self.assertNotIn("501", reply)
 
 
+class PortTest(unittest.TestCase):
+    """A building never shares its port. A clash stops it at start, and the check names it."""
+
+    def held(self):
+        squatter = socket.socket()
+        squatter.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        squatter.bind(("127.0.0.1", 0))
+        squatter.listen()
+        self.addCleanup(squatter.close)
+        return squatter.getsockname()[1]
+
+    def test_a_building_will_not_share_its_port(self):
+        from nullcolony.listen import serve
+
+        number = self.held()
+        with self.assertRaises(OSError) as refused:
+            serve(number, Refuser, "Test", local=True)
+        self.assertIn("Another program holds it", str(refused.exception))
+        with self.assertRaises(OSError):
+            serve(number, Refuser, "Test")
+
+    def test_the_check_finds_a_program_on_loopback_only(self):
+        from nullcolony import preflight
+
+        number = self.held()
+        self.assertFalse(preflight._free(number, local=False))
+        self.assertFalse(preflight._free(number, local=True))
+        spare = socket.socket()
+        spare.bind(("127.0.0.1", 0))
+        free = spare.getsockname()[1]
+        spare.close()
+        self.assertTrue(preflight._free(free, local=False))
+
+
 if __name__ == "__main__":
     unittest.main()

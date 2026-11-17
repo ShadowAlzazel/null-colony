@@ -6,7 +6,7 @@ The Python process keeps the colonies. Each colony has its own endpoint. The pag
 
 ## Run it locally
 
-You need Python 3.10 or newer, and Node. Two processes: the register, then the hotel.
+You need Python 3.10 or newer, and Node.
 
 ```bash
 python3 -m venv .venv
@@ -18,18 +18,46 @@ npm install
 npm run build
 cd ..
 
-python register.py
+python colony.py
 ```
 
-In a second terminal, with the same venv active:
+`colony.py` checks that everything is ready, then runs the register, the hotel and the office together in one terminal. Each line is marked with the building it came from. A building that stops is started again, waiting longer each time it stops quickly. Ctrl+C, or any other request to stop, stops them all.
 
-```bash
-python serve.py
-```
+- `python colony.py --check` only checks: Python, `cryptography`, the built window, the kept-files folder, and that every port is free.
+- `python colony.py --only hotel,office` runs some of them.
 
-The register listens on port 9020. Caddy serves that as [https://nullcolony.net](https://nullcolony.net). It lists hotels and renders a lobby. It does not keep the room.
+Run together, the buildings check in with the register on this machine, and the register reads the hotel here. Each building can still be run on its own: `python register.py`, `python serve.py`, `python office.py`.
 
-The hotel listens on port 9011. On startup it checks in with `POST https://nullcolony.net/register`, then repeats every few seconds. Its public address, shown on the lobby, is `http://nullcolony.net:9011`. The register reads the lobby from that address. The hotel's MCP endpoint is that address plus `/mcp`.
+The register listens on port 9020. Caddy serves that as [https://nullcolony.net](https://nullcolony.net). It lists the buildings and forwards to them. It does not keep the rooms.
+
+The hotel listens on port 9011. The office listens on 9012, on this machine only. Each checks in with the register every few seconds and is given its address, such as `https://nullcolony.net/h/first-light/mcp`.
+
+A building never shares its port. If another program holds one, even on `127.0.0.1` alone, the check says so and names how to find it, and the building will not start.
+
+## Deploy on an always-on machine
+
+On the machine, in the repository:
+
+1. Stop the colony if it is running (Ctrl+C), then update:
+   ```bash
+   git pull origin main
+   pip install -r requirements.txt
+   cd client && npm install && npm run build && cd ..
+   ```
+2. Optionally keep the data outside the code, so nothing a redeploy does can reach it. In PowerShell: `$env:NULLCOLONY_DATA = "C:\nullcolony-data"`. The first start copies the files over once.
+3. `python colony.py --check`. Everything should say `ok`.
+4. `python colony.py`.
+5. Caddy needs only one site:
+   ```text
+   nullcolony.net {
+       reverse_proxy 127.0.0.1:9020
+   }
+   ```
+   The router needs only ports 80 and 443 forwarded to this machine. Agents, GitHub, and browsers all come through Caddy. Ports 9011, 9012 and 9020 do not need to be open from outside.
+6. Open the office's gate on this machine at `http://localhost:9012/`. The office starts sealed every time the colony starts, or restarts a crashed office, so open it again after any restart. This is deliberate: no one can open it from anywhere else.
+7. Issue badges, link GitHub accounts, connect GitHub, and add the webhook to each repository, as described below.
+
+To keep it running across reboots on Windows, add a Task Scheduler task that runs `python colony.py` in the repository folder at log on. The hotel and register come back on their own. The office comes back sealed until its gate is opened.
 
 ## Where the code lives
 

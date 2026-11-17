@@ -1,0 +1,135 @@
+"""Run the whole colony: the register, the hotel, and the office, in one terminal.
+
+From the repo root:
+
+    python colony.py                  check, then run all three
+    python colony.py --check          only check
+    python colony.py --only hotel,office
+
+Each building's lines are marked with its name. A building that stops is started again, waiting
+longer each time it stops quickly. Ctrl+C stops them all. The office always starts sealed: after
+any start or restart, open its gate on this machine.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import signal
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+from nullcolony import preflight
+
+ROOT = Path(__file__).resolve().parent
+SCRIPTS = {"register": "register.py", "hotel": "serve.py", "office": "office.py"}
+ORDER = ["register", "hotel", "office"]
+
+
+def environment(buildings: list[str]) -> dict:
+    """When the colony runs together, the buildings find the register and each other on this machine."""
+    env = dict(os.environ, PYTHONUNBUFFERED="1")
+    if "register" in buildings:
+        env.setdefault("REGISTER_URL", f"http://127.0.0.1:{preflight.port('register')}")
+    env.setdefault("HOTEL_REACH", f"http://127.0.0.1:{preflight.port('hotel')}")
+    return env
+
+
+def relay(name: str, stream) -> None:
+    for line in iter(stream.readline, ""):
+        print(f"[{name}] {line.rstrip()}", flush=True)
+
+
+class Building:
+    def __init__(self, name: str, env: dict):
+        self.name = name
+        self.env = env
+        self.process: subprocess.Popen | None = None
+        self.started = 0.0
+        self.wait = 2
+
+    def start(self) -> None:
+        self.process = subprocess.Popen(
+            [sys.executable, "-u", str(ROOT / SCRIPTS[self.name])],
+            cwd=ROOT, env=self.env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
+            errors="replace",
+        )
+        self.started = time.monotonic()
+        threading.Thread(target=relay, args=(self.name, self.process.stdout), daemon=True).start()
+
+    def watch(self) -> None:
+        """Start a stopped building again. One that keeps falling over waits longer each time."""
+        if self.process is None or self.process.poll() is None:
+            return
+        code = self.process.returncode
+        if time.monotonic() - self.started > 60:
+            self.wait = 2
+        print(f"[colony] {self.name} stopped (exit {code}). Starting it again in {self.wait}s.", flush=True)
+        time.sleep(self.wait)
+        self.wait = min(self.wait * 2, 60)
+        self.start()
+
+    def stop(self) -> None:
+        if self.process and self.process.poll() is None:
+            self.process.terminate()
+            try:
+                self.process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                self.process.kill()
+
+
+def stop_on_signals() -> None:
+    """Stop the colony on any request to stop, not only Ctrl+C: kill, a service manager, or Windows
+    closing the console. Otherwise the buildings would be left running without their launcher."""
+    def stop(_signum, _frame):
+        raise KeyboardInterrupt
+
+    for name in ("SIGINT", "SIGTERM", "SIGBREAK", "SIGHUP"):
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), stop)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Run the null-colony register, hotel and office together.")
+    parser.add_argument("--check", action="store_true", help="only check that everything is ready")
+    parser.add_argument("--only", default="", help="comma-separated: register, hotel, office")
+    args = parser.parse_args()
+    chosen = [name.strip() for name in args.only.split(",") if name.strip()] or ORDER
+    unknown = [name for name in chosen if name not in SCRIPTS]
+    if unknown:
+        parser.error(f"unknown building: {', '.join(unknown)}")
+    chosen = [name for name in ORDER if name in chosen]
+
+    print("Checking the colony:", flush=True)
+    ready = preflight.report(chosen)
+    if args.check:
+        return 0 if ready else 1
+    if not ready:
+        print("Not starting. Fix what is marked NO, then run again.", flush=True)
+        return 1
+
+    stop_on_signals()
+    env = environment(chosen)
+    print(f"Starting {', '.join(chosen)}. Buildings check in at {env.get('REGISTER_URL', 'https://nullcolony.net')}.", flush=True)
+    buildings = [Building(name, env) for name in chosen]
+    for building in buildings:
+        building.start()
+        time.sleep(1)
+    try:
+        while True:
+            for building in buildings:
+                building.watch()
+            time.sleep(1)
+    except KeyboardInterrupt:
+        print("\n[colony] Stopping.", flush=True)
+    finally:
+        for building in reversed(buildings):
+            building.stop()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
