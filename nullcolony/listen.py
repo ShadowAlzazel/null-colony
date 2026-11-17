@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import socket
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -55,12 +56,25 @@ class BodyHandler(BaseHTTPRequestHandler):
         super().send_response(code, message)
 
 
+def claim(sock: socket.socket) -> None:
+    """Hold the port alone. On Windows, SO_REUSEADDR lets another program bind the same port, so a
+    second listener could quietly take some of the traffic. SO_EXCLUSIVEADDRUSE forbids that, and a
+    clash fails here, at start, instead of half working."""
+    if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+
+
 class _Server(ThreadingHTTPServer):
+    # Elsewhere SO_REUSEADDR only lets a restart reclaim the port at once. On Windows it would
+    # let two programs share it, so there the port is claimed exclusively instead.
+    allow_reuse_address = not hasattr(socket, "SO_EXCLUSIVEADDRUSE")
+
     def __init__(self, family: int, address, handler):
         self.address_family = family
         super().__init__(address, handler)
 
     def server_bind(self):
+        claim(self.socket)
         if self.address_family == socket.AF_INET6:
             self.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
         super().server_bind()
@@ -73,13 +87,20 @@ def serve(port: int, handler, label: str, local: bool = False) -> None:
     else:
         targets = [(socket.AF_INET, "0.0.0.0"), (socket.AF_INET6, "::")]
     servers = []
+    refused = []
     for family, host in targets:
         try:
             servers.append(_Server(family, (host, port), handler))
-        except OSError:
+        except OSError as exc:
+            # An address family this machine lacks is fine. A port someone else holds is not.
+            if exc.errno in (errno.EADDRINUSE, errno.EACCES) or getattr(exc, "winerror", None) in (10013, 10048):
+                refused.append(f"{host}:{port}")
             continue
-    if not servers:
-        raise OSError(f"{label} could not bind port {port}")
+    if refused or not servers:
+        for server in servers:
+            server.server_close()
+        held = ", ".join(refused) or f"port {port}"
+        raise OSError(f"{label} could not take {held}. Another program holds it. Run: python colony.py --check")
     names = ", ".join(server.server_address[0] for server in servers)
     print(f"{label} listening on port {port} ({names})", flush=True)
     for extra in servers[1:]:
