@@ -19,7 +19,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from nullcolony import data
-from nullcolony.office import vault
+from nullcolony.office import vault, work
 
 NAME_RULE = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._'-]{0,31}")
 
@@ -86,7 +86,7 @@ class Office:
             except (OSError, json.JSONDecodeError) as exc:
                 raise OfficeError("The vault file cannot be read.", 500) from exc
             self._failures = 0
-            self._key, self._kdf, self._data = key, kdf, payload
+            self._key, self._kdf, self._data = key, kdf, work.ready(payload)
             if not self.built:
                 self._save()
             token = secrets.token_urlsafe(32)
@@ -153,6 +153,21 @@ class Office:
                     held["seen"] = now()
                     return self._shown(badge_id, held)
         return None
+
+    def act(self, rule, *args, **kwargs):
+        """Run one of the work rules on the open office, then save it, encrypted."""
+        with self._lock:
+            payload = self._open_data()
+            try:
+                result = rule(payload, *args, **kwargs)
+            except work.WorkError as exc:
+                raise OfficeError(str(exc), exc.status) from exc
+            self._save()
+            return result
+
+    def names(self) -> dict:
+        with self._lock:
+            return self._open_data()["badges"]
 
     def door(self) -> dict:
         """What anyone may know: that the office exists, and whether its gate is open."""

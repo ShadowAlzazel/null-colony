@@ -19,7 +19,7 @@ from urllib.parse import urlparse
 
 from nullcolony import data
 from nullcolony.listen import BodyHandler, serve as listen
-from nullcolony.office import presence
+from nullcolony.office import presence, work
 from nullcolony.office.network import handle
 from nullcolony.office.store import Office, OfficeError
 
@@ -62,6 +62,9 @@ class Handler(BodyHandler):
             return
         if path == "/api/badges" and self._keeper():
             self._json(200, {"badges": self.office.badges(), "mcp": presence.identity().get("mcp")})
+            return
+        if path == "/api/work" and self._keeper():
+            self._json(200, self.office.act(_keeper_view))
             return
         self._nothing()
 
@@ -148,13 +151,13 @@ class Handler(BodyHandler):
             return
         name = self._name()
         if isinstance(body, list):
-            replies = [reply for reply in (handle(badge, name, item) for item in body) if reply is not None]
+            replies = [reply for reply in (handle(self.office, badge, name, item) for item in body) if reply is not None]
             if replies:
                 self._json(200, replies)
             else:
                 self._send(202, b"", "text/plain")
             return
-        reply = handle(badge, name, body)
+        reply = handle(self.office, badge, name, body)
         if reply is None:
             self._send(202, b"", "text/plain")
             return
@@ -200,6 +203,12 @@ class Handler(BodyHandler):
             self.send_header(key, value)
         self.end_headers()
         self.wfile.write(body)
+
+
+def _keeper_view(payload: dict) -> dict:
+    """The board and the latest of the log, for the keeper's page."""
+    tasks = [work.shown(task, payload["badges"]) for task in work.board(payload)]
+    return {"tasks": tasks, "log": payload["log"][-50:][::-1], "chain": work.verify(payload)}
 
 
 def handler_for(office: Office) -> type[Handler]:
