@@ -62,9 +62,10 @@ def address_slug(name: str) -> str:
 
 
 class Book:
-    def __init__(self, ttl: int = TTL, fetch=None, path=None):
+    def __init__(self, ttl: int = TTL, fetch=None, path=None, door=None):
         self.ttl = ttl
         self._fetch = fetch or _fetch_state
+        self._door = door or _fetch_door
         self._lock = threading.Lock()
         self.hotels: dict[str, dict] = {}
         self.path = path
@@ -116,6 +117,7 @@ class Book:
             "name": name,
             "reach": http_url(str(body.get("reach") or "")),
             "public": http_url(str(body.get("public") or "")),
+            "kind": "office" if body.get("kind") == "office" else "hotel",
             "seen": time.time() if now is None else now,
         }
         with self._lock:
@@ -134,6 +136,9 @@ class Book:
     def list_hotels(self, now: float | None = None) -> dict:
         hotels = []
         for entry in self._fresh(now):
+            if entry["kind"] == "office":
+                hotels.append(self._office(entry))
+                continue
             lobbies = None
             answering = False
             try:
@@ -149,6 +154,9 @@ class Book:
         found = self.find(hotel_id, now)
         if not found:
             raise RegisterError("That hotel is not registered.", 404)
+        if found["kind"] == "office":
+            # A private building. The register knows it exists, and nothing of what is inside.
+            return {"hotel": self._office(found), "colonies": [], "floors": [], "guests": []}
         try:
             state = self._fetch(found["reach"])
         except (OSError, urllib.error.URLError, TimeoutError, json.JSONDecodeError, ValueError) as exc:
@@ -170,6 +178,16 @@ class Book:
             "guests": state.get("guests") or [],
         }
 
+    def _office(self, entry: dict) -> dict:
+        try:
+            door = self._door(entry["reach"])
+            shown = self._public(entry, None, True)
+            shown["open"] = bool(door.get("open"))
+        except (OSError, urllib.error.URLError, TimeoutError, json.JSONDecodeError, ValueError):
+            shown = self._public(entry, None, False)
+            shown["open"] = False
+        return shown
+
     def _public(self, entry: dict, lobbies: int | None, answering: bool | None) -> dict:
         shown = {
             "id": entry["id"],
@@ -177,6 +195,7 @@ class Book:
             "public": entry["public"],
             "address": entry["address"],
             "mcp": grok_endpoint(entry["address"]),
+            "kind": entry.get("kind", "hotel"),
         }
         if lobbies is not None:
             shown["lobbies"] = lobbies
@@ -210,10 +229,25 @@ def mcp_target(parts: list[str]) -> str | None:
     return None
 
 
+# Every request the register makes says it came through the register. A building on the same
+# machine must never mistake the register for someone sitting at its own keyboard.
+VIA = {"Via": "1.1 null-colony-register"}
+
+
+def _fetch_door(reach: str) -> dict:
+    """An office's door: its name, and whether its gate is open. Nothing else is asked."""
+    request = urllib.request.Request(f"{reach}/api/door", headers={"accept": "application/json", **VIA})
+    with urllib.request.urlopen(request, timeout=5) as response:
+        door = json.loads(response.read().decode("utf-8"))
+    if not isinstance(door, dict):
+        raise ValueError("Office door was not an object.")
+    return door
+
+
 def _fetch_state(reach: str) -> dict:
     request = urllib.request.Request(
         f"{reach}/api/state",
-        headers={"accept": "application/json"},
+        headers={"accept": "application/json", **VIA},
     )
     with urllib.request.urlopen(request, timeout=5) as response:
         data = json.loads(response.read().decode("utf-8"))
@@ -300,7 +334,7 @@ class Handler(BodyHandler):
         target = f"{found['reach']}/mcp"
         if query:
             target = f"{target}?{query}"
-        request = urllib.request.Request(target, data=payload, method=method)
+        request = urllib.request.Request(target, data=payload, method=method, headers=dict(VIA))
         for key in ("Content-Type", "Accept", "Mcp-Session-Id", "Authorization", "X-Colony-Key"):
             value = self.headers.get(key)
             if value:
@@ -321,7 +355,7 @@ class Handler(BodyHandler):
 
     def _enter(self, hotel_id: str) -> None:
         found = BOOK.find(hotel_id)
-        if not found:
+        if not found or found["kind"] == "office":
             self._json(404, {"error": "That hotel is not registered."})
             return
         try:
@@ -333,7 +367,7 @@ class Handler(BodyHandler):
         request = urllib.request.Request(
             f"{found['reach']}/api/enter",
             data=json.dumps({"key": key}).encode("utf-8"),
-            headers={"content-type": "application/json", "accept": "application/json"},
+            headers={"content-type": "application/json", "accept": "application/json", **VIA},
             method="POST",
         )
         try:

@@ -678,3 +678,15 @@ span.latch {
 .written {
   white-space: pre-line;
 }
+
+.office-door {
+  margin-top: var(--space-3);
+  display: grid;
+  gap: var(--space-1);
+  background: var(--color-surface);
+}
+
+.office-door code {
+  overflow-wrap: anywhere;
+  font-size: var(--text-sm);
+}
