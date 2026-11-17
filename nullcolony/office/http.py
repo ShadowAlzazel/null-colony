@@ -104,7 +104,15 @@ class Handler(BodyHandler):
                 secret = self.office.act(github.connect, body.get("repos"))
                 self._json(201, {"secret": secret, "hook": _hook()})
                 return
+            if path == "/api/projects" and self._keeper():
+                project = self.office.act(work.create_project, body.get("name"), body.get("about"), body.get("repos"))
+                self._json(201, {"project": project})
+                return
             parts = [part for part in path.split("/") if part]
+            if len(parts) == 4 and parts[:2] == ["api", "projects"] and parts[3] == "members" and self._keeper():
+                project = self.office.act(work.set_member, parts[2], str(body.get("badge") or ""), bool(body.get("member")))
+                self._json(200, {"project": project})
+                return
             if len(parts) == 4 and parts[:2] == ["api", "badges"] and parts[3] == "accounts" and self._keeper():
                 if body.get("service") != "github":
                     raise OfficeError("GitHub is the only service an account can be linked on yet.")
@@ -133,6 +141,10 @@ class Handler(BodyHandler):
             if parts[:2] == ["api", "badges"] and parts[3:] == ["accounts", "github"] and self._keeper():
                 self.office.act(github.unlink, parts[2])
                 self._json(200, {"badges": self.office.badges()})
+                return
+            if len(parts) == 3 and parts[:2] == ["api", "projects"] and self._keeper():
+                self.office.act(work.close_project, parts[2])
+                self._json(200, {"closed": parts[2]})
                 return
             if path == "/api/connections/github" and self._keeper():
                 self.office.act(github.disconnect)
@@ -266,9 +278,13 @@ def _hook() -> str:
 
 
 def _keeper_view(payload: dict) -> dict:
-    """The board and the latest of the log, for the keeper's page."""
+    """The board, the projects, the latest of the log, and how full each notebook is. Never what is in one."""
     tasks = [work.shown(task, payload["badges"]) for task in work.board(payload)]
-    return {"tasks": tasks, "log": payload["log"][-50:][::-1], "chain": work.verify(payload)}
+    notebooks = {badge_id: len(entries) for badge_id, entries in payload["notebooks"].items()}
+    return {
+        "tasks": tasks, "projects": work.projects(payload, None), "notebooks": notebooks,
+        "log": payload["log"][-50:][::-1], "chain": work.verify(payload),
+    }
 
 
 def handler_for(office: Office) -> type[Handler]:

@@ -141,9 +141,15 @@ def take(payload: dict, event: str, delivery: str, data: dict) -> dict:
     }
     if badge:
         item["badge"] = badge["id"]
+    project = work.repo_project(payload, repo)
+    if project:
+        # Activity on a project's repository is the project's: only its members see it.
+        item["project"] = project["id"]
     payload["activity"].append(item)
     del payload["activity"][:-MAX_ACTIVITY]
-    entry = work.record(payload, badge, f"on GitHub, {what}", by=name, source="github")
+    entry = work.record(
+        payload, badge, f"on GitHub, {what}", by=name, source="github", project=project["id"] if project else None
+    )
     item["log"] = entry["n"]
     _follow(payload, event, data, badge, name, mentions)
     return item
@@ -203,8 +209,12 @@ def _follow(payload: dict, event: str, data: dict, badge: dict | None, name: str
         action = "merged" if pr.get("merged") else "closed"
     if event == "pull_request" and action == "review_requested":
         reviewer, _ = _who(payload, ((data.get("requested_reviewer") or {}).get("login")) or "")
-        if reviewer:
-            for task_id in set(mentions) or {None}:
+        repo = (data.get("repository") or {}).get("full_name") or ""
+        project = work.repo_project(payload, repo)
+        if reviewer and work.member(payload, reviewer["id"], project["id"] if project else None):
+            seen = [task_id for task_id in set(mentions) if task_id in payload["tasks"]
+                    and work.can_see(payload, reviewer, payload["tasks"][task_id])]
+            for task_id in seen or [None]:
                 payload["inbox"].setdefault(reviewer["id"], []).append({
                     "task": task_id, "from": badge["id"] if badge else name, "at": work.now(), "read": False,
                     "note": f"Review requested on PR #{pr.get('number')}: {outside(pr.get('title'), 120)}",
@@ -221,7 +231,7 @@ def _follow(payload: dict, event: str, data: dict, badge: dict | None, name: str
             links = task.setdefault("links", [])
             if not any(held.get("pr") == number for held in links):
                 links.append({"pr": number, "url": pr.get("html_url") or ""})
-            if action in ("opened", "reopened") and badge and task["status"] == "open":
+            if action in ("opened", "reopened") and badge and task["status"] == "open" and work.can_see(payload, badge, task):
                 task.update(owner=badge["id"], status="claimed")
             if action == "merged" and task["status"] != "done":
                 task["status"] = "done"
