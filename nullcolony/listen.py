@@ -66,8 +66,12 @@ class _Server(ThreadingHTTPServer):
         super().server_bind()
 
 
-def serve(port: int, handler, label: str) -> None:
-    targets = [(socket.AF_INET, "0.0.0.0"), (socket.AF_INET6, "::")]
+def serve(port: int, handler, label: str, local: bool = False) -> None:
+    """Listen on every address, or with local only on this machine's own."""
+    if local:
+        targets = [(socket.AF_INET, "127.0.0.1"), (socket.AF_INET6, "::1")]
+    else:
+        targets = [(socket.AF_INET, "0.0.0.0"), (socket.AF_INET6, "::")]
     servers = []
     for family, host in targets:
         try:

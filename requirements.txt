@@ -1,3 +1,4 @@
-# The process uses the Python standard library.
+# The hotel and register use the Python standard library. The office needs cryptography.
 # Add third-party packages here, then reinstall:
 #   pip install -r requirements.txt
+cryptography>=42

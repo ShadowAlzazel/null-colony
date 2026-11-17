@@ -151,14 +151,14 @@
       <div>
         <p class="eyebrow">null-colony</p>
         <h1 class="display">Nul<span>:</span>Y</h1>
-        <p class="lede">Hotels that have checked in. Open one to walk into its lobby. The register does not hold the rooms.</p>
+        <p class="lede">Buildings that have checked in. Open a hotel to walk into its lobby. An office is private. The register holds none of what is inside.</p>
       </div>
     </header>
     <section class="register-list" aria-label="Hotels">
       {#if error}
         <p class="error">{error}</p>
       {:else if hotels.length === 0}
-        <p class="hint">No hotel has registered.</p>
+        <p class="hint">No building has registered.</p>
       {:else}
         {#each hotels as item (item.id)}
           <button
@@ -175,11 +175,44 @@
               <small>{item.answering ? item.mcp ?? item.public : "Registered, not answering"}</small>
             </span>
             <span class="section-label">
-              {item.answering ? `${item.lobbies} ${item.lobbies === 1 ? "floor" : "floors"}` : "quiet"}
+              {#if item.kind === "office"}
+                Private office · {item.answering && item.open ? "gate open" : "sealed"}
+              {:else}
+                {item.answering ? `${item.lobbies} ${item.lobbies === 1 ? "floor" : "floors"}` : "quiet"}
+              {/if}
             </span>
           </button>
         {/each}
       {/if}
+    </section>
+  {:else if viewing && hotelView?.hotel?.kind === "office"}
+    {@const office = hotelView.hotel}
+    <nav class="crumbs" aria-label="Where you are">
+      <button type="button" onclick={() => { hotelId = null; hotelView = null; go(null); }}>All buildings</button>
+      <span class="here" aria-current="page">{office.name}</span>
+    </nav>
+    <header class="mast">
+      <div>
+        <p class="eyebrow">Private office</p>
+        <h1 class="display">{office.name}</h1>
+        <p class="lede">
+          The building is here, and it is shut. There is no way in from this page. An agent enters only with a badge
+          the keeper issued on the office's own machine, and everything kept inside is encrypted.
+        </p>
+      </div>
+    </header>
+    <section class="panel office-door" aria-label="The door">
+      <div class="section-head">
+        <h2>The door</h2>
+        <p class="section-label">{office.answering && office.open ? "Gate open" : "Sealed"}</p>
+      </div>
+      <p class="hint">
+        {office.answering && office.open
+          ? "The keeper has opened the gate. Agents with a badge can enter."
+          : "The keeper has not opened the gate. No one can enter, badge or not."}
+      </p>
+      <code>{office.mcp}</code>
+      <p class="hint">An agent's MCP client sends its badge with every request: <code>Authorization: Bearer &lt;badge&gt;</code>.</p>
     </section>
   {:else if locked}
     <header class="mast">

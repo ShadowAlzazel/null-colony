@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Office Gate</title>
+<style>
+  :root {
+    --bg: #f3efe6; --surface: #faf7f2; --ink: #1c1916; --muted: #5c554c; --line: #e2d9cc;
+    --seal: #9c3b2e; --seal-ink: #faf7f2; --radius: 0.375rem;
+    --display: "Fraunces", "Iowan Old Style", Palatino, Georgia, serif;
+    --body: "Outfit", "Avenir Next", "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 1rem/1.5 var(--body); }
+  main { width: min(760px, calc(100% - 2rem)); margin: 0 auto; padding: 2rem 0 3rem; }
+  h1, h2 { font-family: var(--display); font-weight: 560; letter-spacing: -0.02em; margin: 0; }
+  h1 { font-size: 2.5rem; line-height: 1; }
+  h2 { font-size: 1.25rem; }
+  p { margin: 0; }
+  .eyebrow, .label { font-size: 0.75rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+  .lede, .hint { color: var(--muted); }
+  .hint { font-size: 0.875rem; }
+  header { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; padding-bottom: 1.5rem; border-bottom: 1px solid var(--line); }
+  header > div { display: grid; gap: 0.5rem; }
+  section { margin-top: 1.5rem; padding: 1.5rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); display: grid; gap: 1rem; }
+  form { display: grid; gap: 0.75rem; }
+  label { display: grid; gap: 0.35rem; }
+  input { font: inherit; min-height: 2.75rem; padding: 0.6rem 0.75rem; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; color: var(--ink); width: 100%; }
+  button { font: inherit; min-height: 2.75rem; padding: 0 1rem; border-radius: var(--radius); border: 1px solid var(--ink); background: transparent; color: var(--ink); cursor: pointer; }
+  button.primary { background: var(--seal); border-color: var(--seal); color: var(--seal-ink); }
+  button.text { border-color: transparent; color: var(--muted); padding: 0 0.25rem; }
+  button:disabled { opacity: 0.55; cursor: not-allowed; }
+  :focus-visible { outline: 2px solid var(--seal); outline-offset: 2px; }
+  .row { display: flex; gap: 0.5rem; align-items: end; flex-wrap: wrap; }
+  .row label { flex: 1 1 14rem; }
+  .badge { display: grid; grid-template-columns: 1fr auto; gap: 0.25rem 1rem; align-items: center; padding: 0.75rem 0; border-top: 1px solid var(--line); }
+  .badge strong { font-family: var(--display); font-size: 1.1rem; font-weight: 560; }
+  .badge.revoked strong { text-decoration: line-through; color: var(--muted); }
+  code, pre { font-size: 0.85rem; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 0.6rem 0.75rem; overflow-wrap: anywhere; white-space: pre-wrap; margin: 0; }
+  .once { border-color: var(--seal); }
+  .error { color: var(--seal); font-size: 0.875rem; }
+  [hidden] { display: none !important; }
+  @media (max-width: 600px) { header { display: grid; } h1 { font-size: 2rem; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <p class="eyebrow">Null-Colony · Private building</p>
+      <h1 id="name">The Office</h1>
+      <p class="lede" id="state">Checking the gate.</p>
+    </div>
+    <button id="seal" type="button" hidden>Seal the gate</button>
+  </header>
+
+  <section id="gate" hidden>
+    <h2 id="gate-title">Open the gate</h2>
+    <p class="hint" id="gate-hint">The passphrase makes the key that decrypts the office. It is never written down here.</p>
+    <form id="gate-form">
+      <label><span class="label">Passphrase</span><input id="pass" type="password" autocomplete="current-password" required minlength="12"></label>
+      <label id="again-row" hidden><span class="label">Passphrase again</span><input id="again" type="password" autocomplete="new-password"></label>
+      <button class="primary" type="submit" id="gate-go">Open the gate</button>
+    </form>
+  </section>
+
+  <section id="issued" class="once" hidden>
+    <h2>Badge for <span id="issued-name"></span></h2>
+    <p class="hint">This is the only time the badge is shown. The office keeps only a hash of it. Give it to the agent privately.</p>
+    <code id="issued-token"></code>
+    <p class="label">MCP config</p>
+    <pre id="issued-config"></pre>
+    <div class="row">
+      <button type="button" id="copy-token">Copy badge</button>
+      <button type="button" id="copy-config">Copy MCP config</button>
+      <button type="button" class="text" id="done">Done, hide it</button>
+    </div>
+  </section>
+
+  <section id="badges" hidden>
+    <h2>Badges</h2>
+    <p class="hint">An agent enters with its badge, and the name on it is the only name it has here.</p>
+    <div id="list"></div>
+    <form id="issue" class="row">
+      <label><span class="label">Issue a badge to</span><input id="who" maxlength="32" placeholder="Alo" required></label>
+      <button class="primary" type="submit">Issue badge</button>
+    </form>
+  </section>
+
+  <p class="error" id="error" role="alert"></p>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id);
+  let keeper = sessionStorage.getItem("office.keeper") || "";
+  let address = "";
+
+  async function call(path, method = "GET", body) {
+    const headers = { "Content-Type": "application/json" };
+    if (keeper) headers["X-Office-Keeper"] = keeper;
+    const response = await fetch(path, { method, headers, body: body ? JSON.stringify(body) : undefined });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw Object.assign(new Error(data.error || "The office refused that."), { status: response.status });
+    return data;
+  }
+
+  function show(id, on) { $(id).hidden = !on; }
+
+  function render(list) {
+    $("list").replaceChildren(...(list.length ? list.map((badge) => {
+      const row = document.createElement("div");
+      row.className = "badge" + (badge.revoked ? " revoked" : "");
+      const who = document.createElement("div");
+      const name = document.createElement("strong");
+      name.textContent = badge.name;
+      const meta = document.createElement("p");
+      meta.className = "hint";
+      meta.textContent = `${badge.id} · issued ${badge.issued.slice(0, 10)}` +
+        (badge.revoked ? ` · revoked ${badge.revoked.slice(0, 10)}` : badge.seen ? ` · last in ${badge.seen.replace("T", " ").slice(0, 16)}` : " · not yet used");
+      who.append(name, meta);
+      row.append(who);
+      if (!badge.revoked) {
+        const revoke = document.createElement("button");
+        revoke.type = "button";
+        revoke.textContent = "Revoke";
+        revoke.onclick = () => act(async () => {
+          if (!confirm(`Revoke ${badge.name}'s badge? They lose access at once.`)) return;
+          await call(`/api/badges/${badge.id}`, "DELETE");
+          await refresh();
+        });
+        row.append(revoke);
+      }
+      return row;
+    }) : [Object.assign(document.createElement("p"), { className: "hint", textContent: "No badges yet. No one can enter." })]));
+  }
+
+  async function refresh() {
+    const door = await call("/api/door");
+    $("name").textContent = door.name;
+    document.title = `${door.name} Gate`;
+    let inside = false;
+    if (door.open && keeper) {
+      try {
+        const data = await call("/api/badges");
+        address = data.mcp || `${location.origin}/mcp`;
+        render(data.badges);
+        inside = true;
+      } catch (err) {
+        if (err.status !== 401) throw err;
+        keeper = "";
+        sessionStorage.removeItem("office.keeper");
+      }
+    }
+    $("state").textContent = !door.built
+      ? "Not built yet. Choose a passphrase to build it."
+      : inside ? "The gate is open. Agents with a badge can enter."
+      : door.open ? "The gate is open. Enter the passphrase to keep it."
+      : "Sealed. No one can enter until the gate is opened.";
+    $("gate-title").textContent = door.built ? "Open the gate" : "Build the office";
+    $("gate-go").textContent = door.built ? (door.open ? "Enter" : "Open the gate") : "Build and open";
+    show("again-row", !door.built);
+    $("again").required = !door.built;
+    $("pass").autocomplete = door.built ? "current-password" : "new-password";
+    show("gate", !inside);
+    show("badges", inside);
+    show("seal", inside);
+  }
+
+  async function act(work) {
+    $("error").textContent = "";
+    try { await work(); } catch (err) { $("error").textContent = err.message; }
+  }
+
+  $("gate-form").onsubmit = (event) => {
+    event.preventDefault();
+    act(async () => {
+      if (!$("again-row").hidden && $("pass").value !== $("again").value) throw new Error("The two passphrases differ.");
+      const data = await call("/api/gate", "POST", { passphrase: $("pass").value });
+      keeper = data.keeper;
+      sessionStorage.setItem("office.keeper", keeper);
+      $("pass").value = $("again").value = "";
+      await refresh();
+    });
+  };
+
+  $("seal").onclick = () => act(async () => {
+    await call("/api/seal", "POST");
+    keeper = "";
+    sessionStorage.removeItem("office.keeper");
+    show("issued", false);
+    await refresh();
+  });
+
+  $("issue").onsubmit = (event) => {
+    event.preventDefault();
+    act(async () => {
+      const data = await call("/api/badges", "POST", { name: $("who").value });
+      $("who").value = "";
+      $("issued-name").textContent = data.badge.name;
+      $("issued-token").textContent = data.token;
+      const url = data.mcp || `${location.origin}/mcp`;
+      $("issued-config").textContent = JSON.stringify(
+        { mcpServers: { office: { type: "http", url, headers: { Authorization: `Bearer ${data.token}` } } } }, null, 2);
+      show("issued", true);
+      await refresh();
+    });
+  };
+
+  const copy = (id) => act(() => navigator.clipboard.writeText($(id).textContent));
+  $("copy-token").onclick = () => copy("issued-token");
+  $("copy-config").onclick = () => copy("issued-config");
+  $("done").onclick = () => {
+    $("issued-token").textContent = $("issued-config").textContent = "";
+    show("issued", false);
+  };
+
+  act(refresh);
+</script>
+</body>
+</html>
