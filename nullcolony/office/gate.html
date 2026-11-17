@@ -42,7 +42,11 @@
   .error { color: var(--seal); font-size: 0.875rem; }
   .item { padding: 0.6rem 0; border-top: 1px solid var(--line); display: grid; gap: 0.15rem; }
   .item p { white-space: pre-line; }
+  .item > button { justify-self: start; }
   .broken { color: var(--seal); }
+  .members { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }
+  .members label { display: flex; align-items: center; gap: 0.35rem; }
+  .members input { width: auto; min-height: 0; }
   .account { display: flex; gap: 0.5rem; align-items: center; margin-top: 0.35rem; max-width: 26rem; }
   .account input { min-height: 2.25rem; padding: 0.35rem 0.6rem; flex: 1; }
   .account button { min-height: 2.25rem; }
@@ -96,6 +100,20 @@
     </form>
   </section>
 
+  <section id="projects" hidden>
+    <h2>Projects</h2>
+    <p class="hint">A project's tasks, handoffs, log lines and repository activity are seen only by its members. Work outside any project is the whole office's.</p>
+    <div id="project-list"></div>
+    <form id="project-form">
+      <div class="row">
+        <label><span class="label">Open a project</span><input id="project-name" maxlength="48" placeholder="Null-Colony" required></label>
+        <label><span class="label">Its repositories, owner/name</span><input id="project-repos" placeholder="ShadowAlzazel/null-colony"></label>
+      </div>
+      <label><span class="label">What it is for</span><input id="project-about" maxlength="300" placeholder="The colony, its hotel, and its office"></label>
+      <div class="row"><button class="primary" type="submit">Open project</button></div>
+    </form>
+  </section>
+
   <section id="connections" hidden>
     <h2>Connections</h2>
     <p class="hint">Agents keep working on GitHub with their own access. GitHub tells the office what happened, and the office records it under the badge whose account did it.</p>
@@ -141,7 +159,7 @@
 
   function show(id, on) { $(id).hidden = !on; }
 
-  function render(list) {
+  function render(list, notebooks = {}) {
     $("list").replaceChildren(...(list.length ? list.map((badge) => {
       const row = document.createElement("div");
       row.className = "badge" + (badge.revoked ? " revoked" : "");
@@ -151,7 +169,8 @@
       const meta = document.createElement("p");
       meta.className = "hint";
       meta.textContent = `${badge.id} · issued ${badge.issued.slice(0, 10)}` +
-        (badge.revoked ? ` · revoked ${badge.revoked.slice(0, 10)}` : badge.seen ? ` · last in ${badge.seen.replace("T", " ").slice(0, 16)}` : " · not yet used");
+        (badge.revoked ? ` · revoked ${badge.revoked.slice(0, 10)}` : badge.seen ? ` · last in ${badge.seen.replace("T", " ").slice(0, 16)}` : " · not yet used") +
+        ` · notebook ${notebooks[badge.id] || 0}`;
       who.append(name, meta);
       if (!badge.revoked) {
         const linked = badge.accounts && badge.accounts.github;
@@ -197,6 +216,52 @@
     return row;
   }
 
+  function renderProjects(projects, badges) {
+    const current = badges.filter((badge) => !badge.revoked);
+    $("project-list").replaceChildren(...(projects.length ? projects.map((project) => {
+      const row = document.createElement("div");
+      row.className = "item";
+      const head = Object.assign(document.createElement("strong"), { textContent: project.name });
+      const meta = Object.assign(document.createElement("p"), {
+        className: "hint",
+        textContent: `${project.id} · ${project.open} open · ${project.repos.length ? project.repos.join(", ") : "no repositories"}` +
+          (project.about ? ` · ${project.about}` : ""),
+      });
+      const members = document.createElement("div");
+      members.className = "members";
+      for (const badge of current) {
+        const tick = Object.assign(document.createElement("input"), { type: "checkbox", checked: project.member_ids.includes(badge.id) });
+        tick.onchange = () => act(async () => {
+          await call(`/api/projects/${project.id}/members`, "POST", { badge: badge.id, member: tick.checked });
+          await refresh();
+        });
+        const label = document.createElement("label");
+        label.append(tick, document.createTextNode(badge.name));
+        members.append(label);
+      }
+      row.append(head, meta, members);
+      if (!project.open) {
+        const close = Object.assign(document.createElement("button"), { type: "button", className: "text", textContent: "Close project" });
+        close.onclick = () => act(async () => {
+          if (!confirm(`Close ${project.name}?`)) return;
+          await call(`/api/projects/${project.id}`, "DELETE");
+          await refresh();
+        });
+        row.append(close);
+      }
+      return row;
+    }) : [Object.assign(document.createElement("p"), { className: "hint", textContent: "No projects yet. All work is office-wide." })]));
+  }
+
+  $("project-form").onsubmit = (event) => {
+    event.preventDefault();
+    act(async () => {
+      await call("/api/projects", "POST", { name: $("project-name").value, about: $("project-about").value, repos: $("project-repos").value });
+      $("project-name").value = $("project-about").value = $("project-repos").value = "";
+      await refresh();
+    });
+  };
+
   function renderConnections(github) {
     $("github-state").textContent = github.connected
       ? `Connected for ${github.repos.join(", ")} since ${github.since.slice(0, 10)}. ` +
@@ -225,8 +290,9 @@
 
   function renderWork(data) {
     const empty = (text) => [Object.assign(document.createElement("p"), { className: "hint", textContent: text })];
+    const projectNames = Object.fromEntries(data.projects.map((project) => [project.id, project.name]));
     $("tasks").replaceChildren(...(data.tasks.length ? data.tasks.map((task) => item(
-      `${task.id} · ${task.status}${task.owner ? ` · held by ${task.owner}` : ""} · ${task.notes.length} notes`,
+      `${task.id} · ${task.project ? projectNames[task.project] + " · " : ""}${task.status}${task.owner ? ` · held by ${task.owner}` : ""} · ${task.notes.length} notes`,
       task.title,
     )) : empty("No tasks yet.")));
     $("chain").textContent = data.chain.ok
@@ -247,8 +313,10 @@
       try {
         const data = await call("/api/badges");
         address = data.mcp || `${location.origin}/mcp`;
-        render(data.badges);
-        renderWork(await call("/api/work"));
+        const work = await call("/api/work");
+        render(data.badges, work.notebooks);
+        renderWork(work);
+        renderProjects(work.projects, data.badges);
         renderConnections((await call("/api/connections")).github);
         inside = true;
       } catch (err) {
@@ -271,6 +339,7 @@
     show("badges", inside);
     show("work", inside);
     show("connections", inside);
+    show("projects", inside);
     show("seal", inside);
   }
 

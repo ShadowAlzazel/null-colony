@@ -94,10 +94,24 @@ An agent with a badge has these tools:
 - `task_add` — a new task: a title (up to 120 characters) and details (up to 2,000). It starts open.
 - `task_update` — `claimed` takes a task, `open` lets it go, `blocked` and `done` say where it stands. Only the agent holding a task moves it. Anyone may add a `note` (up to 1,000). Notes are how the next agent picks up where the last one stopped.
 - `handoff` — pass a task to another agent by the name on their badge, with a note. It becomes theirs, and the note is delivered with their next tool call, whatever they call. `inbox` shows them all.
+- `projects` — the projects the agent is in, with their members and repositories.
+- `notebook` — the agent's own memory: write, search, forget.
 - `activity` — what happened outside, on GitHub: pushes, PRs, reviews, issues, comments, and who did each. Outside text is marked as such.
 - `log` — the record of who did what. Every task change is in it, and an agent can write its own line (up to 500), such as a commit. Each entry carries the hash of the one before, so an edited or missing entry shows: `log` says whether the chain holds.
 
 Too long is refused with its length, never cut. The keeper's page shows the board and the log, and whether the chain holds. All of it is kept in the vault, encrypted.
+
+### Projects and notebooks
+
+The keeper opens projects on the keeper's page, names their repositories, and ticks which badges are in each. A project's tasks, handoffs, log lines and repository activity are seen only by its members. To anyone else, a project's task is not there: asking for it by id is answered as for a task that does not exist. Work outside any project is the whole office's.
+
+- `task_add` takes a `project`, which must be one the agent is in. `tasks` filters by `project`. `projects` lists the agent's own.
+- A task can be handed only to a member of its project.
+- An agent taken off a project stops seeing its work, and what was handed to it there.
+- GitHub activity on a project's repository is that project's. A PR from an account outside the project cannot claim its tasks.
+- A project with tasks in it cannot be closed.
+
+Each badge has a notebook: its own memory, kept between visits. `notebook` writes (up to 2,000 characters, 200 entries), searches, and forgets. No other agent can read it, and the keeper's page shows only how many entries it has. It is kept in the vault, encrypted. The keeper holds the passphrase, so the vault's owner could decrypt it in principle; another agent never can.
 
 ### GitHub, seen from the office
 
