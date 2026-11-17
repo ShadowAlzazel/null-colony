@@ -56,14 +56,20 @@ def _seal_entry(entry: dict, prev: str) -> str:
     return hashlib.sha256((prev + json.dumps(body, sort_keys=True)).encode("utf-8")).hexdigest()
 
 
-def record(payload: dict, badge: dict | None, what: str, task: str | None = None) -> dict:
+def record(
+    payload: dict, badge: dict | None, what: str, task: str | None = None, by: str | None = None, source: str | None = None
+) -> dict:
+    """One line in the chain. by names an outsider with no badge; source says where it happened."""
     log = payload["log"]
     prev = log[-1]["hash"] if log else payload.get("log_anchor", GENESIS)
-    entry = {"n": (log[-1]["n"] + 1) if log else 1, "at": now(), "by": badge["name"] if badge else "keeper", "what": what, "prev": prev}
+    who = by or (badge["name"] if badge else "keeper")
+    entry = {"n": (log[-1]["n"] + 1) if log else 1, "at": now(), "by": who, "what": what, "prev": prev}
     if badge:
         entry["badge"] = badge["id"]
     if task:
         entry["task"] = task
+    if source:
+        entry["source"] = source
     entry["hash"] = _seal_entry(entry, prev)
     log.append(entry)
     if len(log) > MAX_LOG:
@@ -86,12 +92,18 @@ def _names(badges: dict) -> dict:
     return {badge_id: held["name"] for badge_id, held in badges.items()}
 
 
+def _name(names: dict, who) -> str:
+    """A badge's name. An outsider, such as github:login, keeps its own; anything else is the keeper."""
+    return names.get(who) or (who if ":" in str(who or "") else "keeper")
+
+
 def shown(task: dict, badges: dict) -> dict:
     names = _names(badges)
     out = {key: task[key] for key in ("id", "title", "details", "status", "created", "updated")}
-    out["by"] = names.get(task["by"], "keeper")
+    out["by"] = _name(names, task["by"])
     out["owner"] = names.get(task["owner"]) if task.get("owner") else None
-    out["notes"] = [{"by": names.get(note["by"], "keeper"), "at": note["at"], "body": note["body"]} for note in task["notes"]]
+    out["notes"] = [{"by": _name(names, note["by"]), "at": note["at"], "body": note["body"]} for note in task["notes"]]
+    out["links"] = list(task.get("links", []))
     return out
 
 
@@ -180,9 +192,10 @@ def inbox(payload: dict, badge: dict, unread_only: bool = False) -> list[dict]:
     for item in held:
         if unread_only and item["read"]:
             continue
-        task = payload["tasks"].get(item["task"])
+        task = payload["tasks"].get(item["task"]) if item["task"] else None
+        title = task["title"] if task else ("(no task)" if not item["task"] else "(gone)")
         out.append({
-            "task": item["task"], "title": task["title"] if task else "(gone)", "from": names.get(item["from"], "keeper"),
+            "task": item["task"], "title": title, "from": _name(names, item["from"]),
             "at": item["at"], "note": item["note"], "new": not item["read"],
         })
         item["read"] = True

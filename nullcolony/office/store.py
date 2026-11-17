@@ -19,7 +19,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from nullcolony import data
-from nullcolony.office import vault, work
+from nullcolony.office import github, vault, work
 
 NAME_RULE = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._'-]{0,31}")
 
@@ -86,7 +86,7 @@ class Office:
             except (OSError, json.JSONDecodeError) as exc:
                 raise OfficeError("The vault file cannot be read.", 500) from exc
             self._failures = 0
-            self._key, self._kdf, self._data = key, kdf, work.ready(payload)
+            self._key, self._kdf, self._data = key, kdf, github.ready(work.ready(payload))
             if not self.built:
                 self._save()
             token = secrets.token_urlsafe(32)
@@ -175,7 +175,7 @@ class Office:
 
     @staticmethod
     def _shown(badge_id: str, held: dict) -> dict:
-        shown = {"id": badge_id, "name": held["name"], "issued": held["issued"]}
+        shown = {"id": badge_id, "name": held["name"], "issued": held["issued"], "accounts": dict(held.get("accounts", {}))}
         for key in ("seen", "revoked"):
             if held.get(key):
                 shown[key] = held[key]

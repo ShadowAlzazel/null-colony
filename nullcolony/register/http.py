@@ -229,6 +229,13 @@ def mcp_target(parts: list[str]) -> str | None:
     return None
 
 
+def hook_target(parts: list[str]) -> str | None:
+    """An office's GitHub door, the one other path the register forwards. The office checks the signature."""
+    if parts[:1] == ["h"] and len(parts) == 4 and parts[2:] == ["hooks", "github"]:
+        return parts[1]
+    return None
+
+
 # Every request the register makes says it came through the register. A building on the same
 # machine must never mistake the register for someone sitting at its own keyboard.
 VIA = {"Via": "1.1 null-colony-register"}
@@ -296,6 +303,10 @@ class Handler(BodyHandler):
         if target:
             self._forward(target, "POST")
             return
+        hook = hook_target(parts)
+        if hook:
+            self._forward(hook, "POST", "/hooks/github", office_only=True)
+            return
         if len(parts) == 4 and parts[:2] == ["api", "hotels"] and parts[3] == "enter":
             self._enter(parts[2])
             return
@@ -318,12 +329,12 @@ class Handler(BodyHandler):
             return
         self._forward(target, "DELETE")
 
-    def _forward(self, hotel_id: str, method: str) -> None:
+    def _forward(self, hotel_id: str, method: str, path: str = "/mcp", office_only: bool = False) -> None:
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", hotel_id):
             self._json(404, {"error": "Not found"})
             return
         found = BOOK.find(hotel_id)
-        if not found:
+        if not found or (office_only and found["kind"] != "office"):
             self._json(404, {"error": "That hotel is not registered."})
             return
         if self.body_too_large():
@@ -331,11 +342,14 @@ class Handler(BodyHandler):
             return
         payload = self.raw_body() if method == "POST" else None
         query = urlparse(self.path).query
-        target = f"{found['reach']}/mcp"
+        target = f"{found['reach']}{path}"
         if query:
             target = f"{target}?{query}"
         request = urllib.request.Request(target, data=payload, method=method, headers=dict(VIA))
-        for key in ("Content-Type", "Accept", "Mcp-Session-Id", "Authorization", "X-Colony-Key"):
+        for key in (
+            "Content-Type", "Accept", "Mcp-Session-Id", "Authorization", "X-Colony-Key",
+            "X-GitHub-Event", "X-GitHub-Delivery", "X-Hub-Signature-256",
+        ):
             value = self.headers.get(key)
             if value:
                 request.add_header(key, value)
