@@ -1,7 +1,8 @@
 """Where kept files live. Set NULLCOLONY_DATA to keep them outside the code, so a redeploy cannot touch them.
 
-Without it they stay in nullcolony/, as before. The first start with a new folder copies the old files over,
-once. After that the folder is its own.
+Without it they stay in nullcolony/, as before. A new folder starts empty: a second hotel given its own
+folder is a new hotel, never a copy of the first. To move existing files into a folder, run
+python colony.py --move-data, which copies them once and refuses if the folder already holds any.
 """
 
 from __future__ import annotations
@@ -23,21 +24,27 @@ def folder() -> Path:
 
 
 KEPT = ("hotel.json", "state.json", "register.json", "office.json", "office.vault")
-MOVED = ".moved"
 
 
 def path(name: str) -> Path:
-    """A kept file. The first time a new folder is used, the old files are copied in, once."""
+    return folder() / name
+
+
+def move() -> list[str]:
+    """Copy the kept files from nullcolony/ into the chosen folder. Only into a folder that holds none."""
     home = folder()
-    if home != PACKAGE:
-        with _lock:
-            if not (home / MOVED).exists():
-                home.mkdir(parents=True, exist_ok=True)
-                for kept in KEPT:
-                    if (PACKAGE / kept).exists() and not (home / kept).exists():
-                        shutil.copy2(PACKAGE / kept, home / kept)
-                (home / MOVED).write_text(f"Copied from {PACKAGE}\n", encoding="utf-8")
-    return home / name
+    if home == PACKAGE:
+        raise ValueError("Set NULLCOLONY_DATA to the folder to move the files into.")
+    present = [kept for kept in KEPT if (home / kept).exists()]
+    if present:
+        raise ValueError(f"{home} already holds {', '.join(present)}. Nothing was copied.")
+    home.mkdir(parents=True, exist_ok=True)
+    moved = []
+    for kept in KEPT:
+        if (PACKAGE / kept).exists():
+            shutil.copy2(PACKAGE / kept, home / kept)
+            moved.append(kept)
+    return moved
 
 
 def write_json(target: Path, payload, indent: int | None = None) -> None:
