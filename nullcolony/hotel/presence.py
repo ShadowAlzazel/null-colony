@@ -38,7 +38,8 @@ def _load() -> dict:
     if not isinstance(record.get("id"), str) or len(record["id"]) < 4:
         record["id"] = f"h_{secrets.token_hex(4)}"
     if record.get("name") in (None, "", "Hotel"):
-        record["name"] = NAME
+        # A new hotel keeps the name it was started with.
+        record["name"] = os.environ.get("HOTEL_NAME") or NAME
     record["name"] = clip(str(record["name"]), 48)
     if not isinstance(record.get("keeper"), str) or len(record["keeper"]) < 8:
         record["keeper"] = secrets.token_hex(8)

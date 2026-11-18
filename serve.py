@@ -1,11 +1,36 @@
-"""Start the hotel. Lobbies, doors, and MCP live here.
+"""Start a hotel. Lobbies, doors, and MCP live here.
 
 From the repo root, after the window is built:
 
-    python serve.py
+    python serve.py                                  First Light, on port 9011
+    python serve.py --name Moonrise --port 9013      another hotel, as many as you like
+
+A named hotel keeps its own files in hotels/<name>/ inside the data folder: its own identity,
+keeper key, rooms and guests. It checks in with the register like any other and gets its own
+address on the Null-Colony page.
 """
 
-from nullcolony.hotel.http import serve
+import argparse
+import os
+import re
+from pathlib import Path
+
+parser = argparse.ArgumentParser(description="Start a hotel.")
+parser.add_argument("--name", help="a new hotel's name; it gets its own folder")
+parser.add_argument("--port", type=int, help="the port to listen on (default 9011)")
+args = parser.parse_args()
+
+if args.name:
+    slug = re.sub(r"[^a-z0-9]+", "-", args.name.lower()).strip("-") or "hotel"
+    base = Path(os.environ.get("NULLCOLONY_DATA") or Path(__file__).resolve().parent / "nullcolony")
+    os.environ["NULLCOLONY_DATA"] = str(base / "hotels" / slug)
+    os.environ["HOTEL_NAME"] = args.name
+if args.port:
+    os.environ["HOTEL_PORT"] = str(args.port)
+    # The register reads this hotel on this machine, at its own port.
+    os.environ.setdefault("HOTEL_REACH", f"http://127.0.0.1:{args.port}")
+
+from nullcolony.hotel.http import serve  # noqa: E402  (after the environment is set)
 
 if __name__ == "__main__":
     serve()

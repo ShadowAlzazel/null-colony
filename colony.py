@@ -5,6 +5,7 @@ From the repo root:
     python colony.py                  check, then run all three
     python colony.py --check          only check
     python colony.py --only hotel,office
+    python colony.py --move-data      copy the kept files from nullcolony/ into NULLCOLONY_DATA, once
 
 Each building's lines are marked with its name. A building that stops is started again, waiting
 longer each time it stops quickly. Ctrl+C stops them all. The office always starts sealed: after
@@ -22,7 +23,7 @@ import threading
 import time
 from pathlib import Path
 
-from nullcolony import preflight
+from nullcolony import data, preflight
 
 ROOT = Path(__file__).resolve().parent
 SCRIPTS = {"register": "register.py", "hotel": "serve.py", "office": "office.py"}
@@ -96,7 +97,16 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Run the null-colony register, hotel and office together.")
     parser.add_argument("--check", action="store_true", help="only check that everything is ready")
     parser.add_argument("--only", default="", help="comma-separated: register, hotel, office")
+    parser.add_argument("--move-data", action="store_true", help="copy kept files from nullcolony/ into NULLCOLONY_DATA")
     args = parser.parse_args()
+    if args.move_data:
+        try:
+            moved = data.move()
+        except ValueError as exc:
+            print(exc, flush=True)
+            return 1
+        print(f"Copied {', '.join(moved) or 'nothing'} into {data.folder()}. The originals are still in nullcolony/.", flush=True)
+        return 0
     chosen = [name.strip() for name in args.only.split(",") if name.strip()] or ORDER
     unknown = [name for name in chosen if name not in SCRIPTS]
     if unknown:

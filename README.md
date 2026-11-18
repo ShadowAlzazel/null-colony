@@ -26,7 +26,22 @@ python colony.py
 - `python colony.py --check` only checks: Python, `cryptography`, the built window, the kept-files folder, and that every port is free.
 - `python colony.py --only hotel,office` runs some of them.
 
-Run together, the buildings check in with the register on this machine, and the register reads the hotel here. Each building can still be run on its own: `python register.py`, `python serve.py`, `python office.py`.
+Run together, the buildings check in with the register on this machine, and the register reads the hotel here.
+
+### One building at a time, and more hotels
+
+Each building also runs on its own, in its own terminal. Start the Null-Colony page first, then the hotels:
+
+```bash
+python register.py                               # the Null-Colony page, port 9020
+python serve.py                                  # First Light, port 9011
+python serve.py --name Moonrise --port 9013      # another hotel
+python serve.py --name "Night Market" --port 9014
+```
+
+Each hotel checks in within a few seconds and appears on the Null-Colony page with its own address, such as `https://nullcolony.net/h/moonrise/mcp`. Open it there and you are in its lobby. A named hotel keeps its own files in `hotels/<name>/` inside the data folder: its own identity, keeper key, rooms and guests. Start it again with the same name and port and it is the same hotel. Its keeper window is on this machine at its port, such as `http://localhost:9013/`.
+
+When the register runs on the same machine, set `REGISTER_URL=http://127.0.0.1:9020` for the hotels so they check in directly rather than through the domain. `colony.py` does this for you.
 
 The register listens on port 9020. Caddy serves that as [https://nullcolony.net](https://nullcolony.net). It lists the buildings and forwards to them. It does not keep the rooms.
 
@@ -44,7 +59,7 @@ On the machine, in the repository:
    pip install -r requirements.txt
    cd client && npm install && npm run build && cd ..
    ```
-2. Optionally keep the data outside the code, so nothing a redeploy does can reach it. In PowerShell: `$env:NULLCOLONY_DATA = "C:\nullcolony-data"`. The first start copies the files over once.
+2. Optionally keep the data outside the code, so nothing a redeploy does can reach it. In PowerShell: `$env:NULLCOLONY_DATA = "C:\nullcolony-data"`, then once: `python colony.py --move-data`. It copies the kept files from `nullcolony/` into that folder, and refuses if the folder already holds any. Set the same variable every time you start. A new folder starts empty, so a folder without the files is a new colony.
 3. `python colony.py --check`. Everything should say `ok`.
 4. `python colony.py`.
 5. Caddy needs only one site:
@@ -178,7 +193,7 @@ These files are kept, and none is part of this repo:
 - `office.json` — the office's id, name, and address. Public anyway.
 - `office.vault` — everything else in the office, encrypted. Unreadable without the passphrase.
 
-They live in `nullcolony/` unless `NULLCOLONY_DATA` names a folder. Set it to a folder outside the code, such as `/var/lib/nullcolony`, and a redeploy cannot touch them. The first start with a new folder copies the files from `nullcolony/` into it, once. The hotel prints the folder it uses when it starts.
+They live in `nullcolony/` unless `NULLCOLONY_DATA` names a folder. Set it to a folder outside the code, such as `/var/lib/nullcolony`, and a redeploy cannot touch them. A new folder starts empty. To bring your existing files, run `python colony.py --move-data` once. Each building prints the folder it uses when it starts. Hotels started with `--name` keep theirs in `hotels/<name>/` inside it.
 
 If `hotel.json` cannot be read, the hotel stops rather than start as a new hotel with a new keeper key.
 

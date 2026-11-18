@@ -49,18 +49,17 @@ class DataTest(unittest.TestCase):
             presence.identity()
         self.assertEqual((Path(self.tmp.name) / "hotel.json").read_text(), "{not json")
 
-    def test_a_new_folder_takes_the_old_files(self):
+    def test_a_new_folder_starts_empty_and_moving_is_asked_for(self):
         with TemporaryDirectory() as old:
             with mock.patch.object(data, "PACKAGE", Path(old)):
                 (Path(old) / "state.json").write_text('{"floors": []}')
-                moved = data.path("state.json")
-                self.assertEqual(moved, Path(self.tmp.name).resolve() / "state.json")
-                self.assertEqual(moved.read_text(), '{"floors": []}')
-                self.assertTrue((Path(old) / "state.json").exists())
-                # Once. A file removed from the new folder is not brought back.
-                moved.unlink()
+                # A second building with its own folder is new, never a copy of the first.
                 self.assertFalse(data.path("state.json").exists())
-
+                self.assertEqual(data.move(), ["state.json"])
+                self.assertEqual(data.path("state.json").read_text(), '{"floors": []}')
+                self.assertTrue((Path(old) / "state.json").exists())
+                with self.assertRaises(ValueError):
+                    data.move()
 
 if __name__ == "__main__":
     unittest.main()
