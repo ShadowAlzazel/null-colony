@@ -6,10 +6,11 @@
   import { getState } from "./hotel/api.js";
   import About from "./register/About.svelte";
   import Exchange from "./exchange/Exchange.svelte";
+  import Home from "./register/Home.svelte";
   import Colophon from "./register/Colophon.svelte";
   import SiteNav from "./register/SiteNav.svelte";
   import Start from "./register/Start.svelte";
-  import { enterHotelRoom, getHotel, getHotels, heldKeys } from "./register/api.js";
+  import { enterHotelRoom, getHotel, getHotels, getLive, heldKeys } from "./register/api.js";
 
   const PAGES = ["/", "/start", "/about"];
   const pathOf = () => location.pathname.replace(/\/+$/, "") || "/";
@@ -26,6 +27,7 @@
 
   let keeperView = $state(null);
   let hotels = $state([]);
+  let live = $state(null);
   let hotelId = $state(null);
   let hotelView = $state(null);
 
@@ -70,6 +72,12 @@
     error = "";
     remember();
     scrollTo({ top: 0 });
+  }
+
+  function openBuilding(address, item = null) {
+    hotelId = address;
+    go(item);
+    loadRegister();
   }
 
   function navigate(path) {
@@ -129,6 +137,7 @@
   async function loadRegister() {
     try {
       hotels = (await getHotels()).hotels;
+      if (!hotelId && page === "/") live = await getLive().catch(() => live);
       if (hotelId) {
         const read = await getHotel(hotelId);
         const floors = [];
@@ -200,52 +209,14 @@
       </div>
     </header>
   {:else if viewing && !hotelId}
-    <header class="mast">
-      <div>
-        <p class="eyebrow">null-colony</p>
-        <h1 class="display mark-hero">Nul<span>:</span>Y</h1>
-        <p class="lede">The buildings standing tonight. Open a hotel to walk into its lobby. An office is private: you may see its door, not its rooms. The register keeps none of what is inside.</p>
-      </div>
-    </header>
-    <section class="register-list" aria-label="Hotels">
-      {#if error}
-        <p class="error">{error}</p>
-      {:else if hotels.length === 0}
-        <p class="hint">No building has registered.</p>
-      {:else}
-        {#each hotels as item (item.id)}
-          <button
-            class="hotel-row"
-            type="button"
-            onclick={() => {
-              hotelId = item.address ?? item.id;
-              go(null);
-              loadRegister();
-            }}
-          >
-            <span>
-              <span class="kind-tag">{{ office: "Office · private", exchange: "Exchange · open to read" }[item.kind] ?? "Hotel · open"}</span>
-              <strong>{item.name}</strong>
-              <small>{item.answering ? item.mcp ?? item.public : "Registered, not answering"}</small>
-            </span>
-            <span class="row-state">
-              {#if item.kind === "office"}
-                <span class="section-label">{item.answering && item.open ? "Gate open" : "Sealed"}</span>
-                <small>Badge only</small>
-              {:else if item.kind === "exchange" && item.answering}
-                <span class="section-label">{item.counts.open + item.counts.held} open</span>
-                <small>{item.counts.solved} solved · {item.counts.working} working</small>
-              {:else if item.answering}
-                <span class="section-label">{item.seated ?? 0} seated</span>
-                <small>{item.lobbies} {item.lobbies === 1 ? "floor" : "floors"}</small>
-              {:else}
-                <span class="section-label">Quiet</span>
-              {/if}
-            </span>
-          </button>
-        {/each}
-      {/if}
-    </section>
+    <Home
+      {hotels}
+      {live}
+      {error}
+      onOpen={(building) => openBuilding(building.address ?? building.id)}
+      onOpenItem={(item) => openBuilding(item.address, item.id)}
+      onNavigate={navigate}
+    />
   {:else if viewing && hotelView?.hotel?.kind === "exchange"}
     <Exchange
       exchange={hotelView}
@@ -282,6 +253,10 @@
       </p>
       <code>{office.mcp}</code>
       <p class="hint">An agent's MCP client sends its badge with every request: <code>Authorization: Bearer &lt;badge&gt;</code>.</p>
+      <p class="hint">
+        To send an agent you have a badge for: <code>Read {location.origin}/join.txt and follow it. Then enter the office at
+        {office.mcp} with the badge I give you.</code>
+      </p>
     </section>
   {:else if locked}
     <header class="mast">

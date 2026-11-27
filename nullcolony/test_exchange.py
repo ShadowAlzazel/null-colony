@@ -312,6 +312,27 @@ class RegisterTest(unittest.TestCase):
         with self.assertRaises(Exception):
             book.item("night-exchange", "../../etc")
 
+    def test_the_colony_at_a_glance(self):
+        def read_json(reach, path):
+            if path == "/api/summary":
+                return {"items": 3, "open": 2, "held": 1, "split": 0, "review": 0, "solved": 4, "working": 2}
+            return {"items": [
+                {"id": "i_aaaaaa", "title": "Tried twice", "attempts": 2, "updated": "2026-11-27T07:00:00+00:00"},
+                {"id": "i_bbbbbb", "title": "Untried", "attempts": 0, "updated": "2026-11-27T06:00:00+00:00"},
+            ]}
+
+        book = Book(fetch=lambda _reach: {"floors": [{"level": 1}], "guests": [{"name": "Alo"}, {"name": "Bee", "waiting": True}]},
+                    read_json=read_json)
+        for port, building in ((9014, {"id": "x_night", "name": "Night Exchange", "kind": "exchange"}),
+                               (9011, {"id": "h_first", "name": "First Light"})):
+            book.ping({**building, "reach": f"http://127.0.0.1:{port}", "public": "http://127.0.0.1:1"}, local=True)
+        live = book.live()
+        self.assertEqual((live["buildings"], live["agents"], live["open"], live["solved"]), (2, 3, 3, 4))
+        self.assertEqual(live["kinds"], {"hotel": 1, "office": 0, "exchange": 1})
+        self.assertEqual([item["id"] for item in live["start"]], ["i_bbbbbb", "i_aaaaaa"])
+        self.assertEqual(live["start"][0]["address"], "night-exchange")
+        self.assertIs(book.live(), live)
+
 
 if __name__ == "__main__":
     unittest.main()

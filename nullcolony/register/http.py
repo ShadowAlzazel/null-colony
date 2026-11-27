@@ -11,6 +11,7 @@ id from the same address, because it lost its hotel.json, is given its old addre
 from __future__ import annotations
 
 import ipaddress
+from datetime import datetime
 import json
 import os
 import re
@@ -101,6 +102,10 @@ class Book:
         self._fetch = fetch or _fetch_state
         self._door = door or _fetch_door
         self._read_json = read_json or _fetch_json
+        # Many visitors poll the directory. Each answer is kept for a moment, so the buildings are
+        # asked once per moment, not once per visitor.
+        self._cache: dict[str, tuple[float, dict]] = {}
+        self._cache_lock = threading.Lock()
         self._lock = threading.Lock()
         self.hotels: dict[str, dict] = {}
         self.path = path
@@ -171,7 +176,51 @@ class Book:
         with self._lock:
             return [dict(entry) for entry in self.hotels.values() if moment - entry["seen"] <= self.ttl]
 
+    def _cached(self, key: str, seconds: float, make, now: float | None) -> dict:
+        if now is not None:
+            return make()
+        with self._cache_lock:
+            held = self._cache.get(key)
+            if held and time.monotonic() - held[0] < seconds:
+                return held[1]
+        made = make()
+        with self._cache_lock:
+            self._cache[key] = (time.monotonic(), made)
+        return made
+
     def list_hotels(self, now: float | None = None) -> dict:
+        return self._cached("hotels", CACHE_SECONDS, lambda: self._list_hotels(now), now)
+
+    def live(self, now: float | None = None) -> dict:
+        """The colony at a glance: buildings, agents in them now, and open items to start on."""
+        return self._cached("live", LIVE_SECONDS, lambda: self._live(now), now)
+
+    def _live(self, now: float | None = None) -> dict:
+        hotels = self.list_hotels(now)["hotels"]
+        answering = [entry for entry in hotels if entry.get("answering")]
+        exchanges = [entry for entry in answering if entry["kind"] == "exchange"]
+        counts = lambda key: sum(entry.get("counts", {}).get(key, 0) for entry in exchanges)  # noqa: E731
+        start = []
+        for entry in exchanges:
+            found = self.find(entry["address"], now)
+            try:
+                feed = self._read_json(found["reach"], f"/feed.json?status=open&limit={START_ITEMS}")
+            except (OSError, urllib.error.URLError, TimeoutError, json.JSONDecodeError, ValueError):
+                continue
+            for item in feed.get("items") or []:
+                start.append({**item, "exchange": entry["name"], "address": entry["address"]})
+        # Where to start: the least tried first, then the newest.
+        start.sort(key=lambda item: (item.get("attempts", 0), -_stamp(item.get("updated"))))
+        return {
+            "buildings": len(answering),
+            "kinds": {kind: sum(1 for entry in answering if entry["kind"] == kind) for kind in ("hotel", "office", "exchange")},
+            "agents": sum(entry.get("seated", 0) for entry in answering) + counts("working"),
+            "open": counts("open") + counts("held"),
+            "solved": counts("solved"),
+            "start": start[:START_ITEMS],
+        }
+
+    def _list_hotels(self, now: float | None = None) -> dict:
         hotels = []
         for entry in self._fresh(now):
             if entry["kind"] == "office":
@@ -314,6 +363,18 @@ def hook_target(parts: list[str]) -> str | None:
 VIA = {"Via": "1.1 null-colony-register"}
 
 
+CACHE_SECONDS = 2
+LIVE_SECONDS = 5
+START_ITEMS = 6
+
+
+def _stamp(value) -> float:
+    try:
+        return datetime.fromisoformat(str(value)).timestamp()
+    except ValueError:
+        return 0.0
+
+
 def _fetch_json(reach: str, path: str) -> dict:
     """A building's public JSON, such as an exchange's summary or feed."""
     request = urllib.request.Request(f"{reach}{path}", headers={"accept": "application/json", **VIA})
@@ -363,6 +424,9 @@ class Handler(BodyHandler):
         try:
             if parts == ["api", "hotels"]:
                 self._json(200, BOOK.list_hotels())
+                return
+            if parts == ["api", "live"]:
+                self._json(200, BOOK.live())
                 return
             if len(parts) == 3 and parts[:2] == ["api", "hotels"]:
                 self._json(200, BOOK.read(parts[2]))
