@@ -181,10 +181,14 @@ class Book:
             try:
                 state = self._fetch(entry["reach"])
                 lobbies = _floor_count(state)
+                seated = sum(1 for guest in state.get("guests") or [] if not guest.get("waiting"))
                 answering = True
             except (OSError, urllib.error.URLError, TimeoutError, json.JSONDecodeError, ValueError):
                 answering = False
-            hotels.append(self._public(entry, lobbies, answering))
+            shown = self._public(entry, lobbies, answering)
+            if answering:
+                shown["seated"] = seated
+            hotels.append(shown)
         return {"hotels": hotels}
 
     def read(self, hotel_id: str, now: float | None = None) -> dict:

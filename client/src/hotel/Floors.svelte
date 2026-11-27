@@ -1,4 +1,5 @@
 <script>
+  import { roman } from "../lib/roman.js";
   import { addFloor } from "./api.js";
 
   let { floors = [], guests = [], viewing = false, onOpen, onChanged } = $props();
@@ -50,7 +51,7 @@
       <button class="hotel-row" type="button" onclick={() => onOpen(floor.id)}>
         <span>
           <strong>{floor.name}</strong>
-          <small>Floor {floor.level} · {count} {count === 1 ? "room" : "rooms"}</small>
+          <small>Floor {roman(floor.level)} · {count} {count === 1 ? "room" : "rooms"}</small>
         </span>
         <span class="section-label">{seated(floor.id)} seated</span>
       </button>

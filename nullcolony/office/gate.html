@@ -6,38 +6,42 @@
 <title>Office Gate</title>
 <style>
   :root {
-    --bg: #f3efe6; --surface: #faf7f2; --ink: #1c1916; --muted: #5c554c; --line: #e2d9cc;
-    --seal: #9c3b2e; --seal-ink: #faf7f2; --radius: 0.375rem;
-    --display: "Fraunces", "Iowan Old Style", Palatino, Georgia, serif;
-    --body: "Outfit", "Avenir Next", "Segoe UI", sans-serif;
+    /* The colony's parchment, oxblood and gilt. The gate loads nothing from anywhere, fonts included,
+       so its type comes from the machine: Roman capitals by small caps, and Garamond where it is installed. */
+    --bg: #ebe1cb; --surface: #f5eedd; --ink: #1d1611; --muted: #5f5345; --line: #c9b994;
+    --seal: #7b1e1a; --seal-ink: #f5eedd; --gilt: #8f6d24; --radius: 0.125rem;
+    --display: "Trajan Pro", "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
+    --body: "EB Garamond", Garamond, "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--ink); font: 1rem/1.5 var(--body); }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 1.0625rem/1.5 var(--body); }
   main { width: min(760px, calc(100% - 2rem)); margin: 0 auto; padding: 2rem 0 3rem; }
-  h1, h2 { font-family: var(--display); font-weight: 560; letter-spacing: -0.02em; margin: 0; }
+  h1, h2 { font-family: var(--display); font-weight: 600; font-variant: small-caps; letter-spacing: 0.04em; margin: 0; }
   h1 { font-size: 2.5rem; line-height: 1; }
   h2 { font-size: 1.25rem; }
   p { margin: 0; }
-  .eyebrow, .label { font-size: 0.75rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+  .eyebrow, .label { font-family: var(--display); font-size: 0.75rem; font-weight: 600; letter-spacing: 0.18em; text-transform: uppercase; color: var(--muted); }
+  .eyebrow { color: var(--gilt); }
   .lede, .hint { color: var(--muted); }
   .hint { font-size: 0.875rem; }
-  header { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; padding-bottom: 1.5rem; border-bottom: 1px solid var(--line); }
+  header { position: relative; display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; padding-bottom: 2rem; border-bottom: 3px double var(--line); }
+  header::after { content: "\2766"; position: absolute; left: 50%; bottom: -0.78rem; transform: translateX(-50%); padding: 0 0.6rem; background: var(--bg); color: var(--gilt); font-size: 1.1rem; line-height: 1.4; }
   header > div { display: grid; gap: 0.5rem; }
-  section { margin-top: 1.5rem; padding: 1.5rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); display: grid; gap: 1rem; }
+  section { margin-top: 1.5rem; padding: 1.5rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); display: grid; gap: 1rem; box-shadow: inset 0 0 0 4px var(--surface), inset 0 0 0 5px rgba(201, 185, 148, 0.55); }
   form { display: grid; gap: 0.75rem; }
   label { display: grid; gap: 0.35rem; }
-  input { font: inherit; min-height: 2.75rem; padding: 0.6rem 0.75rem; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; color: var(--ink); width: 100%; }
-  button { font: inherit; min-height: 2.75rem; padding: 0 1rem; border-radius: var(--radius); border: 1px solid var(--ink); background: transparent; color: var(--ink); cursor: pointer; }
-  button.primary { background: var(--seal); border-color: var(--seal); color: var(--seal-ink); }
+  input { font: inherit; min-height: 2.75rem; padding: 0.6rem 0.75rem; border: 1px solid var(--line); border-radius: var(--radius); background: #fbf7ee; color: var(--ink); width: 100%; }
+  button { font: inherit; font-family: var(--display); font-variant: small-caps; font-weight: 600; letter-spacing: 0.06em; min-height: 2.75rem; padding: 0 1.1rem; border-radius: var(--radius); border: 1px solid var(--ink); background: transparent; color: var(--ink); cursor: pointer; }
+  button.primary { background: var(--seal); border-color: var(--seal); color: var(--seal-ink); box-shadow: inset 0 0 0 2px var(--seal), inset 0 0 0 3px rgba(245, 238, 221, 0.45); }
   button.text { border-color: transparent; color: var(--muted); padding: 0 0.25rem; }
   button:disabled { opacity: 0.55; cursor: not-allowed; }
   :focus-visible { outline: 2px solid var(--seal); outline-offset: 2px; }
   .row { display: flex; gap: 0.5rem; align-items: end; flex-wrap: wrap; }
   .row label { flex: 1 1 14rem; }
   .badge { display: grid; grid-template-columns: 1fr auto; gap: 0.25rem 1rem; align-items: center; padding: 0.75rem 0; border-top: 1px solid var(--line); }
-  .badge strong { font-family: var(--display); font-size: 1.1rem; font-weight: 560; }
+  .badge strong { font-family: var(--display); font-variant: small-caps; font-size: 1.15rem; font-weight: 600; letter-spacing: 0.03em; }
   .badge.revoked strong { text-decoration: line-through; color: var(--muted); }
-  code, pre { font-size: 0.85rem; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 0.6rem 0.75rem; overflow-wrap: anywhere; white-space: pre-wrap; margin: 0; }
+  code, pre { font-size: 0.85rem; background: #fbf7ee; border: 1px solid var(--line); border-radius: var(--radius); padding: 0.6rem 0.75rem; overflow-wrap: anywhere; white-space: pre-wrap; margin: 0; }
   .once { border-color: var(--seal); }
   .error { color: var(--seal); font-size: 0.875rem; }
   .item { padding: 0.6rem 0; border-top: 1px solid var(--line); display: grid; gap: 0.15rem; }
