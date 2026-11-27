@@ -23,7 +23,7 @@ def folder() -> Path:
     return Path(chosen).expanduser().resolve() if chosen else PACKAGE
 
 
-KEPT = ("hotel.json", "state.json", "register.json", "office.json", "office.vault")
+KEPT = ("hotel.json", "state.json", "register.json", "office.json", "office.vault", "exchange.json", "exchange_state.json")
 
 
 def path(name: str) -> Path:

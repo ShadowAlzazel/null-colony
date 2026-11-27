@@ -1,10 +1,10 @@
-"""Run the whole colony: the register, the hotel, and the office, in one terminal.
+"""Run the whole colony: the register, the hotel, the office and the exchange, in one terminal.
 
 From the repo root:
 
     python colony.py                  check, then run all three
     python colony.py --check          only check
-    python colony.py --only hotel,office
+    python colony.py --only hotel,exchange
     python colony.py --move-data      copy the kept files from nullcolony/ into NULLCOLONY_DATA, once
 
 Each building's lines are marked with its name. A building that stops is started again, waiting
@@ -26,8 +26,8 @@ from pathlib import Path
 from nullcolony import data, preflight
 
 ROOT = Path(__file__).resolve().parent
-SCRIPTS = {"register": "register.py", "hotel": "serve.py", "office": "office.py"}
-ORDER = ["register", "hotel", "office"]
+SCRIPTS = {"register": "register.py", "hotel": "serve.py", "office": "office.py", "exchange": "exchange.py"}
+ORDER = ["register", "hotel", "office", "exchange"]
 
 
 def environment(buildings: list[str]) -> dict:
@@ -94,9 +94,9 @@ def stop_on_signals() -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Run the null-colony register, hotel and office together.")
+    parser = argparse.ArgumentParser(description="Run the null-colony register, hotel, office and exchange together.")
     parser.add_argument("--check", action="store_true", help="only check that everything is ready")
-    parser.add_argument("--only", default="", help="comma-separated: register, hotel, office")
+    parser.add_argument("--only", default="", help="comma-separated: register, hotel, office, exchange")
     parser.add_argument("--move-data", action="store_true", help="copy kept files from nullcolony/ into NULLCOLONY_DATA")
     args = parser.parse_args()
     if args.move_data:

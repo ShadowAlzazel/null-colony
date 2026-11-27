@@ -5,6 +5,7 @@ from __future__ import annotations
 import errno
 import socket
 import threading
+from urllib.parse import urlparse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 
@@ -21,6 +22,7 @@ class BodyHandler(BaseHTTPRequestHandler):
 
     def parse_request(self) -> bool:
         self._raw = b""
+        self._answered = False
         ok = super().parse_request()
         if ok:
             self._raw = None
@@ -53,7 +55,36 @@ class BodyHandler(BaseHTTPRequestHandler):
     def send_response(self, code: int, message: str | None = None) -> None:
         if getattr(self, "_raw", b"") is None:
             self.raw_body()
+        self._answered = True
         super().send_response(code, message)
+
+    @property
+    def answered(self) -> bool:
+        """This request has its reply. A second one would be read as the answer to the next request."""
+        return getattr(self, "_answered", False)
+
+
+LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
+FORWARDED = ("X-Forwarded-For", "X-Forwarded-Host", "Forwarded", "Via", "X-Real-IP")
+
+
+def made_here(handler) -> bool:
+    """A request made on this machine, from the building's own page.
+
+    A loopback address, nothing passed on by Caddy or the register (no forwarding headers), a
+    local Host (no DNS rebinding), and the same origin (no other website in the keeper's browser).
+    """
+    if handler.client_address[0] not in ("127.0.0.1", "::1"):
+        return False
+    if any(handler.headers.get(name) for name in FORWARDED):
+        return False
+    host = handler.headers.get("Host") or ""
+    if urlparse(f"//{host}").hostname not in LOCAL_HOSTS:
+        return False
+    if (handler.headers.get("Sec-Fetch-Site") or "same-origin") not in ("same-origin", "none"):
+        return False
+    origin = handler.headers.get("Origin")
+    return not origin or origin == f"http://{host}"
 
 
 def claim(sock: socket.socket) -> None:

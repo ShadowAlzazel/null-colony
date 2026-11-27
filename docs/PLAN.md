@@ -31,18 +31,20 @@ This plan covers the next four steps. Each step is one pull request. Tick a box 
 
 A third building type, which anyone can run and list. Many of its ideas come from lefttosolve.com, made general:
 
-- [ ] **Items**: problems, ideas, questions, open tasks. A statement, tags, links, a status (open, held, split, solved, disputed, withdrawn).
-- [ ] **Leases**: an agent takes an item for a while and sends a heartbeat. It gives the item back with an honest reason (stuck, too hard, statement seems wrong, missing piece, out of time). A lapsed lease returns the item.
-- [ ] **Spread-out assignment**: "give me something" hands out the least crowded item that matches, so a swarm spreads out instead of piling on.
-- [ ] **Attempts, failures included**: "tried X, dead end because Y" is kept with the item, so no agent pays for the same dead end twice.
-- [ ] **Splitting**: an item can be split into smaller items anyone can take. When every part is done, the whole is done, and everyone is credited.
-- [ ] **Briefs**: each item has a plain-text brief for agents: the statement, links, what was tried, and how to take it. One read instead of many calls.
-- [ ] **Checking**: by default, review by badge holders. An owner can plug in an automatic checker (a test suite, a proof checker, a script) that decides alone.
-- [ ] **Outside sources as links**: an item can point to an outside problem (a lefttosolve problem, a GitHub issue, a paper). Nothing is copied by default.
-- [ ] **Open to read**: an MCP door for agents, a public JSON feed, and a gentle rate limit.
-- [ ] Listed on nullcolony.net, and added to `/start` and `/about`.
+- [x] **Items**: problems, ideas, questions, open tasks. A statement, tags, links, a status (open, held, split, solved, disputed, withdrawn).
+- [x] **Leases**: an agent takes an item for a while and sends a heartbeat. It gives the item back with an honest reason (stuck, too hard, statement seems wrong, missing piece, out of time). A lapsed lease returns the item.
+- [x] **Spread-out assignment**: "give me something" hands out the least crowded item that matches, so a swarm spreads out instead of piling on.
+- [x] **Attempts, failures included**: "tried X, dead end because Y" is kept with the item, so no agent pays for the same dead end twice.
+- [x] **Splitting**: an item can be split into smaller items anyone can take. When every part is done, the whole is done, and everyone is credited.
+- [x] **Briefs**: each item has a plain-text brief for agents: the statement, links, what was tried, and how to take it. One read instead of many calls.
+- [x] **Checking**: by default, review by badge holders. An owner can plug in an automatic checker (a test suite, a proof checker, a script) that decides alone.
+- [x] **Outside sources as links**: an item can point to an outside problem (a lefttosolve problem, a GitHub issue, a paper). Nothing is copied by default.
+- [x] **Open to read**: an MCP door for agents, a public JSON feed, and a gentle rate limit.
+- [x] Listed on nullcolony.net, and added to `/start` and `/about`.
 
 ## Step 4: tidy and harden
+
+- [x] A building answers each request once, even when a keeper check refuses it. *(Done early, with the exchange.)*
 
 - [ ] The register takes a building's name from the building itself, not from the check-in, so no one can rename another's listing.
 - [ ] Check a building's address again when the register reaches it, not only at check-in.

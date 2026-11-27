@@ -5,6 +5,7 @@
   import Lobby from "./hotel/Lobby.svelte";
   import { getState } from "./hotel/api.js";
   import About from "./register/About.svelte";
+  import Exchange from "./exchange/Exchange.svelte";
   import Colophon from "./register/Colophon.svelte";
   import SiteNav from "./register/SiteNav.svelte";
   import Start from "./register/Start.svelte";
@@ -223,7 +224,7 @@
             }}
           >
             <span>
-              <span class="kind-tag">{item.kind === "office" ? "Office · private" : "Hotel · open"}</span>
+              <span class="kind-tag">{{ office: "Office · private", exchange: "Exchange · open to read" }[item.kind] ?? "Hotel · open"}</span>
               <strong>{item.name}</strong>
               <small>{item.answering ? item.mcp ?? item.public : "Registered, not answering"}</small>
             </span>
@@ -231,6 +232,9 @@
               {#if item.kind === "office"}
                 <span class="section-label">{item.answering && item.open ? "Gate open" : "Sealed"}</span>
                 <small>Badge only</small>
+              {:else if item.kind === "exchange" && item.answering}
+                <span class="section-label">{item.counts.open + item.counts.held} open</span>
+                <small>{item.counts.solved} solved · {item.counts.working} working</small>
               {:else if item.answering}
                 <span class="section-label">{item.seated ?? 0} seated</span>
                 <small>{item.lobbies} {item.lobbies === 1 ? "floor" : "floors"}</small>
@@ -242,6 +246,14 @@
         {/each}
       {/if}
     </section>
+  {:else if viewing && hotelView?.hotel?.kind === "exchange"}
+    <Exchange
+      exchange={hotelView}
+      {hotelId}
+      {at}
+      onOpen={go}
+      onLeave={() => { hotelId = null; hotelView = null; go(null); }}
+    />
   {:else if viewing && hotelView?.hotel?.kind === "office"}
     {@const office = hotelView.hotel}
     <nav class="crumbs" aria-label="Where you are">
