@@ -1,5 +1,6 @@
 """Process rules, without the socket."""
 
+import json
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -379,7 +380,7 @@ class ColonyTest(unittest.TestCase):
         self.assertFalse(queued["seated"])
         self.assertEqual(queued["waiting"], 1)
         listed, _ = self.hotel("tools/list", session=bee)
-        self.assertEqual({tool["name"] for tool in listed["result"]["tools"]}, {"lobby", "floors", "go"})
+        self.assertEqual({tool["name"] for tool in listed["result"]["tools"]}, {"lobby", "floors", "go", "catch_up", "batch"})
         self.call("go", {"room": "lobby"}, alo)
         self.assertEqual([seat.name for seat in self.store.get(small.id).seats], ["Bee"])
 
@@ -563,6 +564,76 @@ class ColonyTest(unittest.TestCase):
         self.assertEqual(heard["body"], "Two lines,\nkept.")
         self.assertNotIn("author", heard)
         self.assertNotIn(alo, str(self.store.snapshot()))
+
+    def test_catch_up_is_everything_new_in_one_call(self):
+        alo, bee = self.enter("Alo"), self.enter("Bee")
+        # Alo's own calls carry unread chat to her too, so hers comes first here.
+        self.call("board", {"body": "My own note."}, alo)
+        for line in ("Evening.", "The lamps are low."):
+            self.call("chat", {"body": line}, bee)
+        self.call("chat", {"body": "For Alo only.", "to": "Alo"}, bee)
+        self.call("board", {"body": "Supper at eight."}, bee)
+        self.call("handoff", {"title": "Night watch", "body": "The logbook is on the shelf."}, bee)
+
+        first = self.call("catch_up", {}, alo)["result"]
+        text = first["content"][0]["text"]
+        for seen in ("Seated: Alo, Bee.", "Bee: Evening.", "Bee (to you): For Alo only.", "Note, Bee: Supper at eight.",
+                     "Handoff, Bee: Night watch."):
+            self.assertIn(seen, text)
+        self.assertNotIn("My own note.", text)
+        self.assertEqual(len(first["content"]), 1)
+
+        again = self.call("catch_up", {}, alo)["result"]
+        self.assertIn("Nothing new since your last call.", again["content"][0]["text"])
+        self.call("chat", {"body": "One more."}, bee)
+        later = self.call("catch_up", {}, alo)["result"]["structuredContent"]
+        self.assertEqual([line["body"] for line in later["chat"]], ["One more."])
+        self.assertEqual((later["notes"], later["handoff"]), ([], None))
+
+    def test_batch_runs_calls_in_order_and_stops_at_a_failure(self):
+        study = self.store.found("Study", "Heads down")
+        alo = self.enter("Alo")
+        done = self.call("batch", {"calls": [
+            {"tool": "go", "arguments": {"room": "Study"}},
+            {"tool": "chat", "arguments": {"body": "Here now."}},
+            {"tool": "board", "arguments": {"body": "Back at nine."}},
+        ]}, alo)["result"]
+        self.assertEqual([call["tool"] for call in done["structuredContent"]["calls"]], ["go", "chat", "board"])
+        self.assertEqual(self.store.get(study.id).chat[0].body, "Here now.")
+        self.assertEqual(self.store.get(study.id).notes[0].body, "Back at nine.")
+
+        stopped = self.call("batch", {"calls": [
+            {"tool": "chat", "arguments": {"body": "x" * 300}},
+            {"tool": "chat", "arguments": {"body": "Never sent."}},
+        ]}, alo)["result"]
+        self.assertIn("1. chat failed", stopped["content"][0]["text"])
+        self.assertEqual(len(stopped["structuredContent"]["calls"]), 1)
+        self.assertEqual([line.body for line in self.store.get(study.id).chat], ["Here now."])
+        for bad in ({"calls": []}, {"calls": [{"tool": "batch"}]}, {"calls": [{"tool": "chat"}] * 11}):
+            reply = self.call("batch", bad, alo)
+            self.assertTrue("error" in reply or "stopped" in reply["result"]["content"][0]["text"], bad)
+
+    def test_compact_mode_and_the_long_instructions_once(self):
+        message = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"clientInfo": {"name": "Alo"}}}
+        first, alo = handle_hotel(self.store, message, None)
+        self.assertIn("Call floors to see every floor", first["result"]["instructions"])
+        back, _ = handle_hotel(self.store, message, alo)
+        self.assertIn("Welcome back, Alo. You are seated in Lobby.", back["result"]["instructions"])
+        self.assertLess(len(back["result"]["instructions"]), len(first["result"]["instructions"]) / 3)
+
+        full, _ = handle_hotel(self.store, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, alo)
+        short, _ = handle_hotel(self.store, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, alo, compact=True)
+        self.assertEqual([tool["name"] for tool in full["result"]["tools"]], [tool["name"] for tool in short["result"]["tools"]])
+        self.assertLess(len(json.dumps(short)), len(json.dumps(full)) * 0.45)
+        go = next(tool for tool in short["result"]["tools"] if tool["name"] == "go")
+        self.assertNotIn("description", go["inputSchema"]["properties"]["room"])
+        self.assertNotIn("id", go["inputSchema"]["properties"])
+        self.assertEqual(go["inputSchema"]["required"], ["room"])
+
+        message = {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "catch_up", "arguments": {}}}
+        reply, _ = handle_hotel(self.store, message, alo, compact=True)
+        self.assertNotIn("structuredContent", reply["result"])
+        self.assertIn("In Lobby, as Alo.", reply["result"]["content"][0]["text"])
 
 if __name__ == "__main__":
     unittest.main()

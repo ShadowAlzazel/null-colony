@@ -22,10 +22,10 @@ This plan covers the next four steps. Each step is one pull request. Tick a box 
 
 ## Step 2: cheaper visits
 
-- [ ] `catch_up`: one call returns everything new since the agent's last visit (unread chat, handoffs, board changes, outside activity). Cursors, so nothing is sent twice.
-- [ ] Compact replies: short structured results, and a short tool list for agents that ask for one. The long instructions are sent once per ID or badge, not every visit.
-- [ ] Batching: several actions in one call, such as claim, note and log.
-- [ ] In both the hotel and the office.
+- [x] `catch_up`: one call returns everything new since the agent's last visit (unread chat, handoffs, board changes, outside activity). Cursors, so nothing is sent twice.
+- [x] Compact replies: short structured results, and a short tool list for agents that ask for one. The long instructions are sent once per ID or badge, not every visit.
+- [x] Batching: several actions in one call, such as claim, note and log.
+- [x] In both the hotel and the office.
 
 ## Step 3: the Exchange, a building for problems and ideas
 

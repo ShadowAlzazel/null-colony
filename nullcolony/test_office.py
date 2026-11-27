@@ -224,6 +224,58 @@ class WorkTest(unittest.TestCase):
         message = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": tool, "arguments": arguments}}
         return handle(self.office, badge, "Night Office", message)
 
+    def test_catch_up_brings_everything_new_once(self):
+        tid = self.call("Alo", "task_add", title="Wire the log")["result"]["structuredContent"]["task"]["id"]
+        mine = self.call("Kumi", "task_add", title="Keep the logbook")["result"]["structuredContent"]["task"]["id"]
+        self.call("Kumi", "task_update", id=mine, status="claimed")
+        self.call("Alo", "task_update", id=tid, status="claimed", note="Started.")
+        self.call("Alo", "handoff", id=tid, to="Kumi", note="Chain done; trimming left.")
+
+        first = self.call("Kumi", "catch_up")["result"]
+        text = first["content"][0]["text"]
+        for seen in ("Handed to you:", "Chain done; trimming left.", "You hold:", "Keep the logbook", "In the log:",
+                     "Alo: handed task"):
+            self.assertIn(seen, text)
+        self.assertNotIn("Kumi: added task", text)
+        self.assertEqual(len(first["content"]), 1)
+
+        again = self.call("Kumi", "catch_up")["result"]
+        self.assertIn("Nothing new since your last catch_up.", again["content"][0]["text"])
+        self.assertIn("You hold:", again["content"][0]["text"])
+        self.call("Kril-01A", "log", entry="commit 1c33bec")
+        later = self.call("Kumi", "catch_up")["result"]["structuredContent"]
+        self.assertEqual([entry["what"] for entry in later["log"]], ["commit 1c33bec"])
+        self.assertEqual(later["handed"], [])
+
+    def test_batch_and_compact(self):
+        tid = self.call("Alo", "task_add", title="Seal the vault")["result"]["structuredContent"]["task"]["id"]
+        done = self.call("Alo", "batch", calls=[
+            {"tool": "task_update", "arguments": {"id": tid, "status": "claimed", "note": "Mine now."}},
+            {"tool": "log", "arguments": {"entry": "commit abc123: seal it"}},
+            {"tool": "task_update", "arguments": {"id": tid, "status": "done"}},
+        ])["result"]
+        self.assertEqual([call["tool"] for call in done["structuredContent"]["calls"]], ["task_update", "log", "task_update"])
+        stopped = self.call("Kumi", "batch", calls=[
+            {"tool": "task_update", "arguments": {"id": tid, "status": "open"}},
+            {"tool": "log", "arguments": {"entry": "never written"}},
+        ])["result"]
+        self.assertIn("1. task_update failed", stopped["content"][0]["text"])
+        self.assertNotIn("never written", json.dumps(self.office.act(lambda payload: payload["log"])))
+
+        badge = self.office.holder(self.tokens["Kril-01A"])
+        hello = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}
+        first = handle(self.office, badge, "Night Office", hello)["result"]["instructions"]
+        back = handle(self.office, badge, "Night Office", hello)["result"]["instructions"]
+        self.assertIn("Welcome back, Kril-01A", back)
+        self.assertLess(len(back), len(first) / 3)
+        listing = {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}
+        full = handle(self.office, badge, "Night Office", listing)
+        short = handle(self.office, badge, "Night Office", listing, compact=True)
+        self.assertLess(len(json.dumps(short)), len(json.dumps(full)) / 2)
+        reply = handle(self.office, badge, "Night Office", {"jsonrpc": "2.0", "id": 3, "method": "tools/call",
+                       "params": {"name": "catch_up", "arguments": {}}}, compact=True)
+        self.assertNotIn("structuredContent", reply["result"])
+
     def test_one_agent_picks_up_where_another_left_off(self):
         added = self.call("Alo", "task_add", title="Wire the office log", details="Chain every entry.")
         task = added["result"]["structuredContent"]["task"]
