@@ -257,14 +257,20 @@ class Handler(BodyHandler):
         query = parse_qs(urlparse(self.path).query)
         return (query.get("id") or [""])[0].strip()
 
+    def _compact(self) -> bool:
+        """?compact=1 on the address: shorter tool lists and replies."""
+        query = parse_qs(urlparse(self.path).query)
+        return (query.get("compact") or [""])[0].strip().lower() in ("1", "true", "yes")
+
     def _mcp(self, body: dict) -> None:
         session = self.headers.get("Mcp-Session-Id")
         presented = self._hotel_id()
+        compact = self._compact()
 
         address = self._caller()
 
         def mcp_handle_for(item, current):
-            return handle_hotel(STORE, item, current, presented, address)
+            return handle_hotel(STORE, item, current, presented, address, compact)
 
         if isinstance(body, list):
             responses = []

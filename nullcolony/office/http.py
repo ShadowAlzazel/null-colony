@@ -15,7 +15,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from nullcolony import data
 from nullcolony.listen import BodyHandler, serve as listen
@@ -189,6 +189,8 @@ class Handler(BodyHandler):
         badge = self._badge()
         if not badge:
             return
+        query = parse_qs(urlparse(self.path).query)
+        compact = (query.get("compact") or [""])[0].strip().lower() in ("1", "true", "yes")
         try:
             body = self._body()
         except OfficeError as exc:
@@ -196,13 +198,13 @@ class Handler(BodyHandler):
             return
         name = self._name()
         if isinstance(body, list):
-            replies = [reply for reply in (handle(self.office, badge, name, item) for item in body) if reply is not None]
+            replies = [reply for reply in (handle(self.office, badge, name, item, compact) for item in body) if reply is not None]
             if replies:
                 self._json(200, replies)
             else:
                 self._send(202, b"", "text/plain")
             return
-        reply = handle(self.office, badge, name, body)
+        reply = handle(self.office, badge, name, body, compact)
         if reply is None:
             self._send(202, b"", "text/plain")
             return

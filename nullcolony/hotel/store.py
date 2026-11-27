@@ -627,6 +627,49 @@ class Store:
                 self._save()
             return [line.shown() for line in fresh[-limit:]]
 
+    def since(self, hotel_id: str, room_id: str, name: str) -> dict:
+        """The notes and the handoff this guest has not seen in this room, then marked seen.
+
+        Their own are left out. Unread chat is unread(), kept apart because every call delivers it.
+        """
+        with self._lock:
+            record = self.ids.get(hotel_id)
+            colony = self.colonies.get(room_id)
+            if record is None or colony is None:
+                return {"notes": [], "handoff": None}
+            changed = False
+            notes = []
+            if colony.doors.get("note") and colony.notes:
+                seen = record.setdefault("notes_seen", {})
+                ids = [note.id for note in colony.notes]
+                start = ids.index(seen[room_id]) + 1 if seen.get(room_id) in ids else 0
+                notes = [note.shown() for note in colony.notes[start:] if (note.author or note.by) not in (hotel_id, name)]
+                if seen.get(room_id) != ids[-1]:
+                    seen[room_id], changed = ids[-1], True
+            handoff = None
+            hand = colony.handoff
+            if colony.doors.get("handoff") and hand:
+                seen = record.setdefault("handoff_seen", {})
+                if seen.get(room_id) != hand.at:
+                    seen[room_id], changed = hand.at, True
+                    if hand.by != name:
+                        handoff = hand.public()
+            if changed:
+                self._save()
+            return {"notes": notes, "handoff": handoff}
+
+    def instructed(self, hotel_id: str | None) -> bool:
+        """Has this guest had the full instructions? Marks it so, the first time."""
+        with self._lock:
+            record = self.ids.get(hotel_id) if hotel_id else None
+            if record is None:
+                return False
+            if record.get("instructed"):
+                return True
+            record["instructed"] = True
+            self._save()
+            return False
+
     def find_room(self, query: str) -> Colony:
         """A room by id, name, or slug. "lobby" is the lobby."""
         text = " ".join(query.split()).lower()
