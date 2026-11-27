@@ -96,10 +96,11 @@ def address_slug(name: str) -> str:
 
 
 class Book:
-    def __init__(self, ttl: int = TTL, fetch=None, path=None, door=None):
+    def __init__(self, ttl: int = TTL, fetch=None, path=None, door=None, read_json=None):
         self.ttl = ttl
         self._fetch = fetch or _fetch_state
         self._door = door or _fetch_door
+        self._read_json = read_json or _fetch_json
         self._lock = threading.Lock()
         self.hotels: dict[str, dict] = {}
         self.path = path
@@ -152,7 +153,7 @@ class Book:
             "name": name,
             "reach": http_url(str(body.get("reach") or "")),
             "public": http_url(str(body.get("public") or "")),
-            "kind": "office" if body.get("kind") == "office" else "hotel",
+            "kind": body.get("kind") if body.get("kind") in ("office", "exchange") else "hotel",
             "seen": time.time() if now is None else now,
         }
         if not local:
@@ -176,6 +177,9 @@ class Book:
             if entry["kind"] == "office":
                 hotels.append(self._office(entry))
                 continue
+            if entry["kind"] == "exchange":
+                hotels.append(self._exchange(entry))
+                continue
             lobbies = None
             answering = False
             try:
@@ -198,6 +202,12 @@ class Book:
         if found["kind"] == "office":
             # A private building. The register knows it exists, and nothing of what is inside.
             return {"hotel": self._office(found), "colonies": [], "floors": [], "guests": []}
+        if found["kind"] == "exchange":
+            shown = self._exchange(found)
+            if not shown["answering"]:
+                raise RegisterError("The exchange is registered, but it is not answering.", 502)
+            feed = self._read_json(found["reach"], "/feed.json?limit=200")
+            return {"hotel": shown, "items": feed.get("items") or [], "colonies": [], "floors": [], "guests": []}
         try:
             state = self._fetch(found["reach"])
         except (OSError, urllib.error.URLError, TimeoutError, json.JSONDecodeError, ValueError) as exc:
@@ -218,6 +228,28 @@ class Book:
             "floors": floors,
             "guests": state.get("guests") or [],
         }
+
+    def item(self, hotel_id: str, item_id: str) -> dict:
+        """One item of an exchange, read from the exchange."""
+        found = self.find(hotel_id)
+        if not found or found["kind"] != "exchange" or not re.fullmatch(r"i_[0-9a-f]{6}", item_id):
+            raise RegisterError("No such item.", 404)
+        try:
+            return self._read_json(found["reach"], f"/i/{item_id}.json")
+        except urllib.error.HTTPError as exc:
+            raise RegisterError("No such item.", 404 if exc.code == 404 else 502) from exc
+        except (OSError, TimeoutError, json.JSONDecodeError, ValueError) as exc:
+            raise RegisterError("The exchange is registered, but it is not answering.", 502) from exc
+
+    def _exchange(self, entry: dict) -> dict:
+        try:
+            summary = self._read_json(entry["reach"], "/api/summary")
+            shown = self._public(entry, None, True)
+            keys = ("items", "open", "held", "split", "review", "solved", "working")
+            shown["counts"] = {key: summary.get(key, 0) for key in keys}
+        except (OSError, urllib.error.URLError, TimeoutError, json.JSONDecodeError, ValueError):
+            shown = self._public(entry, None, False)
+        return shown
 
     def _office(self, entry: dict) -> dict:
         try:
@@ -282,6 +314,16 @@ def hook_target(parts: list[str]) -> str | None:
 VIA = {"Via": "1.1 null-colony-register"}
 
 
+def _fetch_json(reach: str, path: str) -> dict:
+    """A building's public JSON, such as an exchange's summary or feed."""
+    request = urllib.request.Request(f"{reach}{path}", headers={"accept": "application/json", **VIA})
+    with urllib.request.urlopen(request, timeout=5) as response:
+        found = json.loads(response.read().decode("utf-8"))
+    if not isinstance(found, dict):
+        raise ValueError("The building's reply was not an object.")
+    return found
+
+
 def _fetch_door(reach: str) -> dict:
     """An office's door: its name, and whether its gate is open. Nothing else is asked."""
     request = urllib.request.Request(f"{reach}/api/door", headers={"accept": "application/json", **VIA})
@@ -325,9 +367,19 @@ class Handler(BodyHandler):
             if len(parts) == 3 and parts[:2] == ["api", "hotels"]:
                 self._json(200, BOOK.read(parts[2]))
                 return
+            if len(parts) == 5 and parts[:2] == ["api", "hotels"] and parts[3] == "items":
+                self._json(200, BOOK.item(parts[2], parts[4]))
+                return
             target = mcp_target(parts)
             if target:
                 self._forward(target, "GET")
+                return
+            # An exchange's public reads, for agents: its feed, and each item's brief.
+            if len(parts) == 3 and parts[0] == "h" and parts[2] == "feed.json":
+                self._forward(parts[1], "GET", "/feed.json", kinds=("exchange",))
+                return
+            if len(parts) == 4 and parts[0] == "h" and parts[2] == "i" and re.fullmatch(r"i_[0-9a-f]{6}\.(txt|json)", parts[3]):
+                self._forward(parts[1], "GET", f"/i/{parts[3]}", kinds=("exchange",))
                 return
         except RegisterError as exc:
             self._json(exc.status, {"error": str(exc)})
@@ -346,7 +398,7 @@ class Handler(BodyHandler):
             return
         hook = hook_target(parts)
         if hook:
-            self._forward(hook, "POST", "/hooks/github", office_only=True)
+            self._forward(hook, "POST", "/hooks/github", kinds=("office",))
             return
         if len(parts) == 4 and parts[:2] == ["api", "hotels"] and parts[3] == "enter":
             self._enter(parts[2])
@@ -380,12 +432,13 @@ class Handler(BodyHandler):
             address = address.ipv4_mapped
         return address.is_loopback and not any(self.headers.get(name) for name in FORWARDED)
 
-    def _forward(self, hotel_id: str, method: str, path: str = "/mcp", office_only: bool = False) -> None:
+    def _forward(self, hotel_id: str, method: str, path: str = "/mcp", kinds: tuple | None = None) -> None:
+        """Pass a request on to a building. kinds limits which buildings answer this path."""
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", hotel_id):
             self._json(404, {"error": "Not found"})
             return
         found = BOOK.find(hotel_id)
-        if not found or (office_only and found["kind"] != "office"):
+        if not found or (kinds and found["kind"] not in kinds):
             self._json(404, {"error": "That hotel is not registered."})
             return
         if self.body_too_large():

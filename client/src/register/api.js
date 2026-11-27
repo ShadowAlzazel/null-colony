@@ -11,3 +11,5 @@ export async function enterHotelRoom(hotelId, key) {
   if (data.colony?.key) rememberKey(data.colony.id, data.colony.key);
   return data.colony;
 }
+
+export const getItem = (hotelId, itemId) => request(`/api/hotels/${hotelId}/items/${itemId}`);

@@ -12,3 +12,5 @@ client/dist/
 nullcolony/office.json
 nullcolony/office.vault
 nullcolony/hotels/
+nullcolony/exchange.json
+nullcolony/exchange_state.json

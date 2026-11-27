@@ -18,14 +18,12 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from nullcolony import data
-from nullcolony.listen import BodyHandler, serve as listen
+from nullcolony.listen import BodyHandler, made_here, serve as listen
 from nullcolony.office import github, presence, work
 from nullcolony.office.network import handle
 from nullcolony.office.store import Office, OfficeError
 
 GATE = Path(__file__).resolve().parent / "gate.html"
-LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
-FORWARDED = ("X-Forwarded-For", "X-Forwarded-Host", "Forwarded", "Via", "X-Real-IP")
 CLOSED = "The office is closed. The keeper has not opened the gate."
 PRIVATE = "This office is private. Show a badge the keeper issued."
 
@@ -156,17 +154,7 @@ class Handler(BodyHandler):
         self._nothing()
 
     def _local(self) -> bool:
-        if self.client_address[0] not in ("127.0.0.1", "::1"):
-            return False
-        if any(self.headers.get(name) for name in FORWARDED):
-            return False
-        host = self.headers.get("Host") or ""
-        if urlparse(f"//{host}").hostname not in LOCAL_HOSTS:
-            return False
-        if (self.headers.get("Sec-Fetch-Site") or "same-origin") not in ("same-origin", "none"):
-            return False
-        origin = self.headers.get("Origin")
-        return not origin or origin == f"http://{host}"
+        return made_here(self)
 
     def _keeper(self) -> bool:
         if self.office.keeper_ok(self.headers.get("X-Office-Keeper")):
@@ -249,7 +237,9 @@ class Handler(BodyHandler):
         return presence.identity()["name"]
 
     def _nothing(self) -> None:
-        self._json(404, {"error": "Not found"})
+        # A refused keeper check has answered already; the request falls through to here.
+        if not self.answered:
+            self._json(404, {"error": "Not found"})
 
     def _json(self, status: int, payload, extra: dict | None = None) -> None:
         self._send(status, json.dumps(payload).encode("utf-8"), "application/json; charset=utf-8", extra)

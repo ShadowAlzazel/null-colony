@@ -21,6 +21,7 @@ BUILDINGS = {
     "register": ("REGISTER_PORT", 9020, False),
     "hotel": ("HOTEL_PORT", 9011, False),
     "office": ("OFFICE_PORT", 9012, True),
+    "exchange": ("EXCHANGE_PORT", 9014, True),
 }
 
 

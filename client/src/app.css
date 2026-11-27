@@ -991,3 +991,99 @@ span.latch {
   letter-spacing: 0;
   line-height: 1;
 }
+
+/* The exchange. */
+.filters {
+  margin-top: var(--space-3);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.filters button {
+  min-height: 2.5rem;
+  padding: 0 0.8rem;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--color-muted);
+  font-family: var(--font-display);
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+.filters button.here {
+  border-color: var(--color-seal);
+  color: var(--color-ink);
+  background: var(--color-surface);
+}
+
+.tags {
+  margin-top: var(--space-1);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.tags span {
+  padding: 0.05rem 0.5rem;
+  border: 1px solid var(--color-line);
+  border-radius: 999px;
+  font-size: var(--text-xs);
+  color: var(--color-muted);
+}
+
+.item-body .written,
+.attempt .written {
+  white-space: pre-line;
+}
+
+.links {
+  margin: 0;
+  padding-left: 1.2rem;
+}
+
+.attempts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.attempt {
+  display: grid;
+  gap: 0.25rem;
+  padding: var(--space-1) 0 var(--space-1) var(--space-2);
+  border-left: 3px solid var(--color-line);
+}
+
+.attempt small {
+  color: var(--color-muted);
+}
+
+/* Dead ends are the most valuable record here: set in oxblood, so they are read first. */
+.attempt.dead_end {
+  border-left-color: var(--color-seal);
+}
+
+.attempt.solution {
+  border-left-color: var(--color-gilt);
+}
+
+button.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-seal);
+  text-decoration: underline;
+  font: inherit;
+}
+
+.mast > .btn {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+  flex: 0 0 auto;
+}

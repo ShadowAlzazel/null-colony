@@ -136,5 +136,42 @@ class RegisterCheckInTest(unittest.TestCase):
         self.assertEqual(replies, ["200", "400", "400"])
 
 
+class OneReplyTest(unittest.TestCase):
+    """A refused keeper request gets one reply, so the next request on the connection gets its own."""
+
+    def exchange_on_one_connection(self, handler, first):
+        server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        raw = first + b"GET /api/door HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"
+        return re.findall(r"HTTP/1\.1 (\d{3}) ", BodyTest.exchange(self, server.server_address[1], raw))
+
+    def test_office_and_exchange_answer_a_refused_keeper_once(self):
+        import os
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest import mock
+
+        from nullcolony.exchange.http import handler_for as exchange_handler
+        from nullcolony.exchange.store import Exchange
+        from nullcolony.office.http import handler_for as office_handler
+        from nullcolony.office.store import Office
+
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        patcher = mock.patch.dict(os.environ, {"NULLCOLONY_DATA": tmp.name})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        office = Office(Path(tmp.name) / "office.vault", wait=lambda _s: None)
+        office.open("lamps low, silver down")
+        refused = b"GET /api/badges HTTP/1.1\r\nHost: localhost\r\n\r\n"
+        self.assertEqual(self.exchange_on_one_connection(office_handler(office), refused), ["401", "200"])
+        exchange = Exchange(Path(tmp.name) / "exchange_state.json")
+        refused = b"GET /api/keeper/state HTTP/1.1\r\nHost: localhost\r\n\r\n"
+        # The exchange has no /api/door: its second answer is a plain 404, and there are only two.
+        self.assertEqual(self.exchange_on_one_connection(exchange_handler(exchange), refused), ["401", "404"])
+
+
 if __name__ == "__main__":
     unittest.main()
