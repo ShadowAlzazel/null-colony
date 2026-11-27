@@ -14,7 +14,6 @@ from nullcolony import data
 from nullcolony.hotel.model import clip
 
 REGISTER = "https://nullcolony.net"
-PUBLIC = "http://nullcolony.net:9011"
 NAME = "First Light"
 
 # The identity is read once and kept here. It is written only when it changes, whole, so a
@@ -86,7 +85,8 @@ def rename(name: str) -> dict:
 def announce(port: int) -> None:
     record = identity()
     register = os.environ.get("REGISTER_URL", REGISTER).rstrip("/")
-    public = os.environ.get("HOTEL_PUBLIC_URL", PUBLIC).rstrip("/")
+    # Its address on the internet, if it has one. Without, only a register on this machine can list it.
+    public = os.environ.get("HOTEL_PUBLIC_URL", f"http://127.0.0.1:{port}").rstrip("/")
     reach = os.environ.get("HOTEL_REACH", public).rstrip("/")
     body = json.dumps(
         {"id": record["id"], "name": record["name"], "reach": reach, "public": public}
@@ -106,6 +106,18 @@ def announce(port: int) -> None:
         print(f"Null-Colony address: {address}", flush=True)
 
 
+def reason(exc: Exception) -> str:
+    """Why a check-in failed, in the register's own words when it gave any."""
+    if isinstance(exc, urllib.error.HTTPError):
+        try:
+            said = json.loads(exc.read().decode("utf-8")).get("error")
+        except (OSError, ValueError, AttributeError):
+            said = None
+        if said:
+            return f"{said} (HTTP {exc.code})"
+    return str(exc).strip() or exc.__class__.__name__
+
+
 def start(port: int) -> None:
     last_error = ""
 
@@ -118,7 +130,7 @@ def start(port: int) -> None:
                     print("Hotel checked in.", flush=True)
                     last_error = ""
             except (OSError, urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
-                message = str(exc).strip() or exc.__class__.__name__
+                message = reason(exc)
                 if message != last_error:
                     print(f"Hotel check-in failed: {message}", flush=True)
                     last_error = message

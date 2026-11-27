@@ -116,5 +116,25 @@ class PortTest(unittest.TestCase):
         self.assertTrue(preflight._free(free, local=False))
 
 
+class RegisterCheckInTest(unittest.TestCase):
+    """Over a real socket: only the register's own machine may check in a private address."""
+
+    def test_where_a_check_in_comes_from(self):
+        server = ThreadingHTTPServer(("127.0.0.1", 0), RegisterHandler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        body = b'{"id": "h_here", "name": "Here", "reach": "http://127.0.0.1:9011", "public": "http://127.0.0.1:9011"}'
+        replies = []
+        for extra in (b"", b"X-Forwarded-For: 203.0.113.9\r\n", b"Via: 1.1 Caddy\r\n"):
+            raw = (
+                b"POST /register HTTP/1.1\r\nHost: x\r\nConnection: close\r\nContent-Type: application/json\r\n"
+                + extra + b"Content-Length: " + str(len(body)).encode() + b"\r\n\r\n" + body
+            )
+            reply = BodyTest.exchange(self, server.server_address[1], raw)
+            replies.append(re.findall(r"HTTP/1\.1 (\d{3}) ", reply)[0])
+        self.assertEqual(replies, ["200", "400", "400"])
+
+
 if __name__ == "__main__":
     unittest.main()

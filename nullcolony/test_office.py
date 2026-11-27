@@ -509,8 +509,7 @@ class RegisterListsOfficeTest(unittest.TestCase):
 
         book = Book(fetch=no_state, door=lambda reach: asked.append(reach) or {"kind": "office", "open": True})
         given = book.ping(
-            {"id": "o_night", "name": "Night Office", "kind": "office", "reach": "http://127.0.0.1:9012", "public": "http://127.0.0.1:9012"}
-        )
+            {"id": "o_night", "name": "Night Office", "kind": "office", "reach": "http://127.0.0.1:9012", "public": "http://127.0.0.1:9012"}, local=True)
         self.assertEqual(given["mcp"], "https://nullcolony.net/h/night-office/mcp")
         listed = book.list_hotels()["hotels"][0]
         self.assertEqual((listed["kind"], listed["open"], listed["answering"]), ("office", True, True))

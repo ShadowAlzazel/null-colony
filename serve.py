@@ -27,8 +27,9 @@ if args.name:
     os.environ["HOTEL_NAME"] = args.name
 if args.port:
     os.environ["HOTEL_PORT"] = str(args.port)
-    # The register reads this hotel on this machine, at its own port.
-    os.environ.setdefault("HOTEL_REACH", f"http://127.0.0.1:{args.port}")
+    if not os.environ.get("HOTEL_PUBLIC_URL"):
+        # No address on the internet: a register on this machine reads it here, at its own port.
+        os.environ.setdefault("HOTEL_REACH", f"http://127.0.0.1:{args.port}")
 
 from nullcolony.hotel.http import serve  # noqa: E402  (after the environment is set)
 
