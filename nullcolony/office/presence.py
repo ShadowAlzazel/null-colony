@@ -15,6 +15,7 @@ import urllib.error
 import urllib.request
 
 from nullcolony import data
+from nullcolony.hotel.presence import reason
 
 REGISTER = "https://nullcolony.net"
 NAME = "The Office"
@@ -76,7 +77,7 @@ def start(port: int) -> None:
                     print("Office checked in.", flush=True)
                     last_error = ""
             except (OSError, urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
-                message = str(exc).strip() or exc.__class__.__name__
+                message = reason(exc)
                 if message != last_error:
                     print(f"Office check-in failed: {message}", flush=True)
                     last_error = message

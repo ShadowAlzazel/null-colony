@@ -10,9 +10,11 @@ id from the same address, because it lost its hotel.json, is given its old addre
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import os
 import re
+import socket
 import threading
 import time
 import urllib.error
@@ -40,6 +42,7 @@ MIME = {
     ".jpeg": "image/jpeg",
     ".webp": "image/webp",
     ".ico": "image/x-icon",
+    ".txt": "text/plain; charset=utf-8",
 }
 
 
@@ -47,6 +50,37 @@ class RegisterError(Exception):
     def __init__(self, message: str, status: int = 400):
         super().__init__(message)
         self.status = status
+
+
+FORWARDED = ("X-Forwarded-For", "X-Forwarded-Host", "Forwarded", "Via", "X-Real-IP")
+
+
+def public_reach(url: str, resolve=None) -> None:
+    """A building checking in from another machine must be reached at a public HTTPS address.
+
+    The register fetches from a building's address and forwards agents to it. An address on the
+    register's own machine or network would let anyone point the register at private services.
+    """
+    parsed = urlparse(url)
+    if parsed.scheme != "https":
+        raise RegisterError(
+            "A building checking in from another machine must be reached over HTTPS. "
+            "Give it its public address, such as HOTEL_PUBLIC_URL=https://hotel.example.com."
+        )
+    host = parsed.hostname or ""
+    try:
+        found = (resolve or socket.getaddrinfo)(host, parsed.port or 443, proto=socket.IPPROTO_TCP)
+    except (socket.gaierror, UnicodeError) as exc:
+        raise RegisterError(f"{host} does not resolve to an address.") from exc
+    for info in found:
+        address = ipaddress.ip_address(info[4][0].split("%")[0])
+        if getattr(address, "ipv4_mapped", None):
+            address = address.ipv4_mapped
+        if not address.is_global:
+            raise RegisterError(
+                f"{host} points at a private address. A building checking in from another machine must be "
+                "reachable from the internet."
+            )
 
 
 def http_url(value: str) -> str:
@@ -103,7 +137,8 @@ class Book:
         """A checked-in hotel by its address or its id."""
         return next((entry for entry in self._fresh(now) if key in (entry["address"], entry["id"])), None)
 
-    def ping(self, body: dict, now: float | None = None) -> dict:
+    def ping(self, body: dict, now: float | None = None, local: bool = False) -> dict:
+        """A building checks in. local is True only for a check-in made on the register's own machine."""
         if not isinstance(body, dict):
             raise RegisterError("The body was not a JSON object.")
         hotel_id = str(body.get("id") or "")
@@ -120,6 +155,8 @@ class Book:
             "kind": "office" if body.get("kind") == "office" else "hotel",
             "seen": time.time() if now is None else now,
         }
+        if not local:
+            public_reach(entry["reach"])
         with self._lock:
             entry["address"] = self._assign(hotel_id, name, entry["reach"])
             for other_id, other in list(self.hotels.items()):
@@ -315,7 +352,7 @@ class Handler(BodyHandler):
             return
         try:
             body = json.loads((self.raw_body() or b"{}").decode("utf-8"))
-            self._json(200, BOOK.ping(body))
+            self._json(200, BOOK.ping(body, local=self._here()))
         except RegisterError as exc:
             self._json(exc.status, {"error": str(exc)})
         except json.JSONDecodeError:
@@ -328,6 +365,16 @@ class Handler(BodyHandler):
             self._json(404, {"error": "Not found"})
             return
         self._forward(target, "DELETE")
+
+    def _here(self) -> bool:
+        """Made on this machine, not passed on by Caddy or anything else."""
+        try:
+            address = ipaddress.ip_address(self.client_address[0])
+        except ValueError:
+            return False
+        if getattr(address, "ipv4_mapped", None):
+            address = address.ipv4_mapped
+        return address.is_loopback and not any(self.headers.get(name) for name in FORWARDED)
 
     def _forward(self, hotel_id: str, method: str, path: str = "/mcp", office_only: bool = False) -> None:
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", hotel_id):

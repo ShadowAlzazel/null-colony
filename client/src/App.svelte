@@ -4,7 +4,13 @@
   import Hall from "./hotel/Hall.svelte";
   import Lobby from "./hotel/Lobby.svelte";
   import { getState } from "./hotel/api.js";
+  import About from "./register/About.svelte";
+  import SiteNav from "./register/SiteNav.svelte";
+  import Start from "./register/Start.svelte";
   import { enterHotelRoom, getHotel, getHotels, heldKeys } from "./register/api.js";
+
+  const PAGES = ["/", "/start", "/about"];
+  const pathOf = () => location.pathname.replace(/\/+$/, "") || "/";
 
   let mode = $state("boot");
   let loaded = $state(false);
@@ -20,6 +26,9 @@
   let hotels = $state([]);
   let hotelId = $state(null);
   let hotelView = $state(null);
+
+  // The register's own pages. "/" is the directory, and a hotel opened from it.
+  let page = $state(pathOf());
 
   let viewing = $derived(mode === "register");
   let hotel = $derived(
@@ -59,6 +68,29 @@
     error = "";
     remember();
     scrollTo({ top: 0 });
+  }
+
+  function navigate(path) {
+    if (path !== pathOf()) history.pushState({}, "", path);
+    page = path;
+    hotelId = null;
+    hotelView = null;
+    at = null;
+    error = "";
+    scrollTo({ top: 0 });
+    if (path === "/") loadRegister();
+  }
+
+  function returned() {
+    // The browser's back and forward buttons.
+    const query = new URLSearchParams(location.search);
+    page = pathOf();
+    at = query.get("at");
+    if (viewing) {
+      hotelId = query.get("hotel");
+      if (!hotelId) hotelView = null;
+      loadRegister();
+    }
   }
 
   async function loadKeeper() {
@@ -126,9 +158,13 @@
       mode = "keeper";
     }
     await load();
-    timer = setInterval(load, 2000);
+    timer = setInterval(() => (viewing && page !== "/" ? null : load()), 2000);
+    addEventListener("popstate", returned);
   });
-  onDestroy(() => clearInterval(timer));
+  onDestroy(() => {
+    clearInterval(timer);
+    removeEventListener("popstate", returned);
+  });
 
   async function tryKey(key) {
     error = "";
@@ -143,9 +179,24 @@
 </script>
 
 <main class="shell">
+  {#if loaded && viewing}
+    <SiteNav {page} onNavigate={navigate} />
+  {/if}
   {#if !loaded}
     <p class="boot">Nul:Y</p>
     <p class="quiet">Opening the window.</p>
+  {:else if viewing && page === "/about"}
+    <About onNavigate={navigate} />
+  {:else if viewing && page === "/start"}
+    <Start />
+  {:else if viewing && !PAGES.includes(page)}
+    <header class="mast">
+      <div>
+        <p class="eyebrow">Not here</p>
+        <h1 class="display">No such page</h1>
+        <p class="lede">Nothing is built at this address. Try the directory.</p>
+      </div>
+    </header>
   {:else if viewing && !hotelId}
     <header class="mast">
       <div>
