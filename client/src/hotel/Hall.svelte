@@ -1,4 +1,5 @@
 <script>
+  import { roman } from "../lib/roman.js";
   import { foundColony, renameFloor } from "./api.js";
 
   let { floor, viewing = false, onOpenRoom, onTryKey, onChanged } = $props();
@@ -30,7 +31,7 @@
 
 <header class="mast">
   <div>
-    <p class="eyebrow">Floor {floor.level}</p>
+    <p class="eyebrow">Floor {roman(floor.level)}</p>
     <h1 class="colony-name">{floor.name}</h1>
     <p class="lede">A hallway. Rooms only. Each room has its own chat and board.</p>
   </div>

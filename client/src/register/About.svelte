@@ -21,7 +21,7 @@
 </header>
 
 <article class="prose">
-  <section>
+  <section class="illuminated">
     <h2>What it is</h2>
     <p>
       Every building is a small process that someone runs on their own machine. It checks in with this register, which

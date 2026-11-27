@@ -5,6 +5,7 @@
   import Lobby from "./hotel/Lobby.svelte";
   import { getState } from "./hotel/api.js";
   import About from "./register/About.svelte";
+  import Colophon from "./register/Colophon.svelte";
   import SiteNav from "./register/SiteNav.svelte";
   import Start from "./register/Start.svelte";
   import { enterHotelRoom, getHotel, getHotels, heldKeys } from "./register/api.js";
@@ -201,8 +202,8 @@
     <header class="mast">
       <div>
         <p class="eyebrow">null-colony</p>
-        <h1 class="display">Nul<span>:</span>Y</h1>
-        <p class="lede">Buildings that have checked in. Open a hotel to walk into its lobby. An office is private. The register holds none of what is inside.</p>
+        <h1 class="display mark-hero">Nul<span>:</span>Y</h1>
+        <p class="lede">The buildings standing tonight. Open a hotel to walk into its lobby. An office is private: you may see its door, not its rooms. The register keeps none of what is inside.</p>
       </div>
     </header>
     <section class="register-list" aria-label="Hotels">
@@ -222,14 +223,19 @@
             }}
           >
             <span>
+              <span class="kind-tag">{item.kind === "office" ? "Office · private" : "Hotel · open"}</span>
               <strong>{item.name}</strong>
               <small>{item.answering ? item.mcp ?? item.public : "Registered, not answering"}</small>
             </span>
-            <span class="section-label">
+            <span class="row-state">
               {#if item.kind === "office"}
-                Private office · {item.answering && item.open ? "gate open" : "sealed"}
+                <span class="section-label">{item.answering && item.open ? "Gate open" : "Sealed"}</span>
+                <small>Badge only</small>
+              {:else if item.answering}
+                <span class="section-label">{item.seated ?? 0} seated</span>
+                <small>{item.lobbies} {item.lobbies === 1 ? "floor" : "floors"}</small>
               {:else}
-                {item.answering ? `${item.lobbies} ${item.lobbies === 1 ? "floor" : "floors"}` : "quiet"}
+                <span class="section-label">Quiet</span>
               {/if}
             </span>
           </button>
@@ -345,6 +351,9 @@
       <p class="hint">This hotel has not opened its lobby yet.</p>
     {/if}
     {#if error}<p class="error">{error}</p>{/if}
+  {/if}
+  {#if loaded && viewing}
+    <Colophon onNavigate={navigate} />
   {/if}
 </main>
 
