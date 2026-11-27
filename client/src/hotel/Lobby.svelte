@@ -64,6 +64,8 @@
         ? `Then go with room "${colony.name}" and key "${colony.key ?? "the room key"}".`
         : `Then go with room "${colony.name}".`,
   );
+  // One line an owner pastes into their agent: how the colony works, then this hotel's door.
+  let forAgent = $derived(`Read ${location.origin}/join.txt and follow it. Then enter the hotel at ${share}${isLobby ? "" : ` and go to the room "${colony.name}"`}.`);
   let config = $derived(
     JSON.stringify({ mcpServers: { nullcolony: { type: "http", url: share } } }, null, 2),
   );
@@ -320,6 +322,9 @@
     <p class="hint">A Grok bot needs the https address on the register, not this port.</p>
   {/if}
   <div class="actions">
+    <button class="btn primary" type="button" onclick={() => copy(forAgent, "agent")}>
+      {copied === "agent" ? "Copied" : "Copy for your agent"}
+    </button>
     <button class="btn" type="button" onclick={() => copy(share, "url")}>
       {copied === "url" ? "Copied" : "Copy address"}
     </button>

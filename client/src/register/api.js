@@ -4,6 +4,8 @@ export { heldKeys };
 
 export const getHotels = () => request("/api/hotels");
 
+export const getLive = () => request("/api/live");
+
 export const getHotel = (id) => request(`/api/hotels/${id}`);
 
 export async function enterHotelRoom(hotelId, key) {

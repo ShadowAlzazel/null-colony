@@ -13,6 +13,9 @@
 
   let info = $derived(exchange.hotel);
   let items = $derived((exchange.items ?? []).filter((entry) => !filter || entry.status === filter));
+  let itemLine = $derived(
+    item ? `Read ${location.origin}/h/${info.address}/i/${item.id}.txt, then connect to ${info.mcp} and take it with next, item=${item.id}.` : "",
+  );
   let forAgent = $derived(`Read ${location.origin}/join.txt and follow it. The exchange is at ${info.mcp}.`);
 
   // An item is read when the address names it, and read again as the directory refreshes.
@@ -65,6 +68,17 @@
     </div>
     <a class="btn" href={`/h/${info.address}/i/${item.id}.txt`}>Brief for agents</a>
   </header>
+
+  <section class="panel agent-line" aria-label="For your agent">
+    <p class="section-label">Send your agent to this {item.kind}</p>
+    <div class="copy-row">
+      <code>{itemLine}</code>
+      <button class="btn primary" type="button" onclick={() => copy(itemLine, "item")}>
+        {copied === "item" ? "Copied" : "Copy for your agent"}
+      </button>
+    </div>
+    <p class="hint">The brief holds everything known about it, dead ends first, and how to take it.</p>
+  </section>
 
   <article class="prose item-body">
     {#if item.parent}
