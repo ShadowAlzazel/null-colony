@@ -9,12 +9,13 @@ the register.
 from __future__ import annotations
 
 import json
+import secrets
 import os
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from nullcolony import data
-from nullcolony.listen import BodyHandler, serve as listen
+from nullcolony.listen import BodyHandler, made_here, open_to_all, serve as listen
 from nullcolony.hotel.network import handle_hotel
 from nullcolony.hotel.presence import identity, lobby_name, rename as rename_hotel, start as start_presence
 from nullcolony.hotel.store import ColonyError, Store
@@ -300,11 +301,15 @@ class Handler(BodyHandler):
         self._json(200, response, session=session_id)
 
     def _keeper(self) -> bool:
-        host = self.client_address[0]
-        if host in ("127.0.0.1", "::1"):
+        """The keeper is at this machine, on the hotel's own page, or holds the keeper key.
+
+        Caddy and the register connect from this machine too, so coming from 127.0.0.1 is not
+        enough: what they pass on carries forwarding headers, and is not the keeper.
+        """
+        if made_here(self):
             return True
         key = (self.headers.get("X-Keeper-Key") or "").strip()
-        return bool(key) and key == identity().get("keeper")
+        return bool(key) and secrets.compare_digest(key, identity().get("keeper") or "")
 
     def _presented_key(self) -> str:
         auth = self.headers.get("Authorization") or ""
@@ -397,4 +402,4 @@ def serve(host: str = "0.0.0.0", port: int | None = None) -> None:
     print(f"Keeper key: {record['keeper']}", flush=True)
     print(f"Kept in: {data.folder()}", flush=True)
     start_presence(chosen)
-    listen(chosen, Handler, "Hotel")
+    listen(chosen, Handler, "Hotel", local=not open_to_all())
