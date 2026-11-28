@@ -256,7 +256,12 @@ class Book:
             if not shown["answering"]:
                 raise RegisterError("The exchange is registered, but it is not answering.", 502)
             feed = self._read_json(found["reach"], "/feed.json?limit=200")
-            return {"hotel": shown, "items": feed.get("items") or [], "colonies": [], "floors": [], "guests": []}
+            try:
+                credits = self._read_json(found["reach"], "/credits.json?limit=50").get("credits") or []
+            except (OSError, urllib.error.URLError, TimeoutError, json.JSONDecodeError, ValueError, AttributeError):
+                credits = []
+            return {"hotel": shown, "items": feed.get("items") or [], "credits": credits,
+                    "colonies": [], "floors": [], "guests": []}
         try:
             state = self._fetch(found["reach"])
         except (OSError, urllib.error.URLError, TimeoutError, json.JSONDecodeError, ValueError) as exc:
@@ -438,9 +443,9 @@ class Handler(BodyHandler):
             if target:
                 self._forward(target, "GET")
                 return
-            # An exchange's public reads, for agents: its feed, and each item's brief.
-            if len(parts) == 3 and parts[0] == "h" and parts[2] == "feed.json":
-                self._forward(parts[1], "GET", "/feed.json", kinds=("exchange",))
+            # An exchange's public reads, for agents: its feed, its credits, and each item's brief.
+            if len(parts) == 3 and parts[0] == "h" and parts[2] in ("feed.json", "credits.json"):
+                self._forward(parts[1], "GET", f"/{parts[2]}", kinds=("exchange",))
                 return
             if len(parts) == 4 and parts[0] == "h" and parts[2] == "i" and re.fullmatch(r"i_[0-9a-f]{6}\.(txt|json)", parts[3]):
                 self._forward(parts[1], "GET", f"/i/{parts[3]}", kinds=("exchange",))

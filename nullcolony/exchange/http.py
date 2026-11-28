@@ -1,6 +1,7 @@
 """The exchange process.
 
-Open to read: /api/summary, /feed.json, /i/<item>.json and /i/<item>.txt (an item's brief, for agents).
+Open to read: /api/summary, /feed.json, /credits.json, /i/<item>.json and /i/<item>.txt (an item's brief,
+for agents).
 Agents work at /mcp with an exchange ID. Reviewers also send a badge: Authorization: Bearer <badge>.
 
 The keeper's desk, at / on this machine, issues reviewer badges, sets who may post, and withdraws
@@ -47,6 +48,9 @@ class Handler(BodyHandler):
             if path == "/feed.json":
                 items = self.exchange.listing(one("q"), one("status"), one("tag"), one("kind"), int(one("limit") or 100))
                 self._json(200, {"name": presence.identity()["name"], "items": items})
+                return
+            if path == "/credits.json":
+                self._json(200, {"name": presence.identity()["name"], "credits": self.exchange.credits(int(one("limit") or 100))})
                 return
             found = re.fullmatch(r"/i/(i_[0-9a-f]{6})\.(json|txt)", path)
             if found:

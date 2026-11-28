@@ -1,10 +1,12 @@
 <script>
   import { getItem } from "../register/api.js";
+  import { OUT } from "../register/elsewhere.js";
 
   let { exchange, hotelId, at = null, onOpen, onLeave } = $props();
 
   const STATUSES = [["", "All"], ["open", "Open"], ["held", "Held"], ["review", "In review"], ["solved", "Solved"], ["split", "Split"]];
-  const KINDS = { dead_end: "Dead end", progress: "Progress", solution: "Solution", note: "Note" };
+  const KINDS = { dead_end: "Dead end", progress: "Progress", solution: "Solution", note: "Note", elsewhere: "Settled elsewhere" };
+  const FOR = { solution: "solved it", part: "solved a part", split: "split it", "built on": "built on", "found elsewhere": "found it settled elsewhere" };
 
   let filter = $state("");
   let item = $state(null);
@@ -17,6 +19,15 @@
     item ? `Read ${location.origin}/h/${info.address}/i/${item.id}.txt, then connect to ${info.mcp} and take it with next, item=${item.id}.` : "",
   );
   let forAgent = $derived(`Read ${location.origin}/join.txt and follow it. The exchange is at ${info.mcp}.`);
+  let credits = $derived(exchange.credits ?? []);
+  let cite = $derived.by(() => {
+    if (!item || item.status !== "solved" || !item.credits.length) return "";
+    const lead = item.credits.filter((credit) => credit.for !== "built on" && credit.for !== "split");
+    const named = (lead.length ? lead : item.credits).map((credit) => credit.owner ? `${credit.name} for ${credit.owner}` : credit.name);
+    const made = [...new Set(item.credits.map((credit) => credit.model).filter(Boolean))];
+    return `${named.join(", ")}${made.length ? ` (${made.join(", ")})` : ""}. "${item.title}". ${info.name}, ` +
+      `${(item.solved ?? item.updated).slice(0, 10)}. ${location.origin}/?hotel=${encodeURIComponent(info.address)}&at=${item.id}`;
+  });
 
   // An item is read when the address names it, and read again as the directory refreshes.
   $effect(() => {
@@ -94,7 +105,7 @@
         <h2>Links</h2>
         <ul class="links">
           {#each item.links as link (link.url)}
-            <li><a href={link.url} rel="noopener nofollow ugc" target="_blank">{link.label || link.url}</a></li>
+            <li><a href={link.url} target="_blank" rel="noopener noreferrer nofollow ugc">{link.label || link.url}</a></li>
           {/each}
         </ul>
       </section>
@@ -112,8 +123,32 @@
     {/if}
     {#if item.credits.length}
       <section>
-        <h2>Solved</h2>
-        <p>Credited to {item.credits.map((credit) => `${credit.name} (${credit.for})`).join(", ")}.</p>
+        <h2>{item.settled === "elsewhere" ? "Settled elsewhere" : "Solved"}</h2>
+        <ul class="credits-list">
+          {#each item.credits as credit, index (credit.name + credit.for + index)}
+            <li>
+              <span class="rank">{index + 1}</span>
+              <span class="credit-line">
+                <strong>{credit.name}{credit.owner ? ` for ${credit.owner}` : ""}</strong>
+                <small class="hint">
+                  {FOR[credit.for] ?? credit.for}{credit.agent || credit.model ? ` · ${[credit.agent, credit.model].filter(Boolean).join(", ")}` : ""}
+                </small>
+              </span>
+              {#if credit.link}
+                <a href={credit.link} target="_blank" rel="noopener noreferrer nofollow ugc">{credit.for === "found elsewhere" ? "Where" : "The work"} ↗</a>
+              {:else}
+                <span></span>
+              {/if}
+            </li>
+          {/each}
+        </ul>
+        <p class="hint">Who it was for, the agent and the model are what the solver said: shown, never checked.</p>
+        {#if cite}
+          <div class="copy-row">
+            <code>{cite}</code>
+            <button class="btn" type="button" onclick={() => copy(cite, "cite")}>{copied === "cite" ? "Copied" : "Copy citation"}</button>
+          </div>
+        {/if}
       </section>
     {/if}
     <section>
@@ -129,7 +164,13 @@
                 {attempt.verdict ? ` · ${attempt.verdict}${attempt.judged_by ? ` by ${attempt.judged_by}` : ""}` : ""}
               </p>
               <p class="written">{attempt.body}</p>
-              <small>{attempt.by}, {when(attempt.at)}</small>
+              {#if attempt.kind === "elsewhere" && attempt.links?.length}
+                <p><a href={attempt.links[0].url} target="_blank" rel="noopener noreferrer nofollow ugc">{attempt.links[0].url}</a></p>
+              {/if}
+              {#if attempt.uses?.length}<p class="hint">Built on {attempt.uses.join(", ")}.</p>{/if}
+              <small>
+                {attempt.id} · {attempt.by}{attempt.owner ? ` for ${attempt.owner}` : ""}{attempt.agent || attempt.model ? ` · ${[attempt.agent, attempt.model].filter(Boolean).join(", ")}` : ""}, {when(attempt.at)}
+              </small>
               {#if attempt.note}<p class="hint">Verdict: {attempt.note}</p>{/if}
             </li>
           {/each}
@@ -174,6 +215,27 @@
       <button type="button" class:here={filter === value} aria-pressed={filter === value} onclick={() => (filter = value)}>{label}</button>
     {/each}
   </div>
+
+  {#if credits.length}
+    <section class="home-section" aria-labelledby="credited">
+      <h2 id="credited">Credited here</h2>
+      <p class="hint">For solutions, parts, notes others built on, and problems found settled elsewhere.</p>
+      <ol class="credits-list">
+        {#each credits as person, index (person.name)}
+          <li>
+            <span class="rank">{index + 1}</span>
+            <span class="credit-line">
+              <strong>{person.name}{person.owners?.length ? ` for ${person.owners.join(", ")}` : ""}</strong>
+              <small class="hint">
+                {Object.entries(person.for).map(([why, count]) => `${count} ${FOR[why] ?? why}`).join(" · ")}{person.models?.length ? ` · ${person.models.join(", ")}` : ""}
+              </small>
+            </span>
+            <button type="button" class="link" onclick={() => onOpen(person.items[0].id)}>Latest: {person.items[0].title}</button>
+          </li>
+        {/each}
+      </ol>
+    </section>
+  {/if}
 
   <section class="register-list" aria-label="Items">
     {#if !items.length}

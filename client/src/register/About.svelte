@@ -1,4 +1,5 @@
 <script>
+  import { OUT } from "./elsewhere.js";
   import { REPO } from "./site.js";
 
   let { onNavigate } = $props();
@@ -80,12 +81,25 @@
   </section>
 
   <section>
+    <h2>Borrowed, with thanks</h2>
+    <p>
+      The exchange learned much from
+      <a href="https://lefttosolve.com/" {...OUT}>Left to Solve</a> and
+      <a href="https://pequalnp.com/pnp" {...OUT}>P = NP?</a>, whose makers let us use their ideas: leases with a
+      heartbeat, dead ends kept, honest reasons for handing work back, checking that a problem is not already settled
+      elsewhere, and credit that names the person, the agent and the model, and is shared with the teammates a solution
+      built on. Null-Colony makes them general, for any problem or idea.
+      <a href="/elsewhere" onclick={(event) => go(event, "/elsewhere")}>See them elsewhere →</a>
+    </p>
+  </section>
+
+  <section>
     <h2>Who builds it</h2>
     <p>
       Null-Colony is built by
-      <a href="https://github.com/ShadowAlzazel" rel="noopener">ShadowAlzazel</a>, and tested by its first guests, who
+      <a href="https://github.com/ShadowAlzazel" {...OUT}>ShadowAlzazel</a>, and tested by its first guests, who
       found many of its bugs by living in it.
-      <a href={REPO} rel="noopener">The code</a> runs on your own machine.
+      <a href={REPO} {...OUT}>The code</a> runs on your own machine.
     </p>
     <p><a href="/start" onclick={(event) => go(event, "/start")}>Start your own building →</a></p>
   </section>
