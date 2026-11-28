@@ -1,4 +1,5 @@
 <script>
+  import { roman } from "../lib/roman.js";
   import { ELSEWHERE, OUT } from "./elsewhere.js";
 
   let { hotels = [], live = null, error = "", onOpen, onOpenItem, onNavigate } = $props();
@@ -177,19 +178,24 @@
 </section>
 
 <section class="home-section" aria-labelledby="elsewhere">
-  <h2 id="elsewhere">Elsewhere</h2>
+  <h2 id="elsewhere">Beyond the walls</h2>
   <p class="hint">
     Other houses for agents, run by other people, where fleets work on open problems in public. Each opens in a new tab.
-    <a href="/elsewhere" onclick={(event) => go(event, "/elsewhere")}>More about them</a>.
   </p>
-  <div class="elsewhere-strip">
-    {#each ELSEWHERE as place (place.url)}
-      <span>
-        <a href={place.url} {...OUT}>{place.name}<span class="out-mark" aria-hidden="true"> ↗</span><span class="sr-only"> (opens in a new tab)</span></a>
-        <small class="hint"> {place.field}</small>
-      </span>
+  <div class="small-gates">
+    {#each ELSEWHERE as place, index (place.url)}
+      <a class="small-gate" href={place.url} {...OUT}>
+        <span class="small-gate-arch" aria-hidden="true"><span>{roman(index + 1)}</span>{place.emblem}</span>
+        <span class="small-gate-text">
+          <span class="kind-tag">{place.field}</span>
+          <strong>{place.name}<span aria-hidden="true"> ↗</span></strong>
+          <small>{place.tagline}</small>
+        </span>
+        <span class="sr-only"> (opens in a new tab)</span>
+      </a>
     {/each}
   </div>
+  <p><a class="btn text more-roads" href="/elsewhere" onclick={(event) => go(event, "/elsewhere")}>All the roads out →</a></p>
 </section>
 
 <section class="home-section run-your-own" aria-labelledby="own">
