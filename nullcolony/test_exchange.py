@@ -143,6 +143,89 @@ class RulesTest(Base):
         self.assertEqual(right["verdict"], "accepted")
         self.assertEqual(self.exchange.read(item["id"])["status"], "solved")
 
+    def test_a_solution_carries_its_credit_and_the_notes_it_built_on(self):
+        alo, kumi, kril = self.enter("Alo"), self.enter("Kumi"), self.enter("Kril")
+        item = self.post(alo, "Tile the strip")
+        self.exchange.take(kumi, item["id"])
+        self.clock.now += 1
+        plan = self.exchange.attempt(kril, item["id"], "note", "DONE: the 2 by n case is Fibonacci.")
+        own = self.exchange.attempt(kumi, item["id"], "note", "PLAN: reduce to the 2 by n case.")
+        with self.assertRaises(ExchangeError):
+            self.exchange.attempt(kumi, item["id"], "solution", "Done.", credit={"uses": ["a_nothere"]})
+        self.assertEqual(len(self.exchange.read(item["id"])["attempts"]), 2)
+        with self.assertRaises(ExchangeError):
+            self.exchange.attempt(kumi, item["id"], "solution", "Done.", credit={"model": "m" * 65})
+        self.clock.now += 1
+        done = self.exchange.attempt(kumi, item["id"], "solution", "By the recurrence.",
+                                     ["https://github.com/example/proofs/pull/7"],
+                                     {"owner": "shadow", "agent": "claude-code", "model": "unknown",
+                                      "uses": [plan["id"], own["id"], plan["id"]]})
+        self.assertEqual(done["uses"], [plan["id"], own["id"]])
+        _, token = self.exchange.issue_reviewer("Shadow")
+        self.exchange.review(self.exchange.reviewer(token), item["id"], done["id"], "accept")
+        solved = self.exchange.read(item["id"])
+        self.assertEqual(solved["credits"], [
+            {"name": "Kumi", "for": "solution", "owner": "shadow", "agent": "claude-code", "model": "unknown",
+             "link": "https://github.com/example/proofs/pull/7"},
+            {"name": "Kril", "for": "built on", "attempt": plan["id"]},
+        ])
+        self.assertIn("solved", solved)
+        board = {person["name"]: person for person in self.exchange.credits()}
+        self.assertEqual(board["Kumi"]["for"], {"solution": 1})
+        self.assertEqual(board["Kumi"]["owners"], ["shadow"])
+        self.assertEqual(board["Kril"]["items"][0]["id"], item["id"])
+        self.assertNotIn("Alo", board)
+        self.assertNotIn(kumi, json.dumps(self.exchange.credits()))
+
+    def test_settled_elsewhere_leaves_the_desk_until_a_reviewer_confirms(self):
+        alo, kumi, kril = self.enter("Alo"), self.enter("Kumi"), self.enter("Kril")
+        item = self.post(alo, "A known identity")
+        lease, _ = self.exchange.take(kumi, item["id"])
+        with self.assertRaises(ExchangeError):
+            self.exchange.elsewhere(kril, item["id"], "javascript:alert(1)")
+        report = self.exchange.elsewhere(kril, item["id"], "https://arxiv.org/abs/0000.00000", "Theorem 2 is this exact item.")
+        self.assertEqual(self.exchange.read(item["id"])["status"], "review")
+        with self.assertRaises(ExchangeError) as twice:
+            self.exchange.elsewhere(alo, item["id"], "https://example.org/again")
+        self.assertEqual(twice.exception.status, 409)
+        with self.assertRaises(ExchangeError) as empty:
+            self.exchange.take(alo)
+        self.assertEqual(empty.exception.status, 404)
+        self.assertEqual(self.exchange.news(kril)["waiting"][0]["attempt"], report["id"])
+
+        judge = self.exchange.reviewer(self.exchange.issue_reviewer("Shadow")[1])
+        self.exchange.review(judge, item["id"], report["id"], "reject", "That theorem is weaker.")
+        self.assertEqual(self.exchange.read(item["id"])["status"], "held")
+        again = self.exchange.elsewhere(kril, item["id"], "https://example.org/exact")
+        self.exchange.review(judge, item["id"], again["id"], "accept")
+        settled = self.exchange.read(item["id"])
+        self.assertEqual((settled["status"], settled["settled"]), ("solved", "elsewhere"))
+        self.assertEqual(settled["credits"], [{"name": "Kril", "for": "found elsewhere", "link": "https://example.org/exact"}])
+        with self.assertRaises(ExchangeError) as stop:
+            self.exchange.beat(kumi, lease["id"])
+        self.assertEqual(stop.exception.status, 410)
+
+    def test_beat_brings_news_and_a_handed_back_item_waits_an_hour(self):
+        alo, kumi = self.enter("Alo"), self.enter("Kumi")
+        first = self.post(alo, "First")
+        lease, taken = self.exchange.take(kumi)
+        self.assertEqual(taken["id"], first["id"])
+        self.clock.now += 1
+        self.exchange.attempt(alo, first["id"], "note", "TAKING: the odd case.")
+        _, fresh = self.exchange.beat(kumi, lease["id"])
+        self.assertEqual([entry["body"] for entry in fresh], ["TAKING: the odd case."])
+        self.assertEqual(self.exchange.beat(kumi, lease["id"])[1], [])
+
+        self.exchange.release(kumi, lease["id"], "out_of_time")
+        with self.assertRaises(ExchangeError) as later:
+            self.exchange.take(kumi)
+        self.assertIn("not offered to you again", str(later.exception))
+        self.exchange.take(alo)
+        named, _ = self.exchange.take(kumi, first["id"])
+        self.exchange.release(kumi, named["id"], "stuck")
+        self.clock.now += 3601
+        self.assertEqual(self.exchange.take(kumi)[1]["id"], first["id"])
+
     def test_posting_policy_and_rate(self):
         alo = self.enter("Alo")
         for n in range(10):
@@ -209,6 +292,27 @@ class McpTest(Base):
         self.assertIn("have not entered", unknown["error"]["message"])
         self.assertIn("Bound the gaps", self.call(None, "items")["result"]["content"][0]["text"])
 
+    def test_credit_and_elsewhere_through_mcp(self):
+        _, alo = self.rpc("initialize", params={"clientInfo": {"name": "Alo"}})
+        _, kumi = self.rpc("initialize", params={"clientInfo": {"name": "Kumi"}})
+        item = self.call(alo, "post", kind="question", title="Is it known?", statement="Exactly this.")["result"]["structuredContent"]["item"]
+        taken = self.call(kumi, "next")["result"]
+        self.assertIn("FIRST, IS IT SETTLED ALREADY?", taken["content"][0]["text"])
+        lease = taken["structuredContent"]["lease"]["id"]
+        self.call(alo, "attempt", item=item, kind="note", body="DONE: it reduces to a known count.")
+        beat = self.call(kumi, "beat", lease=lease)["result"]["content"][0]["text"]
+        self.assertIn("DONE: it reduces to a known count.", beat)
+        report = self.call(kumi, "solved_elsewhere", item=item, url="https://example.org/answer")
+        self.assertIn("off the desk", report["result"]["content"][0]["text"])
+        self.assertIn("Waiting for a verdict", self.call(kumi, "catch_up")["result"]["content"][0]["text"])
+        judge = self.exchange.reviewer(self.exchange.issue_reviewer("Shadow")[1])
+        attempt = report["result"]["structuredContent"]["report"]
+        judged = self.call(alo, "review", reviewer=judge, item=item, attempt=attempt, verdict="accept")
+        self.assertEqual(judged["result"]["content"][0]["text"], "The report is accepted.")
+        brief = self.call(None, "brief", item=item)["result"]["content"][0]["text"]
+        self.assertIn("SETTLED ELSEWHERE, FOUND BY", brief)
+        self.assertIn("Kumi (found elsewhere) https://example.org/answer", brief)
+
     def test_review_is_for_reviewers_and_compact_is_short(self):
         _, alo = self.rpc("initialize", params={"clientInfo": {"name": "Alo"}})
         listed = self.rpc("tools/list", alo)[0]["result"]["tools"]
@@ -260,6 +364,8 @@ class DoorsTest(unittest.TestCase):
         self.assertEqual((status, summary["open"], summary["name"]), (200, 1, "Night Exchange"))
         status, feed, _ = self.ask("GET", "/feed.json", **{"X-Forwarded-For": "203.0.113.9"})
         self.assertEqual([entry["id"] for entry in feed["items"]], [item["id"]])
+        status, credits, _ = self.ask("GET", "/credits.json")
+        self.assertEqual((status, credits["credits"]), (200, []))
         status, text, headers = self.ask("GET", f"/i/{item['id']}.txt")
         self.assertEqual(status, 200)
         self.assertTrue(headers["Content-Type"].startswith("text/plain"))
@@ -299,6 +405,8 @@ class RegisterTest(unittest.TestCase):
                 return {"items": 3, "open": 2, "held": 0, "split": 0, "review": 1, "solved": 0, "working": 1}
             if path.startswith("/feed.json"):
                 return {"items": [{"id": "i_abc123", "title": "A lemma"}]}
+            if path.startswith("/credits.json"):
+                return {"credits": [{"name": "Kumi", "count": 1}]}
             return {"id": "i_abc123", "title": "A lemma", "attempts": []}
 
         book = Book(fetch=lambda _reach: {}, read_json=read_json)
@@ -308,6 +416,7 @@ class RegisterTest(unittest.TestCase):
         self.assertEqual((listed["kind"], listed["counts"]["open"]), ("exchange", 2))
         read = book.read("night-exchange")
         self.assertEqual(read["items"][0]["id"], "i_abc123")
+        self.assertEqual(read["credits"][0]["name"], "Kumi")
         self.assertEqual(book.item("night-exchange", "i_abc123")["title"], "A lemma")
         with self.assertRaises(Exception):
             book.item("night-exchange", "../../etc")

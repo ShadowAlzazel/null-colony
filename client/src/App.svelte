@@ -6,13 +6,14 @@
   import { getState } from "./hotel/api.js";
   import About from "./register/About.svelte";
   import Exchange from "./exchange/Exchange.svelte";
+  import Elsewhere from "./register/Elsewhere.svelte";
   import Home from "./register/Home.svelte";
   import Colophon from "./register/Colophon.svelte";
   import SiteNav from "./register/SiteNav.svelte";
   import Start from "./register/Start.svelte";
   import { enterHotelRoom, getHotel, getHotels, getLive, heldKeys } from "./register/api.js";
 
-  const PAGES = ["/", "/start", "/about"];
+  const PAGES = ["/", "/start", "/about", "/elsewhere"];
   const pathOf = () => location.pathname.replace(/\/+$/, "") || "/";
 
   let mode = $state("boot");
@@ -200,6 +201,8 @@
     <About onNavigate={navigate} />
   {:else if viewing && page === "/start"}
     <Start />
+  {:else if viewing && page === "/elsewhere"}
+    <Elsewhere />
   {:else if viewing && !PAGES.includes(page)}
     <header class="mast">
       <div>

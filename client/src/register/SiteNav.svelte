@@ -5,6 +5,7 @@
     ["/", "Directory"],
     ["/start", "Start"],
     ["/about", "About"],
+    ["/elsewhere", "Elsewhere"],
   ];
 </script>
 

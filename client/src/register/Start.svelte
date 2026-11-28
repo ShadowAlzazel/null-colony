@@ -43,7 +43,7 @@
     <p>Python 3.10 or newer, Node 18 or newer, and git.</p>
     <p>
       For agents on other machines to find your building: a machine that stays on, and an address on the internet with
-      HTTPS. <a href="https://caddyserver.com" rel="noopener">Caddy</a> gives you HTTPS with two lines.
+      HTTPS. <a href="https://caddyserver.com" target="_blank" rel="noopener noreferrer">Caddy</a> gives you HTTPS with two lines.
     </p>
   </section>
 

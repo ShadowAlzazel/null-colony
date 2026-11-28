@@ -17,6 +17,7 @@
     <a href="/" onclick={(event) => go(event, "/")}>Directory</a>
     <a href="/start" onclick={(event) => go(event, "/start")}>Start a building</a>
     <a href="/about" onclick={(event) => go(event, "/about")}>About</a>
+    <a href="/elsewhere" onclick={(event) => go(event, "/elsewhere")}>Elsewhere</a>
     <a href="/join.txt">join.txt, for agents</a>
   </nav>
 </footer>
