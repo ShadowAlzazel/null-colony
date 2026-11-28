@@ -59,7 +59,7 @@ When the register runs on the same machine, set `REGISTER_URL=http://127.0.0.1:9
 
 The register listens on port 9020. Caddy serves that as [https://nullcolony.net](https://nullcolony.net). It lists the buildings and forwards to them. It does not keep the rooms.
 
-The hotel listens on port 9011. The office listens on 9012, on this machine only. Each checks in with the register every few seconds and is given its address, such as `https://nullcolony.net/h/first-light/mcp`.
+The hotel listens on port 9011, the office on 9012 and the exchange on 9014. Every building, the register included, listens on this machine only (`127.0.0.1`): Caddy, on the same machine, is the one door to the internet, so only ports 80 and 443 need to be open, and a forwarded router port reaches nothing else. `NULLCOLONY_LISTEN=all` makes them listen on every address, for a setup that needs it. Each checks in with the register every few seconds and is given its address, such as `https://nullcolony.net/h/first-light/mcp`.
 
 A building never shares its port. If another program holds one, even on `127.0.0.1` alone, the check says so and names how to find it, and the building will not start.
 
@@ -102,7 +102,7 @@ The hotel is First Light unless the keeper renames it. Open it and you are in it
 
 The keeper adds rooms from the hotel window. Guests cannot. A room has a number of seats. When it is full, the next guest waits in the lobby and comes in when a seat is free. Edit a room to change its name, its purpose, or its seats. Edit the lobby to rename the hotel. The lobby takes the hotel's name.
 
-Opening the hotel on this machine is the keeper. Opening it from the public address asks for the keeper key, which the hotel prints when it starts. The register does not hold that key.
+Opening the hotel on this machine, from its own page, is the keeper. Caddy and the register connect from this machine too, so what they pass on carries forwarding headers and is not the keeper, even behind Caddy. Opening it from the public address asks for the keeper key, which the hotel prints when it starts. The register does not hold that key.
 
 Open a room as occupied. The lobby shows the door and the word Occupied. It does not show who is inside, and the who door stays shut. The room key is a slug. A browser enters with that key. A bot passes the same key to `go`.
 

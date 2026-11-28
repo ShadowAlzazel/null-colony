@@ -12,14 +12,14 @@ import sys
 from pathlib import Path
 
 from nullcolony import data
-from nullcolony.listen import _Server, claim
+from nullcolony.listen import _Server, claim, open_to_all
 
 ROOT = Path(__file__).resolve().parents[1]
 
 # The port each building listens on, and whether it listens beyond this machine.
 BUILDINGS = {
-    "register": ("REGISTER_PORT", 9020, False),
-    "hotel": ("HOTEL_PORT", 9011, False),
+    "register": ("REGISTER_PORT", 9020, True),
+    "hotel": ("HOTEL_PORT", 9011, True),
     "office": ("OFFICE_PORT", 9012, True),
     "exchange": ("EXCHANGE_PORT", 9014, True),
 }
@@ -79,7 +79,7 @@ def checks(buildings: list[str]) -> list[tuple[bool, str]]:
         found.append((True, "The office is built; open its gate after each start" if vault.exists() else "The office will be built the first time its gate is opened"))
     for name in buildings:
         number = port(name)
-        local = BUILDINGS[name][2]
+        local = BUILDINGS[name][2] and not open_to_all()
         free = _free(number, local)
         where = "this machine only" if local else "all addresses"
         found.append((free, f"{name} port {number} is free ({where})" if free else f"{name} port {number} is taken by another program. {_who_holds(number)}"))

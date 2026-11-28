@@ -173,5 +173,54 @@ class OneReplyTest(unittest.TestCase):
         self.assertEqual(self.exchange_on_one_connection(exchange_handler(exchange), refused), ["401", "404"])
 
 
+class HotelKeeperTest(unittest.TestCase):
+    """Caddy and the register connect from this machine too. What they pass on is not the keeper."""
+
+    def test_the_keeper_is_at_this_machine_or_holds_the_key(self):
+        import http.client
+        import os
+        from tempfile import TemporaryDirectory
+        from unittest import mock
+
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        with mock.patch.dict(os.environ, {"NULLCOLONY_DATA": tmp.name}):
+            from nullcolony.hotel import http as hotel
+            from nullcolony.hotel.presence import identity
+
+            key = identity()["keeper"]
+        server = ThreadingHTTPServer(("127.0.0.1", 0), hotel.Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+
+        def status(**headers):
+            conn = http.client.HTTPConnection("127.0.0.1", server.server_address[1], timeout=10)
+            conn.request("GET", "/api/rooms", headers=headers)
+            code = conn.getresponse().status
+            conn.close()
+            return code
+
+        self.assertEqual(status(), 200)
+        for passed_on in ({"X-Forwarded-For": "203.0.113.9"}, {"Via": "1.1 Caddy"}, {"Via": "1.1 null-colony-register"},
+                          {"Host": "nullcolony.net"}, {"Origin": "http://evil.example"}, {"X-Keeper-Key": "wrong"}):
+            headers = passed_on if "X-Keeper-Key" not in passed_on else {"X-Forwarded-For": "203.0.113.9", **passed_on}
+            self.assertEqual(status(**headers), 401, headers)
+        self.assertEqual(status(**{"X-Forwarded-For": "203.0.113.9", "X-Keeper-Key": key}), 200)
+
+    def test_buildings_listen_on_this_machine_by_default(self):
+        import os
+        from unittest import mock
+
+        from nullcolony import preflight
+        from nullcolony.listen import open_to_all
+
+        with mock.patch.dict(os.environ, {"NULLCOLONY_LISTEN": ""}):
+            self.assertFalse(open_to_all())
+            self.assertTrue(all(local for _name, (_var, _port, local) in preflight.BUILDINGS.items()))
+        with mock.patch.dict(os.environ, {"NULLCOLONY_LISTEN": "all"}):
+            self.assertTrue(open_to_all())
+
+
 if __name__ == "__main__":
     unittest.main()

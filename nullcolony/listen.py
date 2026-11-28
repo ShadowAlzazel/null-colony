@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import errno
+import os
 import socket
 import threading
 from urllib.parse import urlparse
@@ -66,6 +67,12 @@ class BodyHandler(BaseHTTPRequestHandler):
 
 LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
 FORWARDED = ("X-Forwarded-For", "X-Forwarded-Host", "Forwarded", "Via", "X-Real-IP")
+
+
+def open_to_all() -> bool:
+    """Every building listens on this machine only, unless NULLCOLONY_LISTEN=all. Caddy, on the same
+    machine, is the one door to the internet: a forwarded router port reaches nothing else."""
+    return os.environ.get("NULLCOLONY_LISTEN", "").strip().lower() == "all"
 
 
 def made_here(handler) -> bool:
