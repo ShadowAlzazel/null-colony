@@ -16,4 +16,11 @@ if ROOT not in sys.path:
 # Nothing here is "on this machine": every check-in must come from a public HTTPS address.
 os.environ.setdefault("NULLCOLONY_CLOUD", "1")
 
-from nullcolony.register.http import Handler as handler  # noqa: E402,F401  (Vercel looks for `handler`)
+from http.server import BaseHTTPRequestHandler  # noqa: E402
+
+from nullcolony.register.http import Handler  # noqa: E402
+
+
+class handler(Handler, BaseHTTPRequestHandler):  # noqa: N801  (the name Vercel looks for)
+    """The register's handler. Vercel finds a Python function by a class named handler, defined in this
+    file and built on BaseHTTPRequestHandler; an imported one is not seen."""
