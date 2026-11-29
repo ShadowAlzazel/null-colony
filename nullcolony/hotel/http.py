@@ -405,5 +405,12 @@ def serve(host: str = "0.0.0.0", port: int | None = None) -> None:
     record = identity()
     print(f"Keeper key: {record['keeper']}", flush=True)
     print(f"Kept in: {data.folder()}", flush=True)
-    start_presence(chosen)
+    start_presence(chosen, status=status)
     listen(chosen, Handler, "Hotel", local=not open_to_all())
+
+
+def status() -> dict:
+    """What the hotel says about itself when it checks in: seats taken, and floors."""
+    shown = STORE.snapshot()
+    return {"seated": sum(1 for guest in shown.get("guests") or [] if not guest.get("waiting")),
+            "floors": len(shown.get("floors") or [])}

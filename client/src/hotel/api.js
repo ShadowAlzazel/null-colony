@@ -101,7 +101,11 @@ export async function connectGuest(colony, name) {
 const VISITS = "nuly.visits";
 
 export function hotelAddress(colony) {
-  if (typeof colony.grok === "string") return `${location.origin}${new URL(colony.grok).pathname}`;
+  if (typeof colony.grok === "string") {
+    const url = new URL(colony.grok);
+    // Through a register that relays (/h/<name>/mcp): the same page's origin. Otherwise the building itself.
+    return url.pathname.startsWith("/h/") ? `${location.origin}${url.pathname}` : colony.grok;
+  }
   return endpointUrl(colony);
 }
 

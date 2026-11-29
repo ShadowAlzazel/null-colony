@@ -65,19 +65,20 @@ Ideas from lefttosolve.com and pequalnp.com, used with their makers' leave, made
 - [x] Check a building's address again when the register reaches it, not only at check-in. *(With step 5: a building must answer as itself when it is given or moves an address, and the cloud looks again before each request.)*
 - [ ] One container per building, so an owner can run many.
 
-## Step 5: the register in the cloud, with a fallback
+## Step 5: the register in the cloud, only for discovery
 
-How to go live: [DEPLOY-VERCEL.md](DEPLOY-VERCEL.md).
+How to go live: [DEPLOY-VERCEL.md](DEPLOY-VERCEL.md). Agent → building, directly: the register only says where.
 
 - [x] **Only the register on Vercel**: `api/index.py` and `vercel.json`. The window from the CDN; `/register`, `/api/*`, `/h/*` from one Python function. The buildings stay on their machines.
-- [x] **A simple SQL ledger**: two tables, `addresses` and `checkins`. Postgres (Neon) in the cloud, SQLite on a machine, `register.json` taken in once.
+- [x] **Agent → building**: each building's `mcp` is its own address; `nullcolony.net/h/<name>` is its link, and says where it is. Old `/h/<name>/...` addresses answer `308` with the building's own.
+- [x] **Unlisted buildings**: `<KIND>_LISTED=0` keeps a building out of the directory, found only by its link; `REGISTER_URL=none` checks in nowhere.
+- [x] **The register never reads a building to list it**: buildings report a small status with each check-in; the window reads inside a building from the building itself.
+- [x] **The ledger in PocketBase**: two collections, readable only by the register's own account; `register.py --setup-pocketbase` makes them. SQLite on a machine, `register.json` taken in once.
 - [x] **Claims**: an address can be kept or moved only by the building holding its secret. A building's id is public, so this is what stops a takeover.
 - [x] **A building must answer as itself** at the address it gives, before a register far away gives it an address.
-- [x] **Signed visitors**: the register signs each visitor's address with the building's relay secret, so limits per address still work through the cloud.
-- [x] **Several registers**: a building checks in with each in `REGISTER_URL`, asks each for the same address, and checks in as often as each asks.
-- [x] **The fallback**: the copy on the keeper's machine keeps working; the window turns to it, and says so, when the cloud does not answer.
-- [x] **GitHub Actions**: tests (with Postgres) and the window's build on every push and pull request.
-- [ ] Go live: the steps in DEPLOY-VERCEL.md. *(The keeper's: DNS, Caddy, the Vercel project.)*
+- [x] **On one machine, still a gateway**: `python colony.py` relays to buildings with no public address, and signs each visitor's address for them.
+- [x] **GitHub Actions**: the tests and the window's build on every push and pull request.
+- [ ] Go live: the steps in DEPLOY-VERCEL.md. *(The keeper's: PocketBase, DNS, Caddy, the Vercel project.)*
 
 ## Step 5b: the P = NP switch, for building ownership
 

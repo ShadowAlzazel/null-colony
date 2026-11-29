@@ -44,7 +44,7 @@ def _keep(**changes) -> None:
         data.write_json(data.path("exchange.json"), _record)
 
 
-def start(port: int) -> None:
+def start(port: int, status=None) -> None:
     """Check in with every register, the cloud first. A register on this machine reaches the exchange on
     loopback; any other needs EXCHANGE_PUBLIC_URL, its public HTTPS address through Caddy."""
     CheckIn(
@@ -52,4 +52,5 @@ def start(port: int) -> None:
         local_reach=os.environ.get("EXCHANGE_REACH") or f"http://127.0.0.1:{port}",
         public_url=os.environ.get("EXCHANGE_PUBLIC_URL"),
         pads=pnp.pads(data.folder()),
+        status=status,
     ).start()

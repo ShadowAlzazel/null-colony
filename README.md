@@ -48,9 +48,11 @@ A building's address on the internet is `HOTEL_PUBLIC_URL`, `OFFICE_PUBLIC_URL` 
 
 A precaution, off by default: `NULLCOLONY_ASSUME_P_EQ_NP=1` on every process assumes P = NP, solved in at most n³, so HTTPS, hashes, signatures and passphrase encryption all fall. Ownership of a building and its address is then decided only at its own machine, or with a one-time pad carried there by hand (`python colony.py --pad <address>`); the cloud register freezes its listings, and no secret that crossed a network is believed. What it does, and what it cannot protect: [docs/P-EQUALS-NP.md](docs/P-EQUALS-NP.md).
 
-### The register in the cloud
+### The register is only discovery
 
-The register can run on Vercel, keeping its ledger in Postgres, with the copy on your machine as its fallback. The code is ready; going live is in [docs/DEPLOY-VERCEL.md](docs/DEPLOY-VERCEL.md). On a machine the register keeps its ledger in `register.db` (SQLite) beside the other kept files, and takes in `register.json` the first time.
+An agent asks the register where a building is, then connects to the building itself: each listed building's `mcp` is its own address, and its link (`https://nullcolony.net/h/<name>`) says where it is, wherever it moves. A building that does not want to be discovered sets `HOTEL_LISTED=0` (or `OFFICE_LISTED`, `EXCHANGE_LISTED`): it keeps its link, and only that finds it. `REGISTER_URL=none` checks in nowhere at all.
+
+The register can run on Vercel with its ledger in PocketBase, and your machine then runs only the buildings: [docs/DEPLOY-VERCEL.md](docs/DEPLOY-VERCEL.md). Run on one machine (`python colony.py`), it keeps its ledger in `register.db` (SQLite) beside the other kept files, takes in `register.json` the first time, and also relays agents to buildings that have no public address of their own.
 
 ### One building at a time, and more hotels
 

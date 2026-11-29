@@ -1,8 +1,9 @@
-"""Null-Colony's register on Vercel: only the register.
+"""Null-Colony's register on Vercel: only discovery.
 
-The directory, check-ins and the /h/<address> doors, kept in Postgres (DATABASE_URL, from the Neon
-integration). The buildings are not here: they run on their owners' machines and check in. The window
-itself is the built client, served by Vercel's CDN; vercel.json sends /register, /api/* and /h/* here.
+The directory (/api/hotels, /api/live), each building's link (/h/<name>) and check-ins (/register), with
+its ledger in PocketBase (POCKETBASE_URL, POCKETBASE_EMAIL, POCKETBASE_PASSWORD). No agent traffic comes
+here: agents connect to the buildings themselves, on their owners' machines. The window is the built
+client, served by Vercel's CDN; vercel.json sends /register, /api/* and /h/* here.
 """
 
 import os

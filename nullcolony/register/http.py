@@ -1,15 +1,20 @@
-"""Null-colony process. The register: only the register. It does not hold the rooms.
+"""Null-colony process. The register: how agents discover buildings. It does not hold the rooms.
 
-Browser: /api/hotels, the public window.
-Network: POST /register for check-in, and /h/<building>/mcp forwarded to the building's one MCP address.
+An agent asks the register where a building is, then goes to the building itself:
 
-Null-Colony assigns each building its address, such as /h/first-light/mcp, the first time it checks in,
-with a claim: a secret the building keeps and shows to keep or move that address. Addresses never
-change. What the register keeps is in its ledger: SQLite on a machine, Postgres in the cloud.
+    GET  /api/hotels        every listed building: its name, kind, and its own MCP address
+    GET  /h/<name>          one building by its registry link, listed or not
+    POST /register          a building checks in: where it is, whether to list it, a small status
 
-The same register runs in two places. On Vercel (NULLCOLONY_CLOUD=1, or VERCEL=1), where nothing is
-"on this machine", every check-in must come from a public HTTPS address that answers as the building.
-On the owner's machine, as the fallback copy, where buildings beside it check in over loopback.
+Null-Colony gives each building a name in the colony, such as first-light, the first time it checks in,
+with a claim: a secret the building keeps and shows to keep or move that name. A building that does not
+want to be discovered checks in unlisted (only its link finds it), or never checks in at all.
+
+The register runs in two ways:
+  - Discovery only (the cloud: NULLCOLONY_CLOUD=1, or VERCEL=1). It keeps its ledger in PocketBase,
+    never reads a building to list it, and passes no traffic: /h/<name>/... answers with where to go.
+  - Gateway (a machine running the whole colony, by default). The same, and it also relays agents and
+    the window to buildings that have no public address of their own. REGISTER_GATEWAY=0 turns that off.
 """
 
 from __future__ import annotations
@@ -32,7 +37,7 @@ from urllib.parse import parse_qsl, urlencode, urlparse
 from nullcolony import data, pnp, relay
 from nullcolony.listen import BodyHandler, open_to_all, serve as listen
 from nullcolony.hotel.model import clip
-from nullcolony.register.ledger import FileLedger, Ledger, chosen, hashed
+from nullcolony.register.ledger import FileLedger, Ledger, chosen, cloud_url, hashed
 
 ROOT = Path(__file__).resolve().parents[2]
 DIST = ROOT / "client" / "dist"
@@ -120,8 +125,17 @@ def address_slug(name: str) -> str:
 class Book:
     def __init__(self, ttl: int | None = None, fetch=None, path=None, door=None, read_json=None,
                  ledger: Ledger | None = None, cloud: bool = False, again: int | None = None,
-                 pads: Path | None = None, assume_p_eq_np: bool | None = None):
+                 pads: Path | None = None, assume_p_eq_np: bool | None = None, needs_database: bool = False,
+                 gateway: bool | None = None):
         self.cloud = cloud
+        # Relaying agents and the window to buildings: on a machine, by default. Never in the cloud,
+        # where the register only says where each building is.
+        if gateway is None:
+            gateway = os.environ.get("REGISTER_GATEWAY", "0" if cloud else "1").strip() not in ("0", "false", "no", "off")
+        self.gateway = gateway and not cloud
+        # In the cloud with no database, a ledger in memory would forget every address between calls,
+        # quietly. Better to refuse check-ins, and say why.
+        self.needs_database = needs_database
         # The P = NP switch (nullcolony/pnp.py). Pads for buildings elsewhere live in pads/<address>.pad;
         # the cloud has none, and cannot be given any without a network.
         self.pads = None if cloud else (Path(pads) if pads else None)
@@ -238,7 +252,7 @@ class Book:
         and carries a MAC from the building's pad. Anything else is refused."""
         held = self.ledger.held_by(entry["id"])
         last = self.ledger.last(entry["id"])
-        if held and last and held["reach"] == entry["reach"] and all(last[key] == entry[key] for key in ("name", "kind", "public")):
+        if held and last and held["reach"] == entry["reach"] and all(last[key] == entry[key] for key in ("name", "kind", "public", "listed")):
             return False, held["slug"]
         address = held["slug"] if held else (str(body.get("address") or "") or address_slug(entry["name"]))
         if self.cloud:
@@ -262,11 +276,14 @@ class Book:
         """A building checks in. local is True only for a check-in made on the register's own machine,
         which the cloud never is."""
         local = local and not self.cloud
+        if self.needs_database:
+            raise RegisterError("This register runs in the cloud with no ledger to keep addresses in. Set "
+                                "POCKETBASE_URL, POCKETBASE_EMAIL and POCKETBASE_PASSWORD on the Vercel project, and redeploy.", 503)
         if not isinstance(body, dict):
             raise RegisterError("The body was not a JSON object.")
         hotel_id = str(body.get("id") or "")
-        if len(hotel_id) < 4 or len(hotel_id) > 40 or "/" in hotel_id:
-            raise RegisterError("A building needs an id.")
+        if not ID.fullmatch(hotel_id):
+            raise RegisterError("A building needs an id: 4 to 40 letters, digits, and _ . : -")
         name = clip(str(body.get("name") or ""), 48)
         if not name:
             raise RegisterError("A building needs a name.")
@@ -277,6 +294,9 @@ class Book:
             "public": http_url(str(body.get("public") or "")),
             "kind": body.get("kind") if body.get("kind") in ("office", "exchange") else "hotel",
             "seen": time.time() if now is None else now,
+            # A building that does not want to be discovered is found only by its link.
+            "listed": body.get("listed") is not False,
+            "status": status_of(body.get("status")),
         }
         if not local:
             public_reach(entry["reach"])
@@ -310,6 +330,13 @@ class Book:
         held = self.ledger.address(address)
         return held.get("relay") if held else None
 
+    def lookup(self, key: str, now: float | None = None) -> dict:
+        """One building by its link, listed or not: where it is, and how to reach it."""
+        found = self.find(key, now)
+        if not found:
+            raise RegisterError("No building answers to that name now.", 404)
+        return self._shown(found)
+
     def _fresh(self, now: float | None = None) -> list[dict]:
         moment = time.time() if now is None else now
         return self.ledger.seen_since(moment - self.ttl)
@@ -339,7 +366,8 @@ class Book:
         exchanges = [entry for entry in answering if entry["kind"] == "exchange"]
         counts = lambda key: sum(entry.get("counts", {}).get(key, 0) for entry in exchanges)  # noqa: E731
         start = []
-        for entry in exchanges:
+        # Discovery only: the window reads open items from the exchanges themselves.
+        for entry in exchanges if self.gateway else []:
             found = self.find(entry["address"], now)
             try:
                 feed = self._read_json(found["reach"], f"/feed.json?status=open&limit={START_ITEMS}")
@@ -355,7 +383,7 @@ class Book:
             "agents": sum(entry.get("seated", 0) for entry in answering) + counts("working"),
             "open": counts("open") + counts("held"),
             "solved": counts("solved"),
-            "start": start[:START_ITEMS],
+            **({"start": start[:START_ITEMS]} if self.gateway else {}),
             **self.switch(),
         }
 
@@ -366,29 +394,51 @@ class Book:
     def _list_hotels(self, now: float | None = None) -> dict:
         hotels = []
         for entry in self._fresh(now):
-            if entry["kind"] == "office":
-                hotels.append(self._office(entry))
+            if not entry.get("listed", True):
                 continue
-            if entry["kind"] == "exchange":
-                hotels.append(self._exchange(entry))
-                continue
-            lobbies = None
-            answering = False
-            try:
-                state = self._fetch(entry["reach"])
-                lobbies = _floor_count(state)
-                seated = sum(1 for guest in state.get("guests") or [] if not guest.get("waiting"))
-                answering = True
-            except (OSError, urllib.error.URLError, TimeoutError, json.JSONDecodeError, ValueError):
-                answering = False
-            shown = self._public(entry, lobbies, answering)
-            if answering:
-                shown["seated"] = seated
-            hotels.append(shown)
+            hotels.append(self._shown(entry))
         return {"hotels": hotels, **self.switch()}
 
+    def _shown(self, entry: dict) -> dict:
+        """A building as the directory shows it: from what it said when it checked in. A register that
+        relays may still ask a building that said nothing."""
+        status = entry.get("status") or {}
+        if status or not self.gateway:
+            shown = self._public(entry, status.get("floors") if entry["kind"] == "hotel" else None, True)
+            if entry["kind"] == "hotel":
+                shown["seated"] = int(status.get("seated", 0))
+            elif entry["kind"] == "exchange":
+                shown["counts"] = {key: int(status.get(key, 0)) for key in EXCHANGE_COUNTS}
+            else:
+                shown["open"] = bool(status.get("open"))
+            return shown
+        return self._asked(entry)
+
+    def _asked(self, entry: dict) -> dict:
+        """The register reads the building itself: only as a gateway, for a building with no status."""
+        if entry["kind"] == "office":
+            return self._office(entry)
+        if entry["kind"] == "exchange":
+            return self._exchange(entry)
+        lobbies, seated, answering = None, 0, False
+        try:
+            state = self._fetch(entry["reach"])
+            lobbies = _floor_count(state)
+            seated = sum(1 for guest in state.get("guests") or [] if not guest.get("waiting"))
+            answering = True
+        except (OSError, urllib.error.URLError, TimeoutError, json.JSONDecodeError, ValueError):
+            answering = False
+        shown = self._public(entry, lobbies, answering)
+        if answering:
+            shown["seated"] = seated
+        return shown
+
     def read(self, hotel_id: str, now: float | None = None) -> dict:
+        """What is inside a building, read through the register: only as a gateway. Otherwise the
+        window reads the building itself, at its own address."""
         found = self.find(hotel_id, now)
+        if found and not self.gateway:
+            raise RegisterError(f"Read it at the building itself: {found['public']}", 404)
         if not found:
             raise RegisterError("That hotel is not registered.", 404)
         if found["kind"] == "office":
@@ -429,8 +479,8 @@ class Book:
     def item(self, hotel_id: str, item_id: str) -> dict:
         """One item of an exchange, read from the exchange."""
         found = self.find(hotel_id)
-        if not found or found["kind"] != "exchange" or not re.fullmatch(r"i_[0-9a-f]{6}", item_id):
-            raise RegisterError("No such item.", 404)
+        if not found or found["kind"] != "exchange" or not re.fullmatch(r"i_[0-9a-f]{6}", item_id) or not self.gateway:
+            raise RegisterError("No such item here. Read it at the exchange itself.", 404)
         try:
             return self._read_json(found["reach"], f"/i/{item_id}.json")
         except urllib.error.HTTPError as exc:
@@ -442,8 +492,7 @@ class Book:
         try:
             summary = self._read_json(entry["reach"], "/api/summary")
             shown = self._public(entry, None, True)
-            keys = ("items", "open", "held", "split", "review", "solved", "working")
-            shown["counts"] = {key: summary.get(key, 0) for key in keys}
+            shown["counts"] = {key: summary.get(key, 0) for key in EXCHANGE_COUNTS}
         except (OSError, urllib.error.URLError, TimeoutError, json.JSONDecodeError, ValueError):
             shown = self._public(entry, None, False)
         return shown
@@ -459,17 +508,21 @@ class Book:
         return shown
 
     def _public(self, entry: dict, lobbies: int | None, answering: bool | None) -> dict:
+        direct = is_direct(entry["public"])
         shown = {
             "id": entry["id"],
             "name": entry["name"],
             "public": entry["public"],
             "address": entry["address"],
-            "mcp": grok_endpoint(entry["address"]),
+            # Where an agent connects: the building itself when it has a public address; through this
+            # register only when it relays and the building has none.
+            "mcp": f"{entry['public']}/mcp" if direct or not self.gateway else grok_endpoint(entry["address"]),
+            "direct": direct,
+            "link": registry_link(entry["address"]),
             "kind": entry.get("kind", "hotel"),
         }
-        fallback = fallback_endpoint(entry["address"])
-        if fallback:
-            shown["fallback"] = fallback
+        if not entry.get("listed", True):
+            shown["listed"] = False
         if lobbies is not None:
             shown["lobbies"] = lobbies
         if answering is not None:
@@ -482,10 +535,40 @@ def grok_endpoint(address: str) -> str:
     return f"{base}/h/{address}/mcp"
 
 
-def fallback_endpoint(address: str) -> str | None:
-    """The same address at the fallback register, when there is one: the owner's own machine."""
-    base = os.environ.get("REGISTER_FALLBACK", "").strip().rstrip("/")
-    return f"{base}/h/{address}/mcp" if base else None
+def registry_link(address: str) -> str:
+    """The building's link in the colony: it answers with where the building is, wherever it moves."""
+    base = os.environ.get("REGISTER_PUBLIC", "https://nullcolony.net").rstrip("/")
+    return f"{base}/h/{address}"
+
+
+def is_direct(public: str) -> bool:
+    """A building anyone can reach at its own address: over HTTPS, not on a private machine."""
+    parsed = urlparse(public)
+    if parsed.scheme != "https" or not parsed.hostname:
+        return False
+    try:
+        return ipaddress.ip_address(parsed.hostname).is_global
+    except ValueError:
+        return parsed.hostname != "localhost"
+
+
+EXCHANGE_COUNTS = ("items", "open", "held", "split", "review", "solved", "working")
+ID = re.compile(r"[A-Za-z0-9_.:-]{4,40}")
+
+
+def status_of(given) -> dict:
+    """What a building reports about itself: a few counts and flags, nothing else."""
+    if not isinstance(given, dict):
+        return {}
+    kept = {}
+    for key, value in list(given.items())[:16]:
+        if not (isinstance(key, str) and re.fullmatch(r"[a-z_]{1,24}", key)):
+            continue
+        if isinstance(value, bool):
+            kept[key] = value
+        elif isinstance(value, int) and 0 <= value <= 1_000_000_000:
+            kept[key] = value
+    return kept
 
 
 _checked: dict[str, float] = {}
@@ -582,9 +665,10 @@ def _fetch_state(reach: str) -> dict:
     return data
 
 
-# On a machine: SQLite beside the other kept files. In the cloud: Postgres, from DATABASE_URL.
+# On a machine: SQLite beside the other kept files. In the cloud: PocketBase, from POCKETBASE_URL.
 BOOK = Book(ledger=chosen(None if in_cloud() else data.path("register.json")), cloud=in_cloud(),
-            pads=None if in_cloud() else pnp.pads(data.folder()) / "register")
+            pads=None if in_cloud() else pnp.pads(data.folder()) / "register",
+            needs_database=in_cloud() and not cloud_url())
 
 
 class Handler(BodyHandler):
@@ -623,6 +707,14 @@ class Handler(BodyHandler):
                 return
             if len(parts) == 5 and parts[:2] == ["api", "hotels"] and parts[3] == "items":
                 self._json(200, BOOK.item(parts[2], parts[4]))
+                return
+            # A building's link in the colony: where it is. A browser is shown its page.
+            if len(parts) == 2 and parts[0] == "h":
+                found = BOOK.lookup(parts[1])
+                if "text/html" in (self.headers.get("Accept") or ""):
+                    self._redirect(302, f"/?hotel={found['address']}")
+                    return
+                self._json(200, found, shared=2)
                 return
             target = mcp_target(parts)
             if target:
@@ -699,6 +791,13 @@ class Handler(BodyHandler):
         if not found or (kinds and found["kind"] not in kinds):
             self._json(404, {"error": "That hotel is not registered."})
             return
+        if not BOOK.gateway:
+            # Discovery only: the agent goes to the building itself. 308 keeps the method and body, for
+            # a client that follows it; the body says where, for one that does not.
+            query = self._where()[1]
+            moved = f"{found['public']}{path}" + (f"?{query}" if query else "")
+            self._redirect(308, moved, {"error": f"Connect to the building itself: {moved}", "moved": moved})
+            return
         if self.body_too_large():
             self._json(413, {"error": "That message is too large."})
             return
@@ -740,6 +839,9 @@ class Handler(BodyHandler):
 
     def _enter(self, hotel_id: str) -> None:
         found = BOOK.find(hotel_id)
+        if found and not BOOK.gateway:
+            self._redirect(308, f"{found['public']}/api/enter")
+            return
         if not found or found["kind"] == "office":
             self._json(404, {"error": "That hotel is not registered."})
             return
@@ -798,6 +900,17 @@ class Handler(BodyHandler):
             self._send(200, b"Nul:Y is up. The window has not been built yet.", "text/plain; charset=utf-8")
             return
         self._send(200, file.read_bytes(), MIME.get(file.suffix, "application/octet-stream"))
+
+    def _redirect(self, status: int, where: str, payload: dict | None = None) -> None:
+        body = json.dumps(payload or {"moved": where}).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Location", where)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.end_headers()
+        self.wfile.write(body)
 
     def _json(self, status: int, payload, shared: int = 0) -> None:
         body = json.dumps(payload).encode("utf-8")

@@ -13,7 +13,9 @@ from unittest import mock
 from nullcolony.register import http as register
 from nullcolony.checkin import CheckIn
 from nullcolony.register.http import Book, Handler, RegisterError, mcp_target, public_reach
-from nullcolony.register.ledger import CloudLedger, FileLedger
+from http.server import ThreadingHTTPServer
+from nullcolony.register import ledger as ledgers
+from nullcolony.register.ledger import FileLedger, Pocket, PocketLedger
 
 
 def resolves_to(*addresses):
@@ -211,6 +213,13 @@ class ClaimTest(unittest.TestCase):
             cloud.ping(local, local=True)
         self.assertIn("HTTPS", str(refused.exception))
 
+    def test_a_cloud_register_without_a_database_says_so(self):
+        cloud = Book(cloud=True, needs_database=True)
+        with self.assertRaises(RegisterError) as caught:
+            cloud.ping({"id": "h_far", "name": "Far", "reach": "https://far.example.com", "public": "https://far.example.com"})
+        self.assertEqual(caught.exception.status, 503)
+        self.assertIn("POCKETBASE_URL", str(caught.exception))
+
     def test_a_fallback_register_gives_the_same_address(self):
         cloud, home = self.book(), self.book()
         self.far.at.update({"https://other.example.com": "h_other", "https://dawn.example.com": "h_dawn"})
@@ -310,30 +319,269 @@ class CheckInTest(unittest.TestCase):
             self.assertEqual({body["relay"] for _url, body in sent}, {record["relay"]})
 
 
-@unittest.skipUnless(os.environ.get("NULLCOLONY_TEST_PG"), "Set NULLCOLONY_TEST_PG to a throwaway Postgres to test the cloud ledger.")
-class CloudLedgerTest(unittest.TestCase):
+class FakePocketBase:
+    """A small stand-in for PocketBase's REST API, as its docs describe it (v0.42): enough to test the
+    register's client. It is not PocketBase; the real one is tried against a live instance."""
+
+    def __init__(self):
+        self.collections: dict[str, dict] = {}
+        self.records: dict[str, dict[str, dict]] = {}
+        self.accounts = {"superuser": ("root@example.com", "root-password")}
+        self.tokens: dict[str, str] = {}
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), self.handler())
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.url = f"http://127.0.0.1:{self.server.server_address[1]}"
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+    def handler(self):
+        fake = self
+        from http.server import BaseHTTPRequestHandler
+        from urllib.parse import parse_qs, urlparse
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                return
+
+            def reply(self, status, payload=None):
+                body = json.dumps(payload if payload is not None else {}).encode()
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def body(self):
+                size = int(self.headers.get("Content-Length") or 0)
+                return json.loads(self.rfile.read(size) or b"{}")
+
+            def who(self):
+                return fake.tokens.get(self.headers.get("Authorization") or "")
+
+            def handle_any(self, method):
+                url = urlparse(self.path)
+                parts = [part for part in url.path.split("/") if part]
+                query = {key: values[0] for key, values in parse_qs(url.query).items()}
+                if method == "POST" and len(parts) == 4 and parts[3] == "auth-with-password":
+                    given = self.body()
+                    role, password = fake.account(parts[2], given.get("identity"))
+                    if role and given.get("password") == password:
+                        token = f"t_{len(fake.tokens)}_{role}"
+                        fake.tokens[token] = role
+                        return self.reply(200, {"token": token})
+                    return self.reply(400, {"message": "Failed to authenticate."})
+                who = self.who()
+                if who is None:
+                    return self.reply(401, {"message": "The request requires valid record authorization token."})
+                if parts == ["api", "collections"] and method == "POST":
+                    if who != "superuser":
+                        return self.reply(403, {"message": "Only superusers."})
+                    made = self.body()
+                    fake.collections[made["name"]] = made
+                    fake.records[made["name"]] = {}
+                    return self.reply(200, made)
+                if len(parts) == 3 and method == "GET":
+                    return self.reply(200, fake.collections[parts[2]]) if parts[2] in fake.collections else self.reply(404, {"message": "Missing collection."})
+                name = parts[2]
+                if name not in fake.collections:
+                    return self.reply(404, {"message": "Missing collection."})
+                if who != "superuser" and fake.collections[name].get("listRule") != ledgers.RULE and name != ledgers.REGISTERS:
+                    return self.reply(403, {"message": "Not allowed."})
+                held = fake.records[name]
+                record_id = parts[4] if len(parts) == 5 else None
+                if method == "GET" and record_id:
+                    return self.reply(200, held[record_id]) if record_id in held else self.reply(404, {"message": "Not found."})
+                if method == "GET":
+                    found = [record for record in held.values() if fake.matches(record, query.get("filter", ""))]
+                    key = (query.get("sort") or "").lstrip("-+")
+                    if key:
+                        found.sort(key=lambda record: record.get(key) or 0)
+                    per, page = int(query.get("perPage", 30)), int(query.get("page", 1))
+                    total = -1 if query.get("skipTotal") else len(found)
+                    return self.reply(200, {"page": page, "perPage": per, "totalItems": total,
+                                            "items": found[(page - 1) * per: page * per]})
+                if method == "POST":
+                    record = self.body()
+                    record.setdefault("id", f"r{len(held):014d}")
+                    unique = [field for field in ("slug", "building", "email") if field in record]
+                    if record["id"] in held or any(other.get(field) == record[field] for other in held.values() for field in unique):
+                        return self.reply(400, {"message": "Failed to create record.", "data": {"id": {"code": "validation_not_unique"}}})
+                    held[record["id"]] = record
+                    return self.reply(200, record)
+                if method == "PATCH":
+                    if record_id not in held:
+                        return self.reply(404, {"message": "Not found."})
+                    held[record_id].update(self.body())
+                    return self.reply(200, held[record_id])
+                if method == "DELETE":
+                    held.pop(record_id, None)
+                    return self.reply(204)
+                return self.reply(405)
+
+            def do_GET(self):
+                self.handle_any("GET")
+
+            def do_POST(self):
+                self.handle_any("POST")
+
+            def do_PATCH(self):
+                self.handle_any("PATCH")
+
+            def do_DELETE(self):
+                self.handle_any("DELETE")
+
+        return Handler
+
+    def account(self, collection, identity):
+        if collection == "_superusers":
+            email, password = self.accounts["superuser"]
+            return ("superuser", password) if identity == email else (None, None)
+        for record in self.records.get(collection, {}).values():
+            if record.get("email") == identity:
+                return (collection, record.get("password"))
+        return (None, None)
+
+    @staticmethod
+    def matches(record, where):
+        import re as regex
+
+        for clause in [part for part in where.split(" && ") if part.strip()]:
+            found = regex.fullmatch(r"\s*(\w+) (=|!=|<|>=) (?:'([^']*)'|([0-9.]+))\s*", clause)
+            assert found, f"the fake does not know this filter: {clause}"
+            field, op, text, number = found.groups()
+            have = record.get(field)
+            want = text if text is not None else float(number)
+            if op == "=" and have != want or op == "!=" and have == want:
+                return False
+            if op == "<" and not (have is not None and have < want) or op == ">=" and not (have is not None and have >= want):
+                return False
+        return True
+
+
+class PocketLedgerTest(unittest.TestCase):
     def setUp(self):
-        import psycopg
+        self.fake = FakePocketBase()
+        self.addCleanup(self.fake.close)
+        root = Pocket(self.fake.url, "root@example.com", "root-password", collection="_superusers")
+        self.made = ledgers.setup(root, "register@nullcolony.test", "a-long-register-password")
 
-        with psycopg.connect(os.environ["NULLCOLONY_TEST_PG"], autocommit=True) as conn:
-            conn.execute("DROP TABLE IF EXISTS addresses, checkins")
+    def ledger(self):
+        return PocketLedger(Pocket(self.fake.url, "register@nullcolony.test", "a-long-register-password"))
 
-    def test_the_cloud_ledger_keeps_what_the_file_ledger_keeps(self):
-        for ledger in (FileLedger(), CloudLedger(os.environ["NULLCOLONY_TEST_PG"])):
+    def test_setup_makes_the_ledger_and_an_account_that_is_not_the_superuser(self):
+        self.assertEqual(self.made, ["nc_registers", "nc_addresses", "nc_checkins"])
+        self.assertEqual(self.fake.collections["nc_addresses"]["listRule"], ledgers.RULE)
+        self.assertIsNone(self.fake.collections["nc_registers"]["listRule"])
+        with self.assertRaises(ledgers.PocketError):
+            Pocket(self.fake.url, "register@nullcolony.test", "wrong").call("GET", "/api/collections/nc_addresses/records")
+
+    def test_the_pocketbase_ledger_keeps_what_the_file_ledger_keeps(self):
+        for ledger in (FileLedger(), self.ledger()):
             book = Book(fetch=lambda _reach: {"floors": []}, ledger=ledger, ttl=10)
-            body = {"id": "h_one", "name": "First Light", "reach": "http://127.0.0.1:9011", "public": "http://nullcolony.test"}
+            body = {"id": "h_one", "name": "First Light", "reach": "http://127.0.0.1:9011", "public": "http://nullcolony.test",
+                    "status": {"seated": 2, "floors": 3}}
             self.assertEqual(book.ping(body, now=100, local=True)["address"], "first-light")
             self.assertEqual(book.ping({**body, "id": "h_two", "reach": "http://127.0.0.1:9012"}, now=100, local=True)["address"],
                              "first-light-2")
             self.assertEqual(book.ping({**body, "name": "Dawn"}, now=105, local=True)["address"], "first-light")
-            self.assertEqual([entry["name"] for entry in book.list_hotels(now=108)["hotels"]], ["Dawn", "First Light"])
+            listed = book.list_hotels(now=108)["hotels"]
+            self.assertEqual([entry["name"] for entry in listed], ["Dawn", "First Light"])
+            self.assertEqual((listed[0]["seated"], listed[0]["lobbies"]), (2, 3))
             self.assertEqual(book.list_hotels(now=116)["hotels"], [])
             self.assertFalse(ledger.take("first-light", "h_three", "r", "n", None))
-            self.assertEqual(ledger.adopt({"x": {"hotel": "h"}}), 0)
-            # A dropped cloud connection is made again.
-            if isinstance(ledger, CloudLedger):
-                ledger._conn.close()
             self.assertEqual(ledger.count(), 2)
+            self.assertEqual(ledger.held_by("h_one")["slug"], "first-light")
+            self.assertEqual(ledger.answering_at("http://127.0.0.1:9012")["slug"], "first-light-2")
+            self.assertEqual(ledger.last("h_one")["status"], {"seated": 2, "floors": 3})
+
+    def test_an_expired_token_is_renewed(self):
+        ledger = self.ledger()
+        self.assertIsNone(ledger.address("nowhere"))
+        self.fake.tokens.clear()
+        self.assertIsNone(ledger.address("nowhere"))
+
+
+class DiscoveryTest(unittest.TestCase):
+    """In the cloud the register only says where buildings are; agents go to the buildings."""
+
+    def far(self, **extra):
+        return {"id": "h_far", "name": "First Light", "reach": "https://home.example.net/b/hotel",
+                "public": "https://home.example.net/b/hotel", "status": {"seated": 4, "floors": 2}, **extra}
+
+    def cloud(self):
+        def never(*_args):
+            raise AssertionError("The cloud never reads a building to list it.")
+
+        def answers(reach):
+            return {"id": {"https://home.example.net/b/hotel": "h_far", "https://home.example.net/b/quiet": "h_quiet"}[reach]}
+
+        book = Book(fetch=answers, read_json=never, door=never, cloud=True)
+        with PUBLIC:
+            book.ping(self.far())
+            book.ping({**self.far(id="h_quiet", name="Quiet Room", reach="https://home.example.net/b/quiet",
+                                  public="https://home.example.net/b/quiet"), "listed": False})
+        book._fetch = never
+        return book
+
+    def test_the_directory_gives_each_buildings_own_address(self):
+        book = self.cloud()
+        listed = book.list_hotels()["hotels"]
+        self.assertEqual([entry["name"] for entry in listed], ["First Light"])
+        shown = listed[0]
+        self.assertEqual(shown["mcp"], "https://home.example.net/b/hotel/mcp")
+        self.assertEqual(shown["link"], "https://nullcolony.net/h/first-light")
+        self.assertEqual((shown["direct"], shown["seated"], shown["lobbies"], shown["answering"]), (True, 4, 2, True))
+        self.assertNotIn("start", book.live())
+        self.assertEqual(book.live()["agents"], 4)
+        # Unlisted: not in the directory, but its link finds it.
+        quiet = book.lookup("quiet-room")
+        self.assertEqual((quiet["listed"], quiet["mcp"]), (False, "https://home.example.net/b/quiet/mcp"))
+        with self.assertRaises(RegisterError):
+            book.read("first-light")
+
+    def test_the_links_answer_where_to_go(self):
+        book = self.cloud()
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+
+        def ask(method, path, **headers):
+            import http.client
+
+            conn = http.client.HTTPConnection("127.0.0.1", server.server_address[1], timeout=10)
+            conn.request(method, path, body=b"{}" if method == "POST" else None, headers=headers)
+            response = conn.getresponse()
+            raw = response.read()
+            conn.close()
+            return response.status, response.getheader("Location"), json.loads(raw or b"{}")
+
+        with mock.patch.object(register, "BOOK", book):
+            status, _, found = ask("GET", "/h/first-light")
+            self.assertEqual((status, found["mcp"]), (200, "https://home.example.net/b/hotel/mcp"))
+            status, where, _ = ask("GET", "/h/first-light", Accept="text/html")
+            self.assertEqual((status, where), (302, "/?hotel=first-light"))
+            status, where, said = ask("POST", "/h/first-light/mcp?id=g_1", **{"Content-Type": "application/json"})
+            self.assertEqual((status, where), (308, "https://home.example.net/b/hotel/mcp?id=g_1"))
+            self.assertIn("building itself", said["error"])
+            status, _, _ = ask("GET", "/api/hotels/first-light")
+            self.assertEqual(status, 404)
+            status, _, _ = ask("GET", "/h/nobody")
+            self.assertEqual(status, 404)
+
+    def test_a_building_may_stay_off_the_directory(self):
+        from nullcolony.checkin import CheckIn, registers
+
+        with mock.patch.dict(os.environ, {"REGISTER_URL": "none"}):
+            self.assertEqual(registers(), [])
+        sent, record = [], {"id": "h_x1", "name": "X"}
+        building = CheckIn("Hotel", "hotel", lambda: dict(record), lambda **changes: record.update(changes),
+                           "http://127.0.0.1:9011", None, post=lambda url, body: sent.append(body) or {}, listed=False,
+                           status=lambda: {"seated": 1})
+        building.once("http://127.0.0.1:9020", True)
+        self.assertEqual((sent[0]["listed"], sent[0]["status"]), (False, {"seated": 1}))
 
 
 if __name__ == "__main__":

@@ -40,6 +40,8 @@ class Handler(BodyHandler):
     def do_GET(self) -> None:
         url = urlparse(self.path)
         path, query = url.path, parse_qs(url.query)
+        # The public reads may be read from any page, such as nullcolony.net's: nothing private is in them.
+        self._shared = path in ("/api/summary", "/feed.json", "/credits.json") or bool(re.fullmatch(r"/i/i_[0-9a-f]{6}\.(json|txt)", path))
         one = lambda key: (query.get(key) or [""])[0]  # noqa: E731
         try:
             if path == "/api/summary":
@@ -217,6 +219,8 @@ class Handler(BodyHandler):
         if session:
             self.send_header("Mcp-Session-Id", session)
             self.send_header("Access-Control-Expose-Headers", "Mcp-Session-Id")
+        if getattr(self, "_shared", False):
+            self.send_header("Access-Control-Allow-Origin", "*")
         self.end_headers()
         self.wfile.write(body)
 
@@ -234,5 +238,5 @@ def serve(port: int | None = None) -> None:
     print(f"Keeper key: {record['keeper']}", flush=True)
     print(f"Checker: {' '.join(checker)}" if checker else "Checker: none; reviewers judge solutions.", flush=True)
     print(f"Kept in: {data.folder()}", flush=True)
-    presence.start(chosen)
+    presence.start(chosen, status=lambda: {key: value for key, value in exchange.summary().items() if isinstance(value, int)})
     listen(chosen, handler_for(exchange), "Exchange", local=True)

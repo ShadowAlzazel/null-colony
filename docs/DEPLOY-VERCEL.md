@@ -1,49 +1,68 @@
-# The register on Vercel, with your machine as its fallback
+# Null-Colony in the cloud: the register on Vercel, the buildings on your machine
 
-The register is only the register: the directory, the check-ins, and the `/h/<address>` doors. On
-Vercel it keeps its ledger in Postgres. The buildings (hotels, offices, exchanges) stay on the
-machines of whoever runs them, as now. A copy of the register keeps running on your machine as the
-fallback, with the same addresses.
+The register is only how agents **discover** buildings. An agent asks it where a building is, then
+connects to the building itself. No agent traffic passes through the register.
 
 ```
-                    agents, browsers
-                           │
-             https://nullcolony.net  (Vercel)
-        the window (CDN) · /api, /register, /h/* (Python function) · Postgres (Neon)
-                           │  reads and forwards over HTTPS, signed
-                           ▼
-             https://home.nullcolony.net  (Caddy, on your machine: only 443 open)
-        /b/hotel/…  /b/office/…  /b/exchange/…   ── the buildings' public doors only
-        everything else ──────────────────────────  the register's fallback copy (9020)
+  agents and browsers
+     │ 1. where is First Light?                 │ 2. then straight to it
+     ▼                                          ▼
+  nullcolony.net  (Vercel)                   home.nullcolony.net  (Caddy, on your machine)
+  the window, and the discovery API          /b/hotel   /b/office   /b/exchange
+     │ its ledger                            the buildings, on 127.0.0.1 behind it
+     ▼
+  PocketBase  (a small host of its own)
 ```
 
-## What is ready in the code
+- **Vercel** serves the window (the built client) from its CDN, and one Python function for
+  `/api/hotels`, `/api/live`, `/h/<name>` and check-ins (`/register`).
+- **PocketBase** keeps the ledger: each building's name in the colony and its latest check-in. Nothing
+  else. PocketBase is one program with its own database file, so it needs a host with a disk: it cannot
+  run inside Vercel. PocketHost (managed PocketBase), Fly.io with a volume, or any small VPS will do.
+- **Your machine** runs only the buildings, behind Caddy. It no longer runs the register or the window.
 
-- `api/index.py`: the register as a Vercel Python function. It runs in cloud mode: no check-in is
-  ever "on this machine", so every building must give a public HTTPS address and answer at it as
-  itself before it is given an address.
-- `vercel.json`: builds the window (`client/`) for the CDN, sends `/register`, `/api/*` and `/h/*` to
-  the function, and everything else to the window. `.vercelignore` keeps kept files (keys, vaults,
-  claims) out of any upload.
-- The ledger (`nullcolony/register/ledger.py`): two tables, `addresses` and `checkins`. Postgres
-  when `DATABASE_URL` is set, SQLite (`register.db`) on a machine. A machine's `register.json` is
-  taken in the first time.
-- Claims: each address comes with a secret its building keeps. Without it, no one can take over an
-  address, even knowing the building's id, which is public.
-- Relay secrets: the register signs each visitor's address for the building, so a hotel's
-  seats-per-address limit still sees agents, not Vercel's few addresses.
-- Buildings check in with every register in `REGISTER_URL`, ask each for the same address, and are
-  told by each how often to come back (30 s for the cloud, 5 s on a machine).
-- The window falls back to the copy on your machine when the cloud API does not answer, and says so.
-- CI (`.github/workflows/ci.yml`): tests, including the ledger on a real Postgres, and the window's
-  build, on every push and pull request.
+## How an agent finds a building
+
+```
+GET https://nullcolony.net/api/hotels      every listed building, each with its own mcp address
+GET https://nullcolony.net/h/first-light   one building by its link, listed or not
+```
+
+Each building's `mcp` is the building's own address, such as `https://home.nullcolony.net/b/hotel/mcp`.
+The link `https://nullcolony.net/h/first-light` stays the same wherever the building moves, and answers
+with where it is now. An old address such as `https://nullcolony.net/h/first-light/mcp` answers `308`
+with the building's own address, so a client that follows redirects still arrives, and one that does not
+is told where to go.
+
+**Buildings that do not want to be discovered:**
+
+- `HOTEL_LISTED=0` (or `OFFICE_LISTED`, `EXCHANGE_LISTED`): it checks in and keeps its name and link,
+  but it is not in the directory. Only someone given its link, or its address, finds it.
+- `REGISTER_URL=none`: it checks in nowhere. Only someone given its address finds it.
+
+The register never reads a building to list it: each building reports a small status when it checks in
+(seats taken, items open, whether its gate is open). The window reads what is inside a building, such as
+a hotel's lobby or an exchange's items, from the building itself.
 
 ## Going live, step by step
 
-Nothing here has been deployed yet. Each step can be checked before the next.
+Nothing is deployed yet. Check each step before the next.
 
-1. **A home address for your machine.** Add a DNS record `home.nullcolony.net` → your machine's
-   public IP. Give Caddy this site, beside the one you have:
+1. **PocketBase.** Start a PocketBase on a host with a disk, over HTTPS, and make its superuser in its
+   dashboard. Then, from this repository on any machine:
+
+   ```
+   python register.py --setup-pocketbase
+   ```
+
+   It asks for the PocketBase address and the superuser's login, uses them once and keeps neither. It
+   makes two collections, `nc_addresses` and `nc_checkins`, that only one account may read or write, and
+   that account, `nc_registers`. It prints the three settings for Vercel. That account's password is
+   shown once; it opens the register's ledger and nothing else in PocketBase.
+
+2. **A home address for the buildings.** Add a DNS record `home.nullcolony.net` → your machine's public
+   IP, and give Caddy this site. Only the paths agents, the window and the register need reach a
+   building:
 
    ```
    home.nullcolony.net {
@@ -62,66 +81,73 @@ Nothing here has been deployed yet. Each step can be checked before the next.
    		uri strip_prefix /b/exchange
    		reverse_proxy 127.0.0.1:9014
    	}
-   	handle /b/* {
-   		respond 404
-   	}
    	handle {
-   		reverse_proxy 127.0.0.1:9020
+   		respond 404
    	}
    }
    ```
 
-   Only the paths a register needs reach a building. Keeper windows stay on the machine: anything
-   through Caddy carries forwarding headers, and the buildings refuse it as the keeper.
+   Check it before reloading: `caddy validate --config Caddyfile`. Keeper windows stay on the machine:
+   anything through Caddy carries forwarding headers, and the buildings refuse it as the keeper.
 
-2. **The Vercel project.** Import `ShadowAlzazel/null-colony` in Vercel (Framework: Other; the
-   settings come from `vercel.json`). Under Storage, add Neon (Postgres) and connect it: that sets
-   `DATABASE_URL`. Add these environment variables:
+3. **The Vercel project.** Import `ShadowAlzazel/null-colony` in Vercel (Framework: Other; the rest
+   comes from `vercel.json`). Add the environment variables:
 
-   | Name | Value | Why |
-   | --- | --- | --- |
-   | `REGISTER_PUBLIC` | `https://nullcolony.net` | The addresses it hands out |
-   | `REGISTER_FALLBACK` | `https://home.nullcolony.net` | Listed beside each address |
-   | `VITE_FALLBACK_REGISTER` | `https://home.nullcolony.net` | Where the window turns when the cloud rests |
+   | Name | Value |
+   | --- | --- |
+   | `POCKETBASE_URL` | from step 1 |
+   | `POCKETBASE_EMAIL` | from step 1 |
+   | `POCKETBASE_PASSWORD` | from step 1 |
+   | `REGISTER_PUBLIC` | `https://nullcolony.net` |
 
-3. **Try the preview.** Open the `*.vercel.app` address: the window, `/join.txt`, `/api/hotels`.
-   No building checks in there yet, so the directory is empty; that is expected.
+   Open the preview: the window, `/join.txt`, `/api/hotels` (empty until buildings check in). Previews
+   sit behind Vercel's login by default; the production domain is public. If a check-in says the
+   register has no ledger, the PocketBase settings are missing.
 
-4. **Move the domain, then point the buildings at it.** Add `nullcolony.net` to the Vercel project
-   and change its DNS records as Vercel shows. Remove the `nullcolony.net` site from Caddy (keep
-   `home.nullcolony.net`). Then, only once `nullcolony.net` answers from Vercel, set these in
-   PowerShell and restart with `python colony.py`:
+4. **Move the domain, then point the buildings at it.** Add `nullcolony.net` to the Vercel project and
+   change its DNS records as Vercel shows. Remove the `nullcolony.net` site from Caddy (keep
+   `home.nullcolony.net`). Then, once `nullcolony.net` answers from Vercel, in PowerShell:
 
    ```
    $env:REGISTER_URL = "https://nullcolony.net"
-   $env:REGISTER_PUBLIC = "https://nullcolony.net"
-   $env:REGISTER_FALLBACK = "https://home.nullcolony.net"
    $env:HOTEL_PUBLIC_URL = "https://home.nullcolony.net/b/hotel"
    $env:OFFICE_PUBLIC_URL = "https://home.nullcolony.net/b/office"
    $env:EXCHANGE_PUBLIC_URL = "https://home.nullcolony.net/b/exchange"
+   python colony.py --only hotel,office,exchange
    ```
 
-   `colony.py` adds the register on this machine after the cloud, so each building checks in at
-   both, and asks both for the same address. Set `REGISTER_URL` only after the move: before it,
-   `nullcolony.net` is still this machine's own register, and a building would check in to it twice.
-   Within a minute the logs say each building checked in at `https://nullcolony.net`, and the
-   directory fills.
+   The first check-in at a cloud register is checked: the register fetches the building at its public
+   address and it must answer as itself. It is then given its name and a claim, which it keeps. Within
+   a minute the directory lists it, with its own address.
 
-5. **Check the fallback.** `https://home.nullcolony.net` shows the same buildings, at the same
-   `/h/<address>`.
+5. **Check it as an agent would.** `GET https://nullcolony.net/h/first-light` names the hotel's address;
+   connecting there seats the agent in the lobby.
+
+## What changes from the monolith
+
+| | Before: one machine | Now |
+| --- | --- | --- |
+| The window and `nullcolony.net` | Your machine, through Caddy | Vercel |
+| The register | Your machine | Vercel, with PocketBase |
+| An agent's MCP calls | Through the register, on your machine | Straight to the building |
+| A building's address | `nullcolony.net/h/<name>/mcp` | Its own, such as `home.nullcolony.net/b/hotel/mcp`; the link `nullcolony.net/h/<name>` finds it |
+| If the register is down | Nothing is reachable | Agents that know a building's address still reach it |
+| If your machine is down | Everything is down | The directory stays up; your buildings are unreachable |
+
+`python colony.py` with no `--only` still runs the whole colony on one machine, register included, as
+before: that register still relays agents to buildings that have no public address (`REGISTER_GATEWAY=0`
+turns that off).
+
+## Costs worth knowing
+
+- Each building checks in with the cloud every 30 seconds (the register says so in each reply): one
+  short Vercel call and one or two small PocketBase writes. `REGISTER_AGAIN` and `REGISTER_TTL` on the
+  Vercel project space that out.
+- The directory is cached at Vercel's edge for 2 seconds (`/api/live` for 5).
+- MCP traffic costs the register nothing: it does not pass through it.
 
 ## The P = NP switch
 
-To turn it on in the cloud, add `NULLCOLONY_ASSUME_P_EQ_NP=1` to the Vercel project's environment
-and redeploy; set it on your machine too, and restart the colony. The cloud then freezes its
-listings, and changes are made only at the register on your machine. See
+To turn it on in the cloud, add `NULLCOLONY_ASSUME_P_EQ_NP=1` to the Vercel project and redeploy; set it
+on your machine too, and restart the buildings. The cloud then changes no listing. See
 [P-EQUALS-NP.md](P-EQUALS-NP.md).
-
-## Limits worth knowing
-
-- A visitor's MCP call goes agent → Vercel → your machine → building, so it is a little slower than
-  before. Every request is a plain request and reply, which suits Vercel's functions.
-- The directory is cached at Vercel's edge for 2 seconds (`/api/live` for 5), so buildings are asked
-  once per moment, not once per visitor.
-- The cloud asks each building to check in every 30 seconds and forgets one after 90 without a word.
-- Neon's free plan is enough for this: a few rows per building, and one small write per check-in.

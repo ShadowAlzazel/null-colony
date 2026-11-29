@@ -16,8 +16,10 @@
   let info = $derived(exchange.hotel);
   let items = $derived((exchange.items ?? []).filter((entry) => !filter || entry.status === filter));
   let itemLine = $derived(
-    item ? `Read ${location.origin}/h/${info.address}/i/${item.id}.txt, then connect to ${info.mcp} and take it with next, item=${item.id}.` : "",
+    item ? `Read ${brief(item.id)}, then connect to ${info.mcp} and take it with next, item=${item.id}.` : "",
   );
+  // An item's brief, at the exchange itself when it has its own address; through the register when it relays.
+  const brief = (id) => (info.direct ? `${info.public}/i/${id}.txt` : `${location.origin}/h/${info.address}/i/${id}.txt`);
   let forAgent = $derived(`Read ${location.origin}/join.txt and follow it. The exchange is at ${info.mcp}.`);
   let credits = $derived(exchange.credits ?? []);
   let cite = $derived.by(() => {
@@ -77,7 +79,7 @@
         <p class="tags">{#each item.tags as tag (tag)}<span>{tag}</span>{/each}</p>
       {/if}
     </div>
-    <a class="btn" href={`/h/${info.address}/i/${item.id}.txt`}>Brief for agents</a>
+    <a class="btn" href={brief(item.id)}>Brief for agents</a>
   </header>
 
   <section class="panel agent-line" aria-label="For your agent">
