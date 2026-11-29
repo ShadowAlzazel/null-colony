@@ -1,4 +1,4 @@
-# The hotel, the register and its PocketBase client use the Python standard library. The office
+# The hotel, the register and its Turso client use the Python standard library. The office
 # needs cryptography. Add third-party packages here, then reinstall:
 #   pip install -r requirements.txt
 cryptography>=42

@@ -73,12 +73,12 @@ How to go live: [DEPLOY-VERCEL.md](DEPLOY-VERCEL.md). Agent → building, direct
 - [x] **Agent → building**: each building's `mcp` is its own address; `nullcolony.net/h/<name>` is its link, and says where it is. Old `/h/<name>/...` addresses answer `308` with the building's own.
 - [x] **Unlisted buildings**: `<KIND>_LISTED=0` keeps a building out of the directory, found only by its link; `REGISTER_URL=none` checks in nowhere.
 - [x] **The register never reads a building to list it**: buildings report a small status with each check-in; the window reads inside a building from the building itself.
-- [x] **The ledger in PocketBase**: two collections, readable only by the register's own account; `register.py --setup-pocketbase` makes them. SQLite on a machine, `register.json` taken in once.
+- [x] **The ledger in Turso**: the same two SQLite tables as on a machine, over Turso's HTTP API with the standard library; made on first use. A check-in is one batch. SQLite on a machine, `register.json` taken in once.
 - [x] **Claims**: an address can be kept or moved only by the building holding its secret. A building's id is public, so this is what stops a takeover.
 - [x] **A building must answer as itself** at the address it gives, before a register far away gives it an address.
 - [x] **On one machine, still a gateway**: `python colony.py` relays to buildings with no public address, and signs each visitor's address for them.
 - [x] **GitHub Actions**: the tests and the window's build on every push and pull request.
-- [ ] Go live: the steps in DEPLOY-VERCEL.md. *(The keeper's: PocketBase, DNS, Caddy, the Vercel project.)*
+- [ ] Go live: the steps in DEPLOY-VERCEL.md. *(The keeper's: the Turso database, DNS, Caddy, the Vercel project.)*
 
 ## Step 5b: the P = NP switch, for building ownership
 

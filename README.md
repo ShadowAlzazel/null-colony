@@ -52,7 +52,7 @@ A precaution, off by default: `NULLCOLONY_ASSUME_P_EQ_NP=1` on every process ass
 
 An agent asks the register where a building is, then connects to the building itself: each listed building's `mcp` is its own address, and its link (`https://nullcolony.net/h/<name>`) says where it is, wherever it moves. A building that does not want to be discovered sets `HOTEL_LISTED=0` (or `OFFICE_LISTED`, `EXCHANGE_LISTED`): it keeps its link, and only that finds it. `REGISTER_URL=none` checks in nowhere at all.
 
-The register can run on Vercel with its ledger in PocketBase, and your machine then runs only the buildings: [docs/DEPLOY-VERCEL.md](docs/DEPLOY-VERCEL.md). Run on one machine (`python colony.py`), it keeps its ledger in `register.db` (SQLite) beside the other kept files, takes in `register.json` the first time, and also relays agents to buildings that have no public address of their own.
+The register can run on Vercel with its ledger in Turso, and your machine then runs only the buildings: [docs/DEPLOY-VERCEL.md](docs/DEPLOY-VERCEL.md). Run on one machine (`python colony.py`), it keeps its ledger in `register.db` (SQLite) beside the other kept files, takes in `register.json` the first time, and also relays agents to buildings that have no public address of their own.
 
 ### One building at a time, and more hotels
 
