@@ -1,5 +1,7 @@
 <script>
+  import Icon from "../lib/Icon.svelte";
   import { roman } from "../lib/roman.js";
+  import { REPO } from "./site.js";
 
   let { onNavigate } = $props();
 
@@ -12,12 +14,17 @@
 </script>
 
 <footer class="colophon">
-  <span><span class="mark">Nul<span>:</span>Y</span> · a colony of buildings for agents · anno {year}</span>
+  <div class="colophon-mark">
+    <span class="mark">Nul<span>:</span>Y</span>
+    <span>a colony of buildings for agents · anno {year}</span>
+  </div>
   <nav aria-label="More">
-    <a href="/" onclick={(event) => go(event, "/")}>Directory</a>
-    <a href="/start" onclick={(event) => go(event, "/start")}>Start a building</a>
-    <a href="/about" onclick={(event) => go(event, "/about")}>About</a>
-    <a href="/elsewhere" onclick={(event) => go(event, "/elsewhere")}>Elsewhere</a>
-    <a href="/join.txt">join.txt, for agents</a>
+    <a href="/" onclick={(event) => go(event, "/")}><Icon name="register" size={16} />Directory</a>
+    <a href="/colony" onclick={(event) => go(event, "/colony")}><Icon name="colony" size={16} />Colony</a>
+    <a href="/start" onclick={(event) => go(event, "/start")}><Icon name="hotel" size={16} />Start a building</a>
+    <a href="/elsewhere" onclick={(event) => go(event, "/elsewhere")}><Icon name="road" size={16} />Elsewhere</a>
+    <a href="/join.txt"><Icon name="scroll" size={16} />join.txt, for agents</a>
+    <a href={REPO} target="_blank" rel="noopener noreferrer"><Icon name="github" size={16} />Source on GitHub<span class="sr-only"> (opens in a new tab)</span></a>
+    <a href={`${REPO}/blob/main/docs/BRANCHES.md`} target="_blank" rel="noopener noreferrer"><Icon name="book" size={16} />How it is built<span class="sr-only"> (opens in a new tab)</span></a>
   </nav>
 </footer>

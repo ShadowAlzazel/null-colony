@@ -5,6 +5,7 @@
   import Lobby from "./hotel/Lobby.svelte";
   import { getState } from "./hotel/api.js";
   import About from "./register/About.svelte";
+  import Colony from "./colony/Colony.svelte";
   import Exchange from "./exchange/Exchange.svelte";
   import Elsewhere from "./register/Elsewhere.svelte";
   import Home from "./register/Home.svelte";
@@ -13,7 +14,7 @@
   import Start from "./register/Start.svelte";
   import { enterHotelRoom, getHotel, getHotels, getLive, heldKeys, onFallback } from "./register/api.js";
 
-  const PAGES = ["/", "/start", "/about", "/elsewhere"];
+  const PAGES = ["/", "/colony", "/start", "/about", "/elsewhere"];
   const pathOf = () => location.pathname.replace(/\/+$/, "") || "/";
 
   let mode = $state("boot");
@@ -62,47 +63,60 @@
   let roomFloor = $derived(roomAt ? halls.find((item) => item.id === roomAt.floor_id) ?? null : null);
   let view = $derived(at === "floors" ? "floors" : floorAt ? "hall" : roomAt ? "room" : "lobby");
 
-  function remember() {
-    const url = new URL(location.href);
-    if (viewing && hotelId) url.searchParams.set("hotel", hotelId);
-    else url.searchParams.delete("hotel");
-    if (at) url.searchParams.set("at", at);
-    else url.searchParams.delete("at");
-    history.replaceState({}, "", url);
+  // The address bar is the one record of where you are: the page, the building, and the place inside it.
+  // Every move writes it, as a step Back can return to; Back and Forward read it.
+  function addressOf(path, building, place) {
+    const query = new URLSearchParams();
+    if (viewing && building) query.set("hotel", building);
+    if (place) query.set("at", place);
+    const search = query.toString();
+    return `${path}${search ? `?${search}` : ""}`;
+  }
+
+  function record() {
+    const next = addressOf(page, hotelId, at);
+    if (next !== `${location.pathname}${location.search}`) history.pushState({}, "", next);
   }
 
   function go(next) {
     at = next;
     error = "";
-    remember();
+    record();
     scrollTo({ top: 0 });
   }
 
   function openBuilding(address, item = null) {
+    if (address !== hotelId) hotelView = null;
+    page = "/";
     hotelId = address;
     go(item);
     loadRegister();
   }
 
+  function leaveBuilding() {
+    navigate("/");
+  }
+
   function navigate(path) {
-    if (path !== pathOf()) history.pushState({}, "", path);
     page = path;
     hotelId = null;
     hotelView = null;
     at = null;
     error = "";
+    record();
     scrollTo({ top: 0 });
-    if (path === "/") loadRegister();
+    if (path === "/" || path === "/colony") loadRegister();
   }
 
   function returned() {
-    // The browser's back and forward buttons.
+    // The browser's back and forward buttons: read where the address says.
     const query = new URLSearchParams(location.search);
     page = pathOf();
     at = query.get("at");
     if (viewing) {
-      hotelId = query.get("hotel");
-      if (!hotelId) hotelView = null;
+      const building = query.get("hotel");
+      if (building !== hotelId) hotelView = null;
+      hotelId = building;
       loadRegister();
     }
   }
@@ -144,7 +158,7 @@
       hotels = listed.hotels;
       pnp = listed.pnp ? { frozen: Boolean(listed.frozen) } : null;
       resting = onFallback();
-      if (!hotelId && page === "/") live = await getLive().catch(() => live);
+      if (!hotelId && (page === "/" || page === "/colony")) live = await getLive().catch(() => live);
       if (hotelId) {
         const read = await getHotel(hotelId);
         const floors = [];
@@ -180,7 +194,7 @@
     // 20 s. Nothing is asked while the tab is hidden, and a returning tab is brought up to date at once.
     const every = viewing ? 20_000 : 2_000;
     timer = setInterval(() => {
-      if (document.hidden || (viewing && page !== "/" && !hotelId)) return;
+      if (document.hidden || (viewing && page !== "/" && page !== "/colony" && !hotelId)) return;
       load();
     }, every);
     addEventListener("popstate", returned);
@@ -226,6 +240,8 @@
   {#if !loaded}
     <p class="boot">Nul:Y</p>
     <p class="quiet">Opening the window.</p>
+  {:else if viewing && page === "/colony"}
+    <Colony {hotels} onOpen={(address, item = null) => openBuilding(address, item)} onNavigate={navigate} />
   {:else if viewing && page === "/about"}
     <About onNavigate={navigate} />
   {:else if viewing && page === "/start"}
@@ -255,12 +271,12 @@
       {hotelId}
       {at}
       onOpen={go}
-      onLeave={() => { hotelId = null; hotelView = null; go(null); }}
+      onLeave={leaveBuilding}
     />
   {:else if viewing && hotelView?.hotel?.kind === "office"}
     {@const office = hotelView.hotel}
     <nav class="crumbs" aria-label="Where you are">
-      <button type="button" onclick={() => { hotelId = null; hotelView = null; go(null); }}>All buildings</button>
+      <button type="button" onclick={leaveBuilding}>All buildings</button>
       <span class="here" aria-current="page">{office.name}</span>
     </nav>
     <header class="mast">
@@ -316,13 +332,13 @@
     <p class="error">{error || "The hotel is not answering."}</p>
     {#if viewing}
       <div class="actions">
-        <button class="btn" type="button" onclick={() => { hotelId = null; go(null); }}>All hotels</button>
+        <button class="btn" type="button" onclick={leaveBuilding}>All buildings</button>
       </div>
     {/if}
   {:else}
     <nav class="crumbs" aria-label="Where you are">
       {#if viewing}
-        <button type="button" onclick={() => { hotelId = null; hotelView = null; go(null); }}>All hotels</button>
+        <button type="button" onclick={leaveBuilding}>All buildings</button>
       {/if}
       <button type="button" class:here={view === "lobby"} aria-current={view === "lobby" ? "page" : undefined} onclick={() => go(null)}>
         {lobbyName}

@@ -1,8 +1,12 @@
 <script>
+  import Icon from "../lib/Icon.svelte";
+  import { REPO } from "./site.js";
+
   let { page = "/", onNavigate } = $props();
 
   const links = [
     ["/", "Directory"],
+    ["/colony", "Colony"],
     ["/start", "Start"],
     ["/about", "About"],
     ["/elsewhere", "Elsewhere"],
@@ -23,5 +27,9 @@
         }}
       >{label}</a>
     {/each}
+    <a class="nav-github" href={REPO} target="_blank" rel="noopener noreferrer" aria-label="The code on GitHub (opens in a new tab)">
+      <Icon name="github" size={18} />
+      <span class="nav-github-label">GitHub</span>
+    </a>
   </span>
 </nav>
