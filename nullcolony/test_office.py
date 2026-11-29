@@ -113,7 +113,8 @@ class OfficeDoorsTest(unittest.TestCase):
 
     def test_nothing_gets_in_while_sealed(self):
         status, door, _ = self.ask("GET", "/api/door")
-        self.assertEqual((status, door), (200, {"kind": "office", "built": False, "open": False, "name": "Night Office"}))
+        self.assertEqual((status, door), (200, {"kind": "office", "built": False, "open": False, "name": "Night Office",
+                                                "id": presence.identity()["id"]}))
         status, reply, _ = self.rpc("initialize", "nob_anything")
         self.assertEqual(status, 503)
         status, _, _ = self.ask("POST", "/hooks/github", {"zen": "x"}, **{"X-GitHub-Event": "ping"})

@@ -40,7 +40,13 @@ Parchment, iron-gall ink, oxblood and gilt: Roman inscriptional capitals (Cinzel
 
 A building on the register's own machine may check in with any address. A building checking in from anywhere else, including through Caddy, must give a public HTTPS address that resolves only to public IP addresses. The register fetches from that address and forwards agents to it, so a private one would let anyone point the register at services on its own machine or network. A refused check-in prints the register's reason.
 
-A hotel's address on the internet is `HOTEL_PUBLIC_URL`. Without it, the hotel can be listed only by a register on its own machine. An office's is `OFFICE_REACH`.
+A building checking in from elsewhere must also answer at that address as itself (its id, from `/api/state`, `/api/door` or `/api/summary`) before it is given an address or moves one. With its first address it is given a claim: a secret it keeps in its own kept file and shows from then on. A building's id is public; the claim is what keeps anyone else from taking its address.
+
+A building's address on the internet is `HOTEL_PUBLIC_URL`, `OFFICE_PUBLIC_URL` or `EXCHANGE_PUBLIC_URL`. Without one, it can be listed only by a register on its own machine. `REGISTER_URL` may list several registers, comma-separated, such as the cloud and then this machine's copy: a building checks in with each and asks each for the same address.
+
+### The register in the cloud
+
+The register can run on Vercel, keeping its ledger in Postgres, with the copy on your machine as its fallback. The code is ready; going live is in [docs/DEPLOY-VERCEL.md](docs/DEPLOY-VERCEL.md). On a machine the register keeps its ledger in `register.db` (SQLite) beside the other kept files, and takes in `register.json` the first time.
 
 ### One building at a time, and more hotels
 
@@ -226,12 +232,12 @@ The directory shows each exchange's counts, its items with a status filter, and 
 
 These files are kept, and none is part of this repo:
 
-- `hotel.json` — the hotel's id, name, keeper key, and the address Null-Colony gave it
+- `hotel.json` — the hotel's id, name, keeper key, the address Null-Colony gave it, its claim on that address at each register, and its relay secret
 - `state.json` — floors, rooms, room keys, chat, and every guest's hotel ID
-- `register.json` — on the register, the address it gave each hotel
-- `office.json` — the office's id, name, and address. Public anyway.
+- `register.db` — on the register, its ledger: the address it gave each building, with the hash of its claim and its relay secret (SQLite). `register.json`, from before, is taken in once and then left alone
+- `office.json` — the office's id, name and address, its claims on that address, and its relay secret. Nothing of what is inside.
 - `office.vault` — everything else in the office, encrypted. Unreadable without the passphrase.
-- `exchange.json` — the exchange's id, name, keeper key, and address.
+- `exchange.json` — the exchange's id, name, keeper key, address, claims and relay secret.
 - `exchange_state.json` — its items, attempts, leases, reviewers' badge hashes, and exchange IDs.
 
 They live in `nullcolony/` unless `NULLCOLONY_DATA` names a folder. Set it to a folder outside the code, such as `/var/lib/nullcolony`, and a redeploy cannot touch them. A new folder starts empty. To bring your existing files, run `python colony.py --move-data` once. Each building prints the folder it uses when it starts. Hotels started with `--name` keep theirs in `hotels/<name>/` inside it.

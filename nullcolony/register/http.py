@@ -1,36 +1,57 @@
-"""Null-colony process. The register. It does not hold the rooms.
+"""Null-colony process. The register: only the register. It does not hold the rooms.
 
 Browser: /api/hotels, the public window.
-Network: POST /register for check-in, and /h/<hotel>/mcp forwarded to the hotel's one MCP address.
+Network: POST /register for check-in, and /h/<building>/mcp forwarded to the building's one MCP address.
 
-Null-Colony assigns each hotel its address, such as /h/first-light/mcp, the first time it checks
-in. The address is kept in register.json and never changes. A hotel that comes back with a new
-id from the same address, because it lost its hotel.json, is given its old address back.
+Null-Colony assigns each building its address, such as /h/first-light/mcp, the first time it checks in,
+with a claim: a secret the building keeps and shows to keep or move that address. Addresses never
+change. What the register keeps is in its ledger: SQLite on a machine, Postgres in the cloud.
+
+The same register runs in two places. On Vercel (NULLCOLONY_CLOUD=1, or VERCEL=1), where nothing is
+"on this machine", every check-in must come from a public HTTPS address that answers as the building.
+On the owner's machine, as the fallback copy, where buildings beside it check in over loopback.
 """
 
 from __future__ import annotations
 
 import ipaddress
+from collections import deque
 from datetime import datetime
 import json
 import os
 import re
+import secrets
 import socket
 import threading
 import time
 import urllib.error
 import urllib.request
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qsl, urlencode, urlparse
 
-from nullcolony import data
+from nullcolony import data, relay
 from nullcolony.listen import BodyHandler, open_to_all, serve as listen
 from nullcolony.hotel.model import clip
+from nullcolony.register.ledger import FileLedger, Ledger, chosen, hashed
 
 ROOT = Path(__file__).resolve().parents[2]
 DIST = ROOT / "client" / "dist"
 PUBLIC = ROOT / "public"
 TTL = 20
+SLUG = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?")
+NEW_PER_HOUR = 6
+
+
+def in_cloud() -> bool:
+    """Running on Vercel, or told to behave as if: nothing is ever on this machine."""
+    return os.environ.get("NULLCOLONY_CLOUD") == "1" or os.environ.get("VERCEL") == "1"
+
+
+def seconds(name: str, default: int) -> int:
+    try:
+        return max(1, int(os.environ.get(name, default)))
+    except ValueError:
+        return default
 
 MIME = {
     ".html": "text/html; charset=utf-8",
@@ -97,8 +118,12 @@ def address_slug(name: str) -> str:
 
 
 class Book:
-    def __init__(self, ttl: int = TTL, fetch=None, path=None, door=None, read_json=None):
-        self.ttl = ttl
+    def __init__(self, ttl: int | None = None, fetch=None, path=None, door=None, read_json=None,
+                 ledger: Ledger | None = None, cloud: bool = False, again: int | None = None):
+        self.cloud = cloud
+        # How often a building checks in, and how long a check-in counts. The cloud is asked less often.
+        self.again = again or seconds("REGISTER_AGAIN", 30 if cloud else 5)
+        self.ttl = ttl or seconds("REGISTER_TTL", 90 if cloud else TTL)
         self._fetch = fetch or _fetch_state
         self._door = door or _fetch_door
         self._read_json = read_json or _fetch_json
@@ -107,52 +132,107 @@ class Book:
         self._cache: dict[str, tuple[float, dict]] = {}
         self._cache_lock = threading.Lock()
         self._lock = threading.Lock()
-        self.hotels: dict[str, dict] = {}
-        self.path = path
-        self.addresses: dict[str, dict] = {}
-        if path and path.exists():
-            kept = json.loads(path.read_text(encoding="utf-8"))
-            self.addresses = {key: dict(value) for key, value in (kept.get("addresses") or {}).items()}
+        self.ledger = ledger or (chosen(Path(path)) if path else FileLedger())
+        self._new: dict[str, deque] = {}
 
-    def _assign(self, hotel_id: str, name: str, reach: str) -> str:
-        """The hotel's address. Held by its id, or by where it answers if it lost its id."""
-        for slug, held in self.addresses.items():
-            if held["hotel"] == hotel_id:
-                if held.get("reach") != reach:
-                    held["reach"] = reach
-                    self._save()
-                return slug
-        for slug, held in self.addresses.items():
-            if held.get("reach") == reach:
-                held["hotel"] = hotel_id
-                self._save()
-                return slug
-        base = address_slug(name)
-        slug, n = base, 2
-        while slug in self.addresses:
-            slug, n = f"{base}-{n}", n + 1
-        self.addresses[slug] = {"hotel": hotel_id, "reach": reach, "name": name, "since": time.time()}
-        self._save()
-        return slug
+    def _may(self, held: dict, claim: str, local: bool) -> bool:
+        """Who may keep or move an address: a building on this machine, or one that shows its claim.
+        An address from before claims is taken by the first building to come back for it."""
+        if local or not held.get("claim"):
+            return True
+        return bool(claim) and secrets.compare_digest(hashed(claim), held["claim"])
 
-    def _save(self) -> None:
-        if self.path:
-            data.write_json(self.path, {"addresses": self.addresses}, indent=2)
+    def _renew(self, held: dict, claim: str) -> str | None:
+        """A claim for a building that has none that works here: an address from before claims, or a
+        building on this machine that lost its file."""
+        if held.get("claim") and claim and secrets.compare_digest(hashed(claim), held["claim"]):
+            return None
+        fresh = secrets.token_urlsafe(24)
+        self.ledger.move(held["slug"], claim=fresh)
+        return fresh
+
+    def _verify(self, entry: dict) -> None:
+        """A building checking in from elsewhere must answer at its address, as itself. Asked when an
+        address is given or moved, not on every check-in."""
+        try:
+            if entry["kind"] == "office":
+                said = self._door(entry["reach"])
+            elif entry["kind"] == "exchange":
+                said = self._read_json(entry["reach"], "/api/summary")
+            else:
+                said = self._fetch(entry["reach"])
+        except (OSError, urllib.error.URLError, TimeoutError, json.JSONDecodeError, ValueError) as exc:
+            raise RegisterError(
+                f"Null-Colony could not reach the building at {entry['reach']}. Check that it answers there, over HTTPS.", 422
+            ) from exc
+        if not isinstance(said, dict) or said.get("id") != entry["id"]:
+            raise RegisterError("The building answering at that address is not this one.", 409)
+
+    def _gently(self, source: str | None) -> None:
+        """New addresses from one place, a few an hour. Kept in memory: a restart forgives."""
+        if not source:
+            return
+        moment = time.monotonic()
+        with self._lock:
+            held = self._new.setdefault(source, deque())
+            while held and moment - held[0] > 3600:
+                held.popleft()
+            if len(held) >= NEW_PER_HOUR:
+                raise RegisterError("Gently: that is enough new addresses from one place for an hour.", 429)
+            held.append(moment)
+
+    def _assign(self, entry: dict, local: bool, claim: str, wanted: str, source: str | None) -> tuple[str, str | None]:
+        """The building's address, and a new claim if it needs one. Held by its id; or by where it
+        answers, if it lost its id; or a new one: the one it asked for if that is free, as when a
+        fallback register gives the same address as the first, or one made from its name."""
+        hotel_id, reach = entry["id"], entry["reach"]
+        with self._lock:
+            held = self.ledger.held_by(hotel_id)
+        if held:
+            if not self._may(held, claim, local):
+                raise RegisterError(
+                    "That building's address is held under a claim, and this check-in did not show it. A building "
+                    "keeps its claim in its own kept file; check in from the register's machine to be given a new one.",
+                    409,
+                )
+            if held["reach"] != reach:
+                if not local:
+                    self._verify(entry)
+                self.ledger.move(held["slug"], reach=reach)
+            return held["slug"], self._renew(held, claim)
+        at = self.ledger.answering_at(reach)
+        if at and self._may(at, claim, local):
+            if not local:
+                self._verify(entry)
+            self.ledger.move(at["slug"], building=hotel_id)
+            return at["slug"], self._renew(at, claim)
+        if not local:
+            self._verify(entry)
+            self._gently(source)
+        base = address_slug(entry["name"])
+        asked = [wanted] if wanted and SLUG.fullmatch(wanted) else []
+        token = secrets.token_urlsafe(24)
+        for slug in asked + [base] + [f"{base}-{n}" for n in range(2, 1000)]:
+            if self.ledger.take(slug, hotel_id, reach, entry["name"], token):
+                return slug, token
+        raise RegisterError("No address is free for that name.", 503)
 
     def find(self, key: str, now: float | None = None) -> dict | None:
-        """A checked-in hotel by its address or its id."""
+        """A checked-in building by its address or its id."""
         return next((entry for entry in self._fresh(now) if key in (entry["address"], entry["id"])), None)
 
-    def ping(self, body: dict, now: float | None = None, local: bool = False) -> dict:
-        """A building checks in. local is True only for a check-in made on the register's own machine."""
+    def ping(self, body: dict, now: float | None = None, local: bool = False, source: str | None = None) -> dict:
+        """A building checks in. local is True only for a check-in made on the register's own machine,
+        which the cloud never is."""
+        local = local and not self.cloud
         if not isinstance(body, dict):
             raise RegisterError("The body was not a JSON object.")
         hotel_id = str(body.get("id") or "")
         if len(hotel_id) < 4 or len(hotel_id) > 40 or "/" in hotel_id:
-            raise RegisterError("A hotel needs an id.")
+            raise RegisterError("A building needs an id.")
         name = clip(str(body.get("name") or ""), 48)
         if not name:
-            raise RegisterError("A hotel needs a name.")
+            raise RegisterError("A building needs a name.")
         entry = {
             "id": hotel_id,
             "name": name,
@@ -163,18 +243,29 @@ class Book:
         }
         if not local:
             public_reach(entry["reach"])
-        with self._lock:
-            entry["address"] = self._assign(hotel_id, name, entry["reach"])
-            for other_id, other in list(self.hotels.items()):
-                if other["address"] == entry["address"] and other_id != hotel_id:
-                    del self.hotels[other_id]
-            self.hotels[hotel_id] = entry
-        return self._public(entry, lobbies=None, answering=None)
+        claim = str(body.get("claim") or "")[:200]
+        wanted = str(body.get("address") or "")[:40]
+        entry["address"], issued = self._assign(entry, local, claim, wanted, source)
+        # The building's relay secret, kept only once it has shown it may hold the address.
+        secret = str(body.get("relay") or "")
+        if 16 <= len(secret) <= 128 and secret != self.relay_for(entry["address"]):
+            self.ledger.move(entry["address"], relay=secret)
+        self.ledger.check_in(entry)
+        with self._cache_lock:
+            self._cache.clear()
+        shown = self._public(entry, lobbies=None, answering=None)
+        shown["again"] = self.again
+        if issued:
+            shown["claim"] = issued
+        return shown
+
+    def relay_for(self, address: str) -> str | None:
+        held = self.ledger.address(address)
+        return held.get("relay") if held else None
 
     def _fresh(self, now: float | None = None) -> list[dict]:
         moment = time.time() if now is None else now
-        with self._lock:
-            return [dict(entry) for entry in self.hotels.values() if moment - entry["seen"] <= self.ttl]
+        return self.ledger.seen_since(moment - self.ttl)
 
     def _cached(self, key: str, seconds: float, make, now: float | None) -> dict:
         if now is not None:
@@ -324,6 +415,9 @@ class Book:
             "mcp": grok_endpoint(entry["address"]),
             "kind": entry.get("kind", "hotel"),
         }
+        fallback = fallback_endpoint(entry["address"])
+        if fallback:
+            shown["fallback"] = fallback
         if lobbies is not None:
             shown["lobbies"] = lobbies
         if answering is not None:
@@ -334,6 +428,27 @@ class Book:
 def grok_endpoint(address: str) -> str:
     base = os.environ.get("REGISTER_PUBLIC", "https://nullcolony.net").rstrip("/")
     return f"{base}/h/{address}/mcp"
+
+
+def fallback_endpoint(address: str) -> str | None:
+    """The same address at the fallback register, when there is one: the owner's own machine."""
+    base = os.environ.get("REGISTER_FALLBACK", "").strip().rstrip("/")
+    return f"{base}/h/{address}/mcp" if base else None
+
+
+_checked: dict[str, float] = {}
+
+
+def guard(reach: str) -> None:
+    """In the cloud, look again before every request: a name that resolved to a public address at
+    check-in must not have been moved onto a private one since. Remembered for a minute."""
+    if not in_cloud():
+        return
+    host = urlparse(reach).hostname or ""
+    if time.monotonic() - _checked.get(host, -1e9) < 60:
+        return
+    public_reach(reach)
+    _checked[host] = time.monotonic()
 
 
 def _floor_count(state: dict) -> int:
@@ -382,6 +497,7 @@ def _stamp(value) -> float:
 
 def _fetch_json(reach: str, path: str) -> dict:
     """A building's public JSON, such as an exchange's summary or feed."""
+    guard(reach)
     request = urllib.request.Request(f"{reach}{path}", headers={"accept": "application/json", **VIA})
     with urllib.request.urlopen(request, timeout=5) as response:
         found = json.loads(response.read().decode("utf-8"))
@@ -392,6 +508,7 @@ def _fetch_json(reach: str, path: str) -> dict:
 
 def _fetch_door(reach: str) -> dict:
     """An office's door: its name, and whether its gate is open. Nothing else is asked."""
+    guard(reach)
     request = urllib.request.Request(f"{reach}/api/door", headers={"accept": "application/json", **VIA})
     with urllib.request.urlopen(request, timeout=5) as response:
         door = json.loads(response.read().decode("utf-8"))
@@ -401,6 +518,7 @@ def _fetch_door(reach: str) -> dict:
 
 
 def _fetch_state(reach: str) -> dict:
+    guard(reach)
     request = urllib.request.Request(
         f"{reach}/api/state",
         headers={"accept": "application/json", **VIA},
@@ -412,7 +530,8 @@ def _fetch_state(reach: str) -> dict:
     return data
 
 
-BOOK = Book(path=data.path("register.json"))
+# On a machine: SQLite beside the other kept files. In the cloud: Postgres, from DATABASE_URL.
+BOOK = Book(ledger=chosen(None if in_cloud() else data.path("register.json")), cloud=in_cloud())
 
 
 class Handler(BodyHandler):
@@ -423,18 +542,31 @@ class Handler(BodyHandler):
     def do_OPTIONS(self) -> None:
         self._send(204, b"", "text/plain")
 
+    def _where(self) -> tuple[str, str]:
+        """The path and query asked for. On Vercel, a rewrite may hand the function /api/index with the
+        path asked for in __path; that is taken out again before anything is passed on."""
+        url = urlparse(self.path)
+        if url.path.rstrip("/") == "/api/index":
+            pairs = parse_qsl(url.query, keep_blank_values=True)
+            asked = next((value for key, value in pairs if key == "__path"), "")
+            if asked.startswith("/"):
+                return asked, urlencode([(key, value) for key, value in pairs if key != "__path"])
+        return url.path, url.query
+
     def do_GET(self) -> None:
-        path = urlparse(self.path).path
+        path = self._where()[0]
         parts = [part for part in path.split("/") if part]
         try:
+            # The directory is read by many, and changes by the second: in the cloud, the CDN keeps each
+            # answer a moment, so the buildings are asked once per moment, whichever function answers.
             if parts == ["api", "hotels"]:
-                self._json(200, BOOK.list_hotels())
+                self._json(200, BOOK.list_hotels(), shared=2)
                 return
             if parts == ["api", "live"]:
-                self._json(200, BOOK.live())
+                self._json(200, BOOK.live(), shared=5)
                 return
             if len(parts) == 3 and parts[:2] == ["api", "hotels"]:
-                self._json(200, BOOK.read(parts[2]))
+                self._json(200, BOOK.read(parts[2]), shared=2)
                 return
             if len(parts) == 5 and parts[:2] == ["api", "hotels"] and parts[3] == "items":
                 self._json(200, BOOK.item(parts[2], parts[4]))
@@ -459,7 +591,7 @@ class Handler(BodyHandler):
         self._file(path)
 
     def do_POST(self) -> None:
-        path = urlparse(self.path).path
+        path = self._where()[0]
         parts = [part for part in path.split("/") if part]
         target = mcp_target(parts)
         if target:
@@ -477,14 +609,15 @@ class Handler(BodyHandler):
             return
         try:
             body = json.loads((self.raw_body() or b"{}").decode("utf-8"))
-            self._json(200, BOOK.ping(body, local=self._here()))
+            source = (self.headers.get("X-Forwarded-For") or "").split(",")[0].strip() or self.client_address[0]
+            self._json(200, BOOK.ping(body, local=self._here(), source=source))
         except RegisterError as exc:
             self._json(exc.status, {"error": str(exc)})
         except json.JSONDecodeError:
             self._json(400, {"error": "The body was not JSON."})
 
     def do_DELETE(self) -> None:
-        parts = [part for part in urlparse(self.path).path.split("/") if part]
+        parts = [part for part in self._where()[0].split("/") if part]
         target = mcp_target(parts)
         if not target:
             self._json(404, {"error": "Not found"})
@@ -492,7 +625,10 @@ class Handler(BodyHandler):
         self._forward(target, "DELETE")
 
     def _here(self) -> bool:
-        """Made on this machine, not passed on by Caddy or anything else."""
+        """Made on this machine, not passed on by Caddy or anything else. Never, in the cloud: there the
+        function is reached over loopback by the platform itself."""
+        if BOOK.cloud or in_cloud():
+            return False
         try:
             address = ipaddress.ip_address(self.client_address[0])
         except ValueError:
@@ -514,7 +650,12 @@ class Handler(BodyHandler):
             self._json(413, {"error": "That message is too large."})
             return
         payload = self.raw_body() if method == "POST" else None
-        query = urlparse(self.path).query
+        query = self._where()[1]
+        try:
+            guard(found["reach"])
+        except RegisterError:
+            self._json(502, {"error": "The building's address no longer points to the internet."})
+            return
         target = f"{found['reach']}{path}"
         if query:
             target = f"{target}?{query}"
@@ -526,9 +667,13 @@ class Handler(BodyHandler):
             value = self.headers.get(key)
             if value:
                 request.add_header(key, value)
-        # Caddy says who connected. Pass that on, so the hotel knows its guests apart.
+        # Who connected: Vercel or Caddy says so in X-Forwarded-For. Passed on, and signed with the
+        # building's relay secret, so the building can believe it even through another proxy.
         forwarded = self.headers.get("X-Forwarded-For") or self.client_address[0]
         request.add_header("X-Forwarded-For", forwarded)
+        client = forwarded.split(",")[0].strip()
+        for key, value in relay.headers(BOOK.relay_for(found["address"]), client, method, path).items():
+            request.add_header(key, value)
         try:
             with urllib.request.urlopen(request, timeout=20) as response:
                 status, body, headers = response.status, response.read(), response.headers
@@ -551,6 +696,11 @@ class Handler(BodyHandler):
             self._json(400, {"error": "The body was not JSON."})
             return
         key = str(body.get("key") or "").strip()
+        try:
+            guard(found["reach"])
+        except RegisterError:
+            self._json(502, {"error": "The hotel's address no longer points to the internet."})
+            return
         request = urllib.request.Request(
             f"{found['reach']}/api/enter",
             data=json.dumps({"key": key}).encode("utf-8"),
@@ -596,15 +746,18 @@ class Handler(BodyHandler):
             return
         self._send(200, file.read_bytes(), MIME.get(file.suffix, "application/octet-stream"))
 
-    def _json(self, status: int, payload) -> None:
+    def _json(self, status: int, payload, shared: int = 0) -> None:
         body = json.dumps(payload).encode("utf-8")
-        self._send(status, body, "application/json; charset=utf-8")
+        self._send(status, body, "application/json; charset=utf-8", shared=shared)
 
-    def _send(self, status: int, body: bytes, content_type: str, session: str | None = None) -> None:
+    def _send(self, status: int, body: bytes, content_type: str, session: str | None = None, shared: int = 0) -> None:
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-cache")
+        if shared and status == 200 and in_cloud():
+            self.send_header("Cache-Control", f"public, max-age=0, s-maxage={shared}, stale-while-revalidate={shared * 5}")
+        else:
+            self.send_header("Cache-Control", "no-cache")
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Headers", "Content-Type, Accept, Mcp-Session-Id, Authorization")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")

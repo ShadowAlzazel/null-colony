@@ -6,14 +6,11 @@ import json
 import os
 import secrets
 import threading
-import time
-import urllib.error
-import urllib.request
 
 from nullcolony import data
+from nullcolony.checkin import CheckIn, reason  # noqa: F401  (reason is used by the other buildings)
 from nullcolony.hotel.model import clip
 
-REGISTER = "https://nullcolony.net"
 NAME = "First Light"
 
 # The identity is read once and kept here. It is written only when it changes, whole, so a
@@ -82,58 +79,11 @@ def rename(name: str) -> dict:
     return _keep(name=renamed)
 
 
-def announce(port: int) -> None:
-    record = identity()
-    register = os.environ.get("REGISTER_URL", REGISTER).rstrip("/")
-    # Its address on the internet, if it has one. Without, only a register on this machine can list it.
-    public = os.environ.get("HOTEL_PUBLIC_URL", f"http://127.0.0.1:{port}").rstrip("/")
-    reach = os.environ.get("HOTEL_REACH", public).rstrip("/")
-    body = json.dumps(
-        {"id": record["id"], "name": record["name"], "reach": reach, "public": public}
-    ).encode("utf-8")
-    request = urllib.request.Request(
-        f"{register}/register",
-        data=body,
-        headers={"content-type": "application/json"},
-        method="POST",
-    )
-    with urllib.request.urlopen(request, timeout=8) as response:
-        reply = json.loads(response.read().decode("utf-8") or "{}")
-    # Null-Colony assigns the address. The hotel keeps what it was given.
-    address = reply.get("mcp") if isinstance(reply, dict) else None
-    if isinstance(address, str) and address and address != record.get("mcp"):
-        _keep(mcp=address)
-        print(f"Null-Colony address: {address}", flush=True)
-
-
-def reason(exc: Exception) -> str:
-    """Why a check-in failed, in the register's own words when it gave any."""
-    if isinstance(exc, urllib.error.HTTPError):
-        try:
-            said = json.loads(exc.read().decode("utf-8")).get("error")
-        except (OSError, ValueError, AttributeError):
-            said = None
-        if said:
-            return f"{said} (HTTP {exc.code})"
-    return str(exc).strip() or exc.__class__.__name__
-
-
 def start(port: int) -> None:
-    last_error = ""
-
-    def loop() -> None:
-        nonlocal last_error
-        while True:
-            try:
-                announce(port)
-                if last_error:
-                    print("Hotel checked in.", flush=True)
-                    last_error = ""
-            except (OSError, urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
-                message = reason(exc)
-                if message != last_error:
-                    print(f"Hotel check-in failed: {message}", flush=True)
-                    last_error = message
-            time.sleep(5)
-
-    threading.Thread(target=loop, name="hotel-ping", daemon=True).start()
+    """Check in with every register, the cloud first. A register on this machine reaches the hotel on
+    loopback; any other needs HOTEL_PUBLIC_URL."""
+    CheckIn(
+        "Hotel", "hotel", identity, _keep,
+        local_reach=os.environ.get("HOTEL_REACH") or f"http://127.0.0.1:{port}",
+        public_url=os.environ.get("HOTEL_PUBLIC_URL"),
+    ).start()

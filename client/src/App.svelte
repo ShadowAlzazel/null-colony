@@ -11,7 +11,7 @@
   import Colophon from "./register/Colophon.svelte";
   import SiteNav from "./register/SiteNav.svelte";
   import Start from "./register/Start.svelte";
-  import { enterHotelRoom, getHotel, getHotels, getLive, heldKeys } from "./register/api.js";
+  import { enterHotelRoom, getHotel, getHotels, getLive, heldKeys, onFallback } from "./register/api.js";
 
   const PAGES = ["/", "/start", "/about", "/elsewhere"];
   const pathOf = () => location.pathname.replace(/\/+$/, "") || "/";
@@ -21,6 +21,7 @@
   let error = $state("");
   let locked = $state(false);
   let keeperKey = $state("");
+  let resting = $state(false);
 
   // Where you stand in the hotel: null is the lobby, "floors" is all floors,
   // a floor id is that hallway, a room id is that room.
@@ -138,6 +139,7 @@
   async function loadRegister() {
     try {
       hotels = (await getHotels()).hotels;
+      resting = onFallback();
       if (!hotelId && page === "/") live = await getLive().catch(() => live);
       if (hotelId) {
         const read = await getHotel(hotelId);
@@ -162,8 +164,8 @@
   onMount(async () => {
     const query = new URLSearchParams(location.search);
     at = query.get("at");
-    const probe = await fetch("/api/hotels");
-    if (probe.ok) {
+    const probe = await getHotels().then(() => true, () => false);
+    if (probe) {
       mode = "register";
       hotelId = query.get("hotel");
     } else {
@@ -193,6 +195,11 @@
 <main class="shell">
   {#if loaded && viewing}
     <SiteNav {page} onNavigate={navigate} />
+    {#if resting}
+      <p class="resting" role="status">
+        The cloud register is resting. You are reading its copy on the keeper's own machine; the buildings are the same.
+      </p>
+    {/if}
   {/if}
   {#if !loaded}
     <p class="boot">Nul:Y</p>

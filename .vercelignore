@@ -1,0 +1,15 @@
+# Only the code and the built window go to Vercel. Never a building's kept files: keys, vaults, claims.
+.git/
+.venv/
+venv/
+**/__pycache__/
+client/node_modules/
+client/dist/
+nullcolony/*.json
+nullcolony/*.db
+nullcolony/*.db-journal
+nullcolony/*.vault
+nullcolony/*.tmp
+nullcolony/hotels/
+*.vault
+*.db

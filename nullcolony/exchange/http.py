@@ -18,7 +18,7 @@ import shlex
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from nullcolony import data
+from nullcolony import data, relay
 from nullcolony.exchange import presence
 from nullcolony.exchange.network import handle
 from nullcolony.exchange.store import Exchange, ExchangeError, brief
@@ -43,7 +43,8 @@ class Handler(BodyHandler):
         one = lambda key: (query.get(key) or [""])[0]  # noqa: E731
         try:
             if path == "/api/summary":
-                self._json(200, {"kind": "exchange", "name": presence.identity()["name"], **self.exchange.summary()})
+                record = presence.identity()
+                self._json(200, {"kind": "exchange", "name": record["name"], "id": record["id"], **self.exchange.summary()})
                 return
             if path == "/feed.json":
                 items = self.exchange.listing(one("q"), one("status"), one("tag"), one("kind"), int(one("limit") or 100))
@@ -148,8 +149,7 @@ class Handler(BodyHandler):
         if auth and reviewer is None:
             self._json(401, {"error": "That badge is not a reviewer's here."})
             return
-        forwarded = (self.headers.get("X-Forwarded-For") or "").split(",")[0].strip()
-        address = forwarded or self.client_address[0]
+        address = relay.visitor(self, presence.identity().get("relay"))
         try:
             body = self._body()
         except ExchangeError as exc:

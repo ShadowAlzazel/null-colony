@@ -14,7 +14,7 @@ import os
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from nullcolony import data
+from nullcolony import data, relay
 from nullcolony.listen import BodyHandler, made_here, open_to_all, serve as listen
 from nullcolony.hotel.network import handle_hotel
 from nullcolony.hotel.presence import identity, lobby_name, rename as rename_hotel, start as start_presence
@@ -64,6 +64,8 @@ class Handler(BodyHandler):
         if path == "/api/state":
             body = STORE.snapshot()
             body["hotel"] = identity()["name"]
+            # Its id, so a register can tell that the building at this address is the one checking in.
+            body["id"] = identity()["id"]
             self._json(200, body)
             return
         if path == "/api/rooms":
@@ -250,9 +252,8 @@ class Handler(BodyHandler):
         self._json(404, {"error": "Not found"})
 
     def _caller(self) -> str:
-        """Where a guest connects from. Through Caddy and the register, that is X-Forwarded-For."""
-        forwarded = (self.headers.get("X-Forwarded-For") or "").split(",")[0].strip()
-        return forwarded or self.client_address[0]
+        """Where a guest connects from: the register's signed word for it, or else X-Forwarded-For."""
+        return relay.visitor(self, identity().get("relay"))
 
     def _hotel_id(self) -> str:
         query = parse_qs(urlparse(self.path).query)

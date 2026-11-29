@@ -34,7 +34,10 @@ def environment(buildings: list[str]) -> dict:
     """When the colony runs together, the buildings find the register and each other on this machine."""
     env = dict(os.environ, PYTHONUNBUFFERED="1")
     if "register" in buildings:
-        env.setdefault("REGISTER_URL", f"http://127.0.0.1:{preflight.port('register')}")
+        # The register on this machine is added to any set already: the cloud first, this copy as its fallback.
+        here = f"http://127.0.0.1:{preflight.port('register')}"
+        listed = [part.strip() for part in env.get("REGISTER_URL", "").split(",") if part.strip()]
+        env["REGISTER_URL"] = ",".join(listed + ([here] if here not in listed else []))
     env.setdefault("HOTEL_REACH", f"http://127.0.0.1:{preflight.port('hotel')}")
     return env
 
