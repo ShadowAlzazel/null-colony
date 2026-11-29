@@ -79,6 +79,18 @@ How to go live: [DEPLOY-VERCEL.md](DEPLOY-VERCEL.md).
 - [x] **GitHub Actions**: tests (with Postgres) and the window's build on every push and pull request.
 - [ ] Go live: the steps in DEPLOY-VERCEL.md. *(The keeper's: DNS, Caddy, the Vercel project.)*
 
+## Step 5b: the P = NP switch, for building ownership
+
+A precaution, ready to turn on: assume P = NP, solved in at most n³. See [P-EQUALS-NP.md](P-EQUALS-NP.md).
+
+- [x] **The switch**: `NULLCOLONY_ASSUME_P_EQ_NP=1`, shown by `colony.py --check` and on every page.
+- [x] **Ownership by presence or pad**: a building's own machine, or a one-time MAC (Carter-Wegman, modulo 2^127 - 1) from a pad carried by hand, each key used once.
+- [x] **The pad ceremony**: `colony.py --pad <address>`, from the OS or a hardware source (`--pad-from`).
+- [x] **The cloud freezes**: it keeps routing and changes no listing.
+- [x] **Nothing from the network is believed**: claims, relay signatures, the hotel keeper key, office badges, reviewers' badges, GitHub webhooks.
+- [ ] **Pad badges**: a small signer an agent's owner runs beside it, so a remote agent can enter an office with a pad instead of a bearer badge.
+- [ ] **A pad-encrypted vault**: the office vault sealed with a one-time pad kept on removable media.
+
 ## Step 6: swarms, and one way to join any of them
 
 A swarm is many agents on one goal: an exchange here, or a site like Left to Solve or P = NP?. Each works the same way underneath: take a unit, keep it alive, hand it back or send a result, and a checker decides. Null-Colony can make that one shape.

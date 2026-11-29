@@ -29,7 +29,7 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urlparse
 
-from nullcolony import data, relay
+from nullcolony import data, pnp, relay
 from nullcolony.listen import BodyHandler, open_to_all, serve as listen
 from nullcolony.hotel.model import clip
 from nullcolony.register.ledger import FileLedger, Ledger, chosen, hashed
@@ -119,8 +119,13 @@ def address_slug(name: str) -> str:
 
 class Book:
     def __init__(self, ttl: int | None = None, fetch=None, path=None, door=None, read_json=None,
-                 ledger: Ledger | None = None, cloud: bool = False, again: int | None = None):
+                 ledger: Ledger | None = None, cloud: bool = False, again: int | None = None,
+                 pads: Path | None = None, assume_p_eq_np: bool | None = None):
         self.cloud = cloud
+        # The P = NP switch (nullcolony/pnp.py). Pads for buildings elsewhere live in pads/<address>.pad;
+        # the cloud has none, and cannot be given any without a network.
+        self.pads = None if cloud else (Path(pads) if pads else None)
+        self._assume = assume_p_eq_np
         # How often a building checks in, and how long a check-in counts. The cloud is asked less often.
         self.again = again or seconds("REGISTER_AGAIN", 30 if cloud else 5)
         self.ttl = ttl or seconds("REGISTER_TTL", 90 if cloud else TTL)
@@ -217,6 +222,38 @@ class Book:
                 return slug, token
         raise RegisterError("No address is free for that name.", 503)
 
+    @property
+    def pnp(self) -> bool:
+        return pnp.on() if self._assume is None else self._assume
+
+    def _pad(self, address: str) -> pnp.Pad | None:
+        if self.pads is None or not SLUG.fullmatch(address or ""):
+            return None
+        pad = pnp.Pad(self.pads / f"{address}.pad")
+        return pad if pad.exists() else None
+
+    def _proven(self, entry: dict, body: dict) -> tuple[bool, str | None]:
+        """Under the P = NP switch, for a check-in from elsewhere: (False, address) when it changes
+        nothing, which refreshes the listing and no more; (True, address) when it changes ownership
+        and carries a MAC from the building's pad. Anything else is refused."""
+        held = self.ledger.held_by(entry["id"])
+        last = self.ledger.last(entry["id"])
+        if held and last and held["reach"] == entry["reach"] and all(last[key] == entry[key] for key in ("name", "kind", "public")):
+            return False, held["slug"]
+        address = held["slug"] if held else (str(body.get("address") or "") or address_slug(entry["name"]))
+        if self.cloud:
+            raise RegisterError(pnp.SAID + " This register is in the cloud, where no pad can be carried, so it changes "
+                                "no listing: change it at the register on the keeper's machine.", 403)
+        pad = self._pad(address)
+        if pad is None:
+            raise RegisterError(pnp.SAID + f" No pad is held here for {address}.", 403)
+        other = self.ledger.address(address)
+        if other and other["building"] != entry["id"] and other["reach"] != entry["reach"]:
+            raise RegisterError(f"{address} is held by another building.", 409)
+        if not pad.accept(body):
+            raise RegisterError(pnp.SAID + " The pad's MAC did not match, or that part of the pad was used before.", 401)
+        return True, address
+
     def find(self, key: str, now: float | None = None) -> dict | None:
         """A checked-in building by its address or its id."""
         return next((entry for entry in self._fresh(now) if key in (entry["address"], entry["id"])), None)
@@ -245,10 +282,20 @@ class Book:
             public_reach(entry["reach"])
         claim = str(body.get("claim") or "")[:200]
         wanted = str(body.get("address") or "")[:40]
-        entry["address"], issued = self._assign(entry, local, claim, wanted, source)
-        # The building's relay secret, kept only once it has shown it may hold the address.
+        if self.pnp and not local:
+            # Under the P = NP switch no claim is believed: it crossed a network. A pad proves the owner.
+            proven, address = self._proven(entry, body)
+            if proven:
+                entry["address"], _issued = self._assign(entry, True, "", address, source)
+            else:
+                entry["address"] = address
+            issued = None
+        else:
+            entry["address"], issued = self._assign(entry, local, claim, wanted, source)
+        # The building's relay secret, kept only once it has shown it may hold the address. Under the
+        # switch a secret sent over a network proves nothing, and an HMAC can be forged: none is kept.
         secret = str(body.get("relay") or "")
-        if 16 <= len(secret) <= 128 and secret != self.relay_for(entry["address"]):
+        if not self.pnp and 16 <= len(secret) <= 128 and secret != self.relay_for(entry["address"]):
             self.ledger.move(entry["address"], relay=secret)
         self.ledger.check_in(entry)
         with self._cache_lock:
@@ -309,7 +356,12 @@ class Book:
             "open": counts("open") + counts("held"),
             "solved": counts("solved"),
             "start": start[:START_ITEMS],
+            **self.switch(),
         }
+
+    def switch(self) -> dict:
+        """Said with the directory when the P = NP switch is on, so the window can say so."""
+        return {"pnp": True, "frozen": self.cloud} if self.pnp else {}
 
     def _list_hotels(self, now: float | None = None) -> dict:
         hotels = []
@@ -333,7 +385,7 @@ class Book:
             if answering:
                 shown["seated"] = seated
             hotels.append(shown)
-        return {"hotels": hotels}
+        return {"hotels": hotels, **self.switch()}
 
     def read(self, hotel_id: str, now: float | None = None) -> dict:
         found = self.find(hotel_id, now)
@@ -531,7 +583,8 @@ def _fetch_state(reach: str) -> dict:
 
 
 # On a machine: SQLite beside the other kept files. In the cloud: Postgres, from DATABASE_URL.
-BOOK = Book(ledger=chosen(None if in_cloud() else data.path("register.json")), cloud=in_cloud())
+BOOK = Book(ledger=chosen(None if in_cloud() else data.path("register.json")), cloud=in_cloud(),
+            pads=None if in_cloud() else pnp.pads(data.folder()) / "register")
 
 
 class Handler(BodyHandler):

@@ -17,7 +17,7 @@ import os
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from nullcolony import data
+from nullcolony import data, pnp
 from nullcolony.listen import BodyHandler, made_here, serve as listen
 from nullcolony.office import github, presence, work
 from nullcolony.office.network import handle
@@ -166,6 +166,11 @@ class Handler(BodyHandler):
         if not self.office.is_open:
             self._json(503, {"error": CLOSED})
             return None
+        if pnp.on() and not made_here(self):
+            # Under the P = NP switch, a badge sent over a network can be read on the way, and so can
+            # everything the office would answer. The office admits badges only on this machine.
+            self._json(401, {"error": f"{PRIVATE} {pnp.SAID}"})
+            return None
         auth = self.headers.get("Authorization") or ""
         token = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
         badge = self.office.holder(token)
@@ -200,6 +205,10 @@ class Handler(BodyHandler):
 
     def _github(self) -> None:
         """GitHub's one door. Public, so that GitHub can reach it; it takes only signed events."""
+        if pnp.on():
+            # A webhook's signature is an HMAC: under the P = NP switch, anyone could make one.
+            self._json(403, {"error": "GitHub events are not taken while the P = NP switch is on: their signatures can be forged."})
+            return
         if not self.office.is_open:
             self._json(503, {"error": CLOSED})
             return

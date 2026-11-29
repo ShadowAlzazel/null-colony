@@ -23,7 +23,7 @@ import threading
 import time
 from pathlib import Path
 
-from nullcolony import data, preflight
+from nullcolony import data, pnp, preflight
 
 ROOT = Path(__file__).resolve().parent
 SCRIPTS = {"register": "register.py", "hotel": "serve.py", "office": "office.py", "exchange": "exchange.py"}
@@ -96,12 +96,35 @@ def stop_on_signals() -> None:
             signal.signal(getattr(signal, name), stop)
 
 
+def make_pad(address: str, megabytes: int, source: str | None = None) -> int:
+    """The keeper makes a pad, on the register's machine, for a building that checks in from elsewhere."""
+    name = pnp.pad_name(address)
+    target = pnp.pads(data.folder()) / "register" / f"{name}.pad"
+    try:
+        pnp.make(target, max(1, megabytes) << 20, Path(source) if source else None)
+    except (FileExistsError, OSError, ValueError) as exc:
+        print(exc, flush=True)
+        return 1
+    print(f"Made {target}: {max(1, megabytes)} MB, enough for {(max(1, megabytes) << 20) // pnp.KEY_BYTES:,} proven changes.", flush=True)
+    print("Copy it by hand, never over a network: on a USB stick, to the building's machine, as", flush=True)
+    print("    <its data folder>/pads/<this register's host name>.pad   (for example pads/home.nullcolony.net.pad)", flush=True)
+    print("Copy only the .pad file. Each side keeps its own mark of what it has used.", flush=True)
+    print(f"The building must check in as {name}: its name, or the address it was given before.", flush=True)
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run the null-colony register, hotel, office and exchange together.")
     parser.add_argument("--check", action="store_true", help="only check that everything is ready")
     parser.add_argument("--only", default="", help="comma-separated: register, hotel, office, exchange")
     parser.add_argument("--move-data", action="store_true", help="copy kept files from nullcolony/ into NULLCOLONY_DATA")
+    parser.add_argument("--pad", metavar="ADDRESS",
+                        help="make a one-time pad for a building elsewhere, for the P = NP switch, then carry it there by hand")
+    parser.add_argument("--pad-mb", type=int, default=1, help="the pad's size in megabytes (32 bytes per proven change)")
+    parser.add_argument("--pad-from", metavar="SOURCE", help="take the pad's bytes from a hardware random device or file")
     args = parser.parse_args()
+    if args.pad:
+        return make_pad(args.pad, args.pad_mb, args.pad_from)
     if args.move_data:
         try:
             moved = data.move()

@@ -7,7 +7,7 @@ import os
 import secrets
 import threading
 
-from nullcolony import data
+from nullcolony import data, pnp
 from nullcolony.checkin import CheckIn, reason  # noqa: F401  (reason is used by the other buildings)
 from nullcolony.hotel.model import clip
 
@@ -86,4 +86,5 @@ def start(port: int) -> None:
         "Hotel", "hotel", identity, _keep,
         local_reach=os.environ.get("HOTEL_REACH") or f"http://127.0.0.1:{port}",
         public_url=os.environ.get("HOTEL_PUBLIC_URL"),
+        pads=pnp.pads(data.folder()),
     ).start()

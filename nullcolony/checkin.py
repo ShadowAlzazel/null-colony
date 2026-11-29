@@ -22,9 +22,11 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from pathlib import Path
 from typing import Callable
 from urllib.parse import urlparse
 
+from nullcolony import pnp
 from nullcolony.relay import new_secret
 
 REGISTER = "https://nullcolony.net"
@@ -64,7 +66,7 @@ def reason(exc: Exception) -> str:
 
 class CheckIn:
     def __init__(self, label: str, kind: str, identity: Callable[[], dict], keep: Callable[..., object],
-                 local_reach: str, public_url: str | None, post=None):
+                 local_reach: str, public_url: str | None, post=None, pads: Path | None = None):
         self.label = label
         self.kind = kind
         self.identity = identity
@@ -73,6 +75,10 @@ class CheckIn:
         self.public_url = (public_url or "").strip().rstrip("/") or None
         self._post = post or _post
         self._said: dict[str, str] = {}
+        # Under the P = NP switch: pads/<register host>.pad, carried here by hand, and the last body
+        # each register accepted, so only a change spends the pad.
+        self.pads = Path(pads) if pads else None
+        self._accepted: dict[str, dict] = {}
 
     def body_for(self, register: str) -> dict | None:
         record = self.identity()
@@ -85,6 +91,9 @@ class CheckIn:
         body = {"id": record["id"], "name": record["name"], "reach": reach, "public": public}
         if self.kind != "hotel":
             body["kind"] = self.kind
+        if pnp.on():
+            # Nothing secret goes over a network: under the switch it proves nothing, and anyone may read it.
+            return body
         if not record.get("relay"):
             # The secret registers sign visitors with. Made once; the same for every register.
             self.keep(relay=new_secret())
@@ -104,7 +113,15 @@ class CheckIn:
             self._say(register, f"{self.label} skips {register}: set {self.kind.upper()}_PUBLIC_URL to its public "
                                 "HTTPS address to be listed there.")
             return 300
-        reply = self._post(f"{register}/register", body)
+        if pnp.on() and not on_this_machine(register) and body != self._accepted.get(register):
+            pad = self.pad_for(register)
+            if pad is not None:
+                body = pad.sign(body)
+        try:
+            reply = self._post(f"{register}/register", body)
+        except FAILED:
+            self._accepted.pop(register, None)
+            raise
         if not isinstance(reply, dict):
             raise ValueError("The register's reply was not an object.")
         record = self.identity()
@@ -121,12 +138,22 @@ class CheckIn:
             print(f"Null-Colony address: {mcp}", flush=True)
         if changes:
             self.keep(**changes)
+        if pnp.on():
+            # What was just accepted, as it will be sent next time (with the address it was given), so a
+            # check-in that changes nothing spends no pad.
+            self._accepted[register] = self.body_for(register)
         if self._said.pop(register, None):
             print(f"{self.label} checked in at {register}.", flush=True)
         try:
             return max(5, min(300, int(reply.get("again") or 5)))
         except (TypeError, ValueError):
             return 5
+
+    def pad_for(self, register: str) -> pnp.Pad | None:
+        if self.pads is None:
+            return None
+        pad = pnp.Pad(self.pads / f"{pnp.pad_name(urlparse(register).hostname or register)}.pad")
+        return pad if pad.exists() else None
 
     def _say(self, register: str, message: str) -> None:
         if self._said.get(register) != message:

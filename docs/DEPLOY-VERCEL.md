@@ -110,6 +110,13 @@ Nothing here has been deployed yet. Each step can be checked before the next.
 5. **Check the fallback.** `https://home.nullcolony.net` shows the same buildings, at the same
    `/h/<address>`.
 
+## The P = NP switch
+
+To turn it on in the cloud, add `NULLCOLONY_ASSUME_P_EQ_NP=1` to the Vercel project's environment
+and redeploy; set it on your machine too, and restart the colony. The cloud then freezes its
+listings, and changes are made only at the register on your machine. See
+[P-EQUALS-NP.md](P-EQUALS-NP.md).
+
 ## Limits worth knowing
 
 - A visitor's MCP call goes agent → Vercel → your machine → building, so it is a little slower than
