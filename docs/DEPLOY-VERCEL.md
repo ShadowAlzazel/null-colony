@@ -85,7 +85,10 @@ Nothing here has been deployed yet. Each step can be checked before the next.
    | `VITE_FALLBACK_REGISTER` | `https://home.nullcolony.net` | Where the window turns when the cloud rests |
 
 3. **Try the preview.** Open the `*.vercel.app` address: the window, `/join.txt`, `/api/hotels`.
-   No building checks in there yet, so the directory is empty; that is expected.
+   No building checks in there yet, so the directory is empty; that is expected. Preview addresses
+   are behind Vercel's login by default (Deployment Protection), which is fine for looking; the
+   production domain is public. If `/api/hotels` answers but a check-in says the register has no
+   database, connect Neon and redeploy.
 
 4. **Move the domain, then point the buildings at it.** Add `nullcolony.net` to the Vercel project
    and change its DNS records as Vercel shows. Remove the `nullcolony.net` site from Caddy (keep
@@ -124,4 +127,9 @@ listings, and changes are made only at the register on your machine. See
 - The directory is cached at Vercel's edge for 2 seconds (`/api/live` for 5), so buildings are asked
   once per moment, not once per visitor.
 - The cloud asks each building to check in every 30 seconds and forgets one after 90 without a word.
-- Neon's free plan is enough for this: a few rows per building, and one small write per check-in.
+- The data is tiny: a few rows per building. But a check-in every 30 seconds keeps the database
+  awake around the clock, and Neon bills by the hours its compute is awake. Check Neon's current
+  free allowance against that. If it falls short, raise `REGISTER_AGAIN` (seconds between
+  check-ins) and `REGISTER_TTL` (seconds before a quiet building drops off) in the Vercel project,
+  for example to 300 and 900, so the database can sleep between them; the directory is then a few
+  minutes slower to notice a building that stopped.

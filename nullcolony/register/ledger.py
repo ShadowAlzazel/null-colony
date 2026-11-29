@@ -201,7 +201,9 @@ class CloudLedger(Ledger):
     def _connect(self):
         import psycopg
 
-        return psycopg.connect(self.url, connect_timeout=8)
+        # No server-side prepared statements: Neon's pooled address hands each transaction to any
+        # connection behind it, where a statement prepared on another would not be found.
+        return psycopg.connect(self.url, connect_timeout=8, prepare_threshold=None)
 
 
 def cloud_url() -> str:

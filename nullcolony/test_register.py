@@ -211,6 +211,13 @@ class ClaimTest(unittest.TestCase):
             cloud.ping(local, local=True)
         self.assertIn("HTTPS", str(refused.exception))
 
+    def test_a_cloud_register_without_a_database_says_so(self):
+        cloud = Book(cloud=True, needs_database=True)
+        with self.assertRaises(RegisterError) as caught:
+            cloud.ping({"id": "h_far", "name": "Far", "reach": "https://far.example.com", "public": "https://far.example.com"})
+        self.assertEqual(caught.exception.status, 503)
+        self.assertIn("DATABASE_URL", str(caught.exception))
+
     def test_a_fallback_register_gives_the_same_address(self):
         cloud, home = self.book(), self.book()
         self.far.at.update({"https://other.example.com": "h_other", "https://dawn.example.com": "h_dawn"})

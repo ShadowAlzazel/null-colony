@@ -32,7 +32,7 @@ from urllib.parse import parse_qsl, urlencode, urlparse
 from nullcolony import data, pnp, relay
 from nullcolony.listen import BodyHandler, open_to_all, serve as listen
 from nullcolony.hotel.model import clip
-from nullcolony.register.ledger import FileLedger, Ledger, chosen, hashed
+from nullcolony.register.ledger import FileLedger, Ledger, chosen, cloud_url, hashed
 
 ROOT = Path(__file__).resolve().parents[2]
 DIST = ROOT / "client" / "dist"
@@ -120,8 +120,11 @@ def address_slug(name: str) -> str:
 class Book:
     def __init__(self, ttl: int | None = None, fetch=None, path=None, door=None, read_json=None,
                  ledger: Ledger | None = None, cloud: bool = False, again: int | None = None,
-                 pads: Path | None = None, assume_p_eq_np: bool | None = None):
+                 pads: Path | None = None, assume_p_eq_np: bool | None = None, needs_database: bool = False):
         self.cloud = cloud
+        # In the cloud with no database, a ledger in memory would forget every address between calls,
+        # quietly. Better to refuse check-ins, and say why.
+        self.needs_database = needs_database
         # The P = NP switch (nullcolony/pnp.py). Pads for buildings elsewhere live in pads/<address>.pad;
         # the cloud has none, and cannot be given any without a network.
         self.pads = None if cloud else (Path(pads) if pads else None)
@@ -262,6 +265,9 @@ class Book:
         """A building checks in. local is True only for a check-in made on the register's own machine,
         which the cloud never is."""
         local = local and not self.cloud
+        if self.needs_database:
+            raise RegisterError("This register runs in the cloud with no database to keep its ledger in. Connect "
+                                "Postgres (Neon) to the Vercel project, which sets DATABASE_URL, and redeploy.", 503)
         if not isinstance(body, dict):
             raise RegisterError("The body was not a JSON object.")
         hotel_id = str(body.get("id") or "")
@@ -584,7 +590,8 @@ def _fetch_state(reach: str) -> dict:
 
 # On a machine: SQLite beside the other kept files. In the cloud: Postgres, from DATABASE_URL.
 BOOK = Book(ledger=chosen(None if in_cloud() else data.path("register.json")), cloud=in_cloud(),
-            pads=None if in_cloud() else pnp.pads(data.folder()) / "register")
+            pads=None if in_cloud() else pnp.pads(data.folder()) / "register",
+            needs_database=in_cloud() and not cloud_url())
 
 
 class Handler(BodyHandler):
