@@ -54,7 +54,7 @@ class Handler(BodyHandler):
                 self._json(200, {"office": self._name(), "speak": "POST JSON-RPC. initialize, tools/list, tools/call."})
             return
         if path == "/api/door":
-            self._json(200, {**self.office.door(), "name": self._name()})
+            self._json(200, {**self.office.door(), "name": self._name(), "id": presence.identity()["id"]})
             return
         if not self._local():
             self._nothing()

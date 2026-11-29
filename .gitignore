@@ -14,3 +14,6 @@ nullcolony/office.vault
 nullcolony/hotels/
 nullcolony/exchange.json
 nullcolony/exchange_state.json
+nullcolony/register.db
+nullcolony/register.db-journal
+.vercel/

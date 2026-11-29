@@ -22,14 +22,23 @@ export async function request(path, options = {}) {
   if (key) headers["X-Colony-Key"] = key;
   const keeper = sessionStorage.getItem("nuly.keeper");
   if (keeper) headers["X-Keeper-Key"] = keeper;
-  const response = await fetch(path, {
-    method: options.method || "GET",
-    headers,
-    body: options.body === undefined ? undefined : JSON.stringify(options.body),
-  });
+  let response;
+  try {
+    response = await fetch(path, {
+      method: options.method || "GET",
+      headers,
+      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+    });
+  } catch {
+    const lost = new Error("The colony could not be reached.");
+    lost.status = 0;
+    throw lost;
+  }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(data.error || "The colony process refused that.");
+    const refused = new Error(data.error || "The colony process refused that.");
+    refused.status = response.status;
+    throw refused;
   }
   return data;
 }
