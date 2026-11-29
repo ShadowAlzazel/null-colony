@@ -107,15 +107,17 @@ Nothing is deployed yet. Check each step before the next.
 
 4. **Move the domain, then point the buildings at it.** Add `nullcolony.net` to the Vercel project and
    change its DNS records as Vercel shows. Remove the `nullcolony.net` site from Caddy (keep
-   `home.nullcolony.net`). Then, once `nullcolony.net` answers from Vercel, in PowerShell:
+   `home.nullcolony.net`). Then, once `nullcolony.net` answers from Vercel, pull and start the buildings:
 
    ```
-   $env:REGISTER_URL = "https://nullcolony.net"
-   $env:HOTEL_PUBLIC_URL = "https://home.nullcolony.net/b/hotel"
-   $env:OFFICE_PUBLIC_URL = "https://home.nullcolony.net/b/office"
-   $env:EXCHANGE_PUBLIC_URL = "https://home.nullcolony.net/b/exchange"
-   python colony.py --only hotel,office,exchange
+   git pull
+   python colony.py
    ```
+
+   `colony.toml`, at the top of the repository, holds the settings: check in at `https://nullcolony.net`,
+   each building's public address under `https://home.nullcolony.net/b/…`, and start only the hotel,
+   the office and the exchange. No environment variables to set; one that is set still wins over the
+   file. `python colony.py --check` prints which settings it took from the file.
 
    The first check-in at a cloud register is checked: the register fetches the building at its public
    address and it must answer as itself. It is then given its name and a claim, which it keeps. Within

@@ -23,7 +23,7 @@ import threading
 import time
 from pathlib import Path
 
-from nullcolony import data, pnp, preflight
+from nullcolony import config, data, pnp, preflight
 
 ROOT = Path(__file__).resolve().parent
 SCRIPTS = {"register": "register.py", "hotel": "serve.py", "office": "office.py", "exchange": "exchange.py"}
@@ -123,6 +123,14 @@ def main() -> int:
     parser.add_argument("--pad-mb", type=int, default=1, help="the pad's size in megabytes (32 bytes per proven change)")
     parser.add_argument("--pad-from", metavar="SOURCE", help="take the pad's bytes from a hardware random device or file")
     args = parser.parse_args()
+    # colony.toml first: every building started from here inherits what it sets. The environment wins.
+    try:
+        taken = config.apply()
+    except (config.ConfigError, ValueError) as exc:
+        print(exc, flush=True)
+        return 1
+    if taken:
+        print(f"From {config.where().name}: {', '.join(taken)}.", flush=True)
     if args.pad:
         return make_pad(args.pad, args.pad_mb, args.pad_from)
     if args.move_data:
@@ -133,7 +141,7 @@ def main() -> int:
             return 1
         print(f"Copied {', '.join(moved) or 'nothing'} into {data.folder()}. The originals are still in nullcolony/.", flush=True)
         return 0
-    chosen = [name.strip() for name in args.only.split(",") if name.strip()] or ORDER
+    chosen = [name.strip() for name in args.only.split(",") if name.strip()] or config.only() or ORDER
     unknown = [name for name in chosen if name not in SCRIPTS]
     if unknown:
         parser.error(f"unknown building: {', '.join(unknown)}")

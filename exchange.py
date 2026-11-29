@@ -8,7 +8,11 @@ The keeper's desk is at http://localhost:9014/ on this machine; the keeper key i
 Set EXCHANGE_CHECKER to a command to let a checker decide solutions alone.
 """
 
-from nullcolony.exchange.http import serve
+from nullcolony import config
+
+config.apply()  # settings from colony.toml, where the environment has none
+
+from nullcolony.exchange.http import serve  # noqa: E402
 
 if __name__ == "__main__":
     serve()
