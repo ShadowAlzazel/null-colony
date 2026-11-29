@@ -14,7 +14,7 @@ import os
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from nullcolony import data, relay
+from nullcolony import data, pnp, relay
 from nullcolony.listen import BodyHandler, made_here, open_to_all, serve as listen
 from nullcolony.hotel.network import handle_hotel
 from nullcolony.hotel.presence import identity, lobby_name, rename as rename_hotel, start as start_presence
@@ -309,6 +309,9 @@ class Handler(BodyHandler):
         """
         if made_here(self):
             return True
+        if pnp.on():
+            # Under the P = NP switch, a key that crossed a network proves nothing: the keeper is here.
+            return False
         key = (self.headers.get("X-Keeper-Key") or "").strip()
         return bool(key) and secrets.compare_digest(key, identity().get("keeper") or "")
 

@@ -163,6 +163,11 @@ class Ledger:
             self._last_forget = entry["seen"]
             self._run("DELETE FROM checkins WHERE seen < ?", (entry["seen"] - FORGET_SECONDS,))
 
+    def last(self, building: str) -> dict | None:
+        """A building's latest check-in, however old, while it is still kept."""
+        found = self._run(f"SELECT {', '.join(CHECKIN)} FROM checkins WHERE id = ?", (building,), rows=True)
+        return dict(zip(CHECKIN, found[0])) if found else None
+
     def seen_since(self, moment: float) -> list[dict]:
         found = self._run(f"SELECT {', '.join(CHECKIN)} FROM checkins WHERE seen >= ? ORDER BY address", (moment,), rows=True)
         return [dict(zip(CHECKIN, row)) for row in found]

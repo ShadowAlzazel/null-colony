@@ -15,6 +15,8 @@ import secrets
 import time
 from urllib.parse import urlparse
 
+from nullcolony import pnp
+
 CLIENT, MOMENT, SIGN = "X-Colony-Client", "X-Colony-Time", "X-Colony-Sign"
 WINDOW = 120
 
@@ -29,7 +31,8 @@ def sign(secret: str, client: str, moment: int, method: str, path: str) -> str:
 
 
 def headers(secret: str | None, client: str, method: str, path: str) -> dict:
-    if not secret or not client:
+    # Under the P = NP switch an HMAC can be forged by anyone who has seen a few: none is sent.
+    if not secret or not client or pnp.on():
         return {}
     moment = int(time.time())
     return {CLIENT: client, MOMENT: str(moment), SIGN: sign(secret, client, moment, method, path)}
@@ -38,6 +41,8 @@ def headers(secret: str | None, client: str, method: str, path: str) -> dict:
 def vouched(handler, secret: str | None) -> str | None:
     """The visitor's address, if the register signed it with this building's secret, lately."""
     client, moment, given = (handler.headers.get(name) or "" for name in (CLIENT, MOMENT, SIGN))
+    if pnp.on():
+        return None
     if not (secret and client and moment.isdigit() and given):
         return None
     if abs(time.time() - int(moment)) > WINDOW:

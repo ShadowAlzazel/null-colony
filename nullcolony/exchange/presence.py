@@ -9,7 +9,7 @@ import os
 import secrets
 import threading
 
-from nullcolony import data
+from nullcolony import data, pnp
 from nullcolony.checkin import CheckIn
 
 NAME = "The Exchange"
@@ -51,4 +51,5 @@ def start(port: int) -> None:
         "Exchange", "exchange", identity, _keep,
         local_reach=os.environ.get("EXCHANGE_REACH") or f"http://127.0.0.1:{port}",
         public_url=os.environ.get("EXCHANGE_PUBLIC_URL"),
+        pads=pnp.pads(data.folder()),
     ).start()

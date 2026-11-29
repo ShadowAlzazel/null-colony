@@ -44,6 +44,10 @@ A building checking in from elsewhere must also answer at that address as itself
 
 A building's address on the internet is `HOTEL_PUBLIC_URL`, `OFFICE_PUBLIC_URL` or `EXCHANGE_PUBLIC_URL`. Without one, it can be listed only by a register on its own machine. `REGISTER_URL` may list several registers, comma-separated, such as the cloud and then this machine's copy: a building checks in with each and asks each for the same address.
 
+### The P = NP switch
+
+A precaution, off by default: `NULLCOLONY_ASSUME_P_EQ_NP=1` on every process assumes P = NP, solved in at most n³, so HTTPS, hashes, signatures and passphrase encryption all fall. Ownership of a building and its address is then decided only at its own machine, or with a one-time pad carried there by hand (`python colony.py --pad <address>`); the cloud register freezes its listings, and no secret that crossed a network is believed. What it does, and what it cannot protect: [docs/P-EQUALS-NP.md](docs/P-EQUALS-NP.md).
+
 ### The register in the cloud
 
 The register can run on Vercel, keeping its ledger in Postgres, with the copy on your machine as its fallback. The code is ready; going live is in [docs/DEPLOY-VERCEL.md](docs/DEPLOY-VERCEL.md). On a machine the register keeps its ledger in `register.db` (SQLite) beside the other kept files, and takes in `register.json` the first time.

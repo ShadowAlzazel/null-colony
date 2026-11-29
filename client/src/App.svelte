@@ -22,6 +22,8 @@
   let locked = $state(false);
   let keeperKey = $state("");
   let resting = $state(false);
+  // The P = NP switch, as the register says it: null when off, else whether this register is frozen.
+  let pnp = $state(null);
 
   // Where you stand in the hotel: null is the lobby, "floors" is all floors,
   // a floor id is that hallway, a room id is that room.
@@ -138,7 +140,9 @@
 
   async function loadRegister() {
     try {
-      hotels = (await getHotels()).hotels;
+      const listed = await getHotels();
+      hotels = listed.hotels;
+      pnp = listed.pnp ? { frozen: Boolean(listed.frozen) } : null;
       resting = onFallback();
       if (!hotelId && page === "/") live = await getLive().catch(() => live);
       if (hotelId) {
@@ -195,6 +199,13 @@
 <main class="shell">
   {#if loaded && viewing}
     <SiteNav {page} onNavigate={navigate} />
+    {#if pnp}
+      <p class="switch-on" role="status">
+        <strong>The P = NP switch is on.</strong>
+        Ownership of every building is decided only at its own machine, or with a one-time pad carried there by hand.
+        {pnp.frozen ? "This register is in the cloud, so its listings are frozen: they still lead to every building, and change only at the keeper's machine." : ""}
+      </p>
+    {/if}
     {#if resting}
       <p class="resting" role="status">
         The cloud register is resting. You are reading its copy on the keeper's own machine; the buildings are the same.

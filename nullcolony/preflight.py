@@ -11,7 +11,7 @@ import socket
 import sys
 from pathlib import Path
 
-from nullcolony import data
+from nullcolony import data, pnp
 from nullcolony.listen import _Server, claim, open_to_all
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -74,6 +74,12 @@ def checks(buildings: list[str]) -> list[tuple[bool, str]]:
         found.append((True, f"Kept files go in {folder}"))
     except OSError as exc:
         found.append((False, f"Cannot write kept files in {folder}: {exc}. Set NULLCOLONY_DATA to a folder you own."))
+    if pnp.on():
+        held = sorted(path.name for path in pnp.pads(folder).rglob("*.pad")) if pnp.pads(folder).is_dir() else []
+        found.append((True, "The P = NP switch is ON: ownership is decided only on this machine, or with a one-time pad"
+                            + (f" ({len(held)} pad{'s' if len(held) != 1 else ''} here)" if held else " (no pads here)")))
+    else:
+        found.append((True, f"The P = NP switch is off ({pnp.ENV}=1 turns it on)"))
     if "office" in buildings:
         vault = folder / "office.vault"
         found.append((True, "The office is built; open its gate after each start" if vault.exists() else "The office will be built the first time its gate is opened"))

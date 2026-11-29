@@ -18,7 +18,7 @@ import shlex
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from nullcolony import data, relay
+from nullcolony import data, pnp, relay
 from nullcolony.exchange import presence
 from nullcolony.exchange.network import handle
 from nullcolony.exchange.store import Exchange, ExchangeError, brief
@@ -146,6 +146,10 @@ class Handler(BodyHandler):
         compact = (query.get("compact") or [""])[0].strip().lower() in ("1", "true", "yes")
         auth = self.headers.get("Authorization") or ""
         reviewer = self.exchange.reviewer(auth[7:].strip()) if auth.lower().startswith("bearer ") else None
+        if auth and pnp.on() and not made_here(self):
+            # Under the P = NP switch, a badge sent over a network proves nothing: reviewers judge here.
+            self._json(401, {"error": f"Reviewers' badges are taken only on this machine. {pnp.SAID}"})
+            return
         if auth and reviewer is None:
             self._json(401, {"error": "That badge is not a reviewer's here."})
             return
