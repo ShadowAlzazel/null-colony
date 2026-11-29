@@ -11,7 +11,7 @@ with a claim: a secret the building keeps and shows to keep or move that name. A
 want to be discovered checks in unlisted (only its link finds it), or never checks in at all.
 
 The register runs in two ways:
-  - Discovery only (the cloud: NULLCOLONY_CLOUD=1, or VERCEL=1). It keeps its ledger in PocketBase,
+  - Discovery only (the cloud: NULLCOLONY_CLOUD=1, or VERCEL=1). It keeps its ledger in Turso,
     never reads a building to list it, and passes no traffic: /h/<name>/... answers with where to go.
   - Gateway (a machine running the whole colony, by default). The same, and it also relays agents and
     the window to buildings that have no public address of their own. REGISTER_GATEWAY=0 turns that off.
@@ -281,7 +281,7 @@ class Book:
         local = local and not self.cloud
         if self.needs_database:
             raise RegisterError("This register runs in the cloud with no ledger to keep addresses in. Set "
-                                "POCKETBASE_URL, POCKETBASE_EMAIL and POCKETBASE_PASSWORD on the Vercel project, and redeploy.", 503)
+                                "TURSO_DATABASE_URL and TURSO_AUTH_TOKEN on the Vercel project, and redeploy.", 503)
         if not isinstance(body, dict):
             raise RegisterError("The body was not a JSON object.")
         hotel_id = str(body.get("id") or "")
@@ -672,7 +672,7 @@ def _fetch_state(reach: str) -> dict:
     return data
 
 
-# On a machine: SQLite beside the other kept files. In the cloud: PocketBase, from POCKETBASE_URL.
+# On a machine: SQLite beside the other kept files. In the cloud: Turso, from TURSO_DATABASE_URL.
 BOOK = Book(ledger=chosen(None if in_cloud() else data.path("register.json")), cloud=in_cloud(),
             pads=None if in_cloud() else pnp.pads(data.folder()) / "register",
             needs_database=in_cloud() and not cloud_url())

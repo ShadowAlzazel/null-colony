@@ -1,7 +1,7 @@
 """Null-Colony's register on Vercel: only discovery.
 
 The directory (/api/hotels, /api/live), each building's link (/h/<name>) and check-ins (/register), with
-its ledger in PocketBase (POCKETBASE_URL, POCKETBASE_EMAIL, POCKETBASE_PASSWORD). No agent traffic comes
+its ledger in Turso (TURSO_DATABASE_URL, TURSO_AUTH_TOKEN). No agent traffic comes
 here: agents connect to the buildings themselves, on their owners' machines. The window is the built
 client, served by Vercel's CDN; vercel.json sends /register, /api/* and /h/* here.
 """

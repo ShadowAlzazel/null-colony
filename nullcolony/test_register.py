@@ -15,7 +15,7 @@ from nullcolony.checkin import CheckIn
 from nullcolony.register.http import Book, Handler, RegisterError, mcp_target, public_reach
 from http.server import ThreadingHTTPServer
 from nullcolony.register import ledger as ledgers
-from nullcolony.register.ledger import FileLedger, Pocket, PocketLedger
+from nullcolony.register.ledger import FileLedger, TursoLedger
 
 
 def resolves_to(*addresses):
@@ -218,7 +218,7 @@ class ClaimTest(unittest.TestCase):
         with self.assertRaises(RegisterError) as caught:
             cloud.ping({"id": "h_far", "name": "Far", "reach": "https://far.example.com", "public": "https://far.example.com"})
         self.assertEqual(caught.exception.status, 503)
-        self.assertIn("POCKETBASE_URL", str(caught.exception))
+        self.assertIn("TURSO_DATABASE_URL", str(caught.exception))
 
     def test_a_fallback_register_gives_the_same_address(self):
         cloud, home = self.book(), self.book()
@@ -319,165 +319,93 @@ class CheckInTest(unittest.TestCase):
             self.assertEqual({body["relay"] for _url, body in sent}, {record["relay"]})
 
 
-class FakePocketBase:
-    """A small stand-in for PocketBase's REST API, as its docs describe it (v0.42): enough to test the
-    register's client. It is not PocketBase; the real one is tried against a live instance."""
+class FakeTurso:
+    """A stand-in for Turso's HTTP API (POST /v2/pipeline), as its docs describe it, running the
+    statements on a real SQLite in memory. It is not Turso; the real one is tried against a live database."""
 
-    def __init__(self):
-        self.collections: dict[str, dict] = {}
-        self.records: dict[str, dict[str, dict]] = {}
-        self.accounts = {"superuser": ("root@example.com", "root-password")}
-        self.tokens: dict[str, str] = {}
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), self.handler())
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
-        self.url = f"http://127.0.0.1:{self.server.server_address[1]}"
+    def __init__(self, token="t0ken"):
+        import sqlite3
 
-    def close(self):
-        self.server.shutdown()
-        self.server.server_close()
-
-    def handler(self):
+        self.db = sqlite3.connect(":memory:", check_same_thread=False)
+        self.token = token
+        self.requests = []
         fake = self
         from http.server import BaseHTTPRequestHandler
-        from urllib.parse import parse_qs, urlparse
 
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, *args):
                 return
 
-            def reply(self, status, payload=None):
-                body = json.dumps(payload if payload is not None else {}).encode()
-                self.send_response(status)
-                self.send_header("Content-Type", "application/json")
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
-
-            def body(self):
-                size = int(self.headers.get("Content-Length") or 0)
-                return json.loads(self.rfile.read(size) or b"{}")
-
-            def who(self):
-                return fake.tokens.get(self.headers.get("Authorization") or "")
-
-            def handle_any(self, method):
-                url = urlparse(self.path)
-                parts = [part for part in url.path.split("/") if part]
-                query = {key: values[0] for key, values in parse_qs(url.query).items()}
-                if method == "POST" and len(parts) == 4 and parts[3] == "auth-with-password":
-                    given = self.body()
-                    role, password = fake.account(parts[2], given.get("identity"))
-                    if role and given.get("password") == password:
-                        token = f"t_{len(fake.tokens)}_{role}"
-                        fake.tokens[token] = role
-                        return self.reply(200, {"token": token})
-                    return self.reply(400, {"message": "Failed to authenticate."})
-                who = self.who()
-                if who is None:
-                    return self.reply(401, {"message": "The request requires valid record authorization token."})
-                if parts == ["api", "collections"] and method == "POST":
-                    if who != "superuser":
-                        return self.reply(403, {"message": "Only superusers."})
-                    made = self.body()
-                    fake.collections[made["name"]] = made
-                    fake.records[made["name"]] = {}
-                    return self.reply(200, made)
-                if len(parts) == 3 and method == "GET":
-                    return self.reply(200, fake.collections[parts[2]]) if parts[2] in fake.collections else self.reply(404, {"message": "Missing collection."})
-                name = parts[2]
-                if name not in fake.collections:
-                    return self.reply(404, {"message": "Missing collection."})
-                if who != "superuser" and fake.collections[name].get("listRule") != ledgers.RULE and name != ledgers.REGISTERS:
-                    return self.reply(403, {"message": "Not allowed."})
-                held = fake.records[name]
-                record_id = parts[4] if len(parts) == 5 else None
-                if method == "GET" and record_id:
-                    return self.reply(200, held[record_id]) if record_id in held else self.reply(404, {"message": "Not found."})
-                if method == "GET":
-                    found = [record for record in held.values() if fake.matches(record, query.get("filter", ""))]
-                    key = (query.get("sort") or "").lstrip("-+")
-                    if key:
-                        found.sort(key=lambda record: record.get(key) or 0)
-                    per, page = int(query.get("perPage", 30)), int(query.get("page", 1))
-                    total = -1 if query.get("skipTotal") else len(found)
-                    return self.reply(200, {"page": page, "perPage": per, "totalItems": total,
-                                            "items": found[(page - 1) * per: page * per]})
-                if method == "POST":
-                    record = self.body()
-                    record.setdefault("id", f"r{len(held):014d}")
-                    unique = [field for field in ("slug", "building", "email") if field in record]
-                    if record["id"] in held or any(other.get(field) == record[field] for other in held.values() for field in unique):
-                        return self.reply(400, {"message": "Failed to create record.", "data": {"id": {"code": "validation_not_unique"}}})
-                    held[record["id"]] = record
-                    return self.reply(200, record)
-                if method == "PATCH":
-                    if record_id not in held:
-                        return self.reply(404, {"message": "Not found."})
-                    held[record_id].update(self.body())
-                    return self.reply(200, held[record_id])
-                if method == "DELETE":
-                    held.pop(record_id, None)
-                    return self.reply(204)
-                return self.reply(405)
-
-            def do_GET(self):
-                self.handle_any("GET")
-
             def do_POST(self):
-                self.handle_any("POST")
+                size = int(self.headers.get("Content-Length") or 0)
+                body = json.loads(self.rfile.read(size))
+                if self.path != "/v2/pipeline" or self.headers.get("Authorization") != f"Bearer {fake.token}":
+                    self.send_response(401)
+                    self.end_headers()
+                    return
+                fake.requests.append(body)
+                results = []
+                for request in body["requests"]:
+                    if request["type"] == "close":
+                        results.append({"type": "ok", "response": {"type": "close"}})
+                        continue
+                    args = [fake.decode(arg) for arg in request["stmt"].get("args", [])]
+                    try:
+                        cursor = fake.db.execute(request["stmt"]["sql"], args)
+                        rows = [[fake.encode(value) for value in row] for row in cursor.fetchall()] if cursor.description else []
+                        cols = [{"name": column[0], "decltype": None} for column in cursor.description or []]
+                        fake.db.commit()
+                        results.append({"type": "ok", "response": {"type": "execute", "result": {
+                            "cols": cols, "rows": rows, "affected_row_count": max(cursor.rowcount, 0), "last_insert_rowid": None}}})
+                    except Exception as exc:  # noqa: BLE001
+                        results.append({"type": "error", "error": {"message": str(exc), "code": "SQLITE_ERROR"}})
+                raw = json.dumps({"baton": None, "base_url": None, "results": results}).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
 
-            def do_PATCH(self):
-                self.handle_any("PATCH")
-
-            def do_DELETE(self):
-                self.handle_any("DELETE")
-
-        return Handler
-
-    def account(self, collection, identity):
-        if collection == "_superusers":
-            email, password = self.accounts["superuser"]
-            return ("superuser", password) if identity == email else (None, None)
-        for record in self.records.get(collection, {}).values():
-            if record.get("email") == identity:
-                return (collection, record.get("password"))
-        return (None, None)
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.url = f"http://127.0.0.1:{self.server.server_address[1]}"
 
     @staticmethod
-    def matches(record, where):
-        import re as regex
+    def decode(arg):
+        kind = arg["type"]
+        if kind == "null":
+            return None
+        if kind == "integer":
+            assert isinstance(arg["value"], str), "integers go as strings"
+            return int(arg["value"])
+        if kind == "float":
+            return float(arg["value"])
+        return arg["value"]
 
-        for clause in [part for part in where.split(" && ") if part.strip()]:
-            found = regex.fullmatch(r"\s*(\w+) (=|!=|<|>=) (?:'([^']*)'|([0-9.]+))\s*", clause)
-            assert found, f"the fake does not know this filter: {clause}"
-            field, op, text, number = found.groups()
-            have = record.get(field)
-            want = text if text is not None else float(number)
-            if op == "=" and have != want or op == "!=" and have == want:
-                return False
-            if op == "<" and not (have is not None and have < want) or op == ">=" and not (have is not None and have >= want):
-                return False
-        return True
+    @staticmethod
+    def encode(value):
+        if value is None:
+            return {"type": "null"}
+        if isinstance(value, int):
+            return {"type": "integer", "value": str(value)}
+        if isinstance(value, float):
+            return {"type": "float", "value": value}
+        return {"type": "text", "value": value}
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
 
 
-class PocketLedgerTest(unittest.TestCase):
+class TursoLedgerTest(unittest.TestCase):
     def setUp(self):
-        self.fake = FakePocketBase()
+        self.fake = FakeTurso()
         self.addCleanup(self.fake.close)
-        root = Pocket(self.fake.url, "root@example.com", "root-password", collection="_superusers")
-        self.made = ledgers.setup(root, "register@nullcolony.test", "a-long-register-password")
 
-    def ledger(self):
-        return PocketLedger(Pocket(self.fake.url, "register@nullcolony.test", "a-long-register-password"))
+    def ledger(self, token="t0ken"):
+        return TursoLedger(self.fake.url.replace("http://", "http://"), token)
 
-    def test_setup_makes_the_ledger_and_an_account_that_is_not_the_superuser(self):
-        self.assertEqual(self.made, ["nc_registers", "nc_addresses", "nc_checkins"])
-        self.assertEqual(self.fake.collections["nc_addresses"]["listRule"], ledgers.RULE)
-        self.assertIsNone(self.fake.collections["nc_registers"]["listRule"])
-        with self.assertRaises(ledgers.PocketError):
-            Pocket(self.fake.url, "register@nullcolony.test", "wrong").call("GET", "/api/collections/nc_addresses/records")
-
-    def test_the_pocketbase_ledger_keeps_what_the_file_ledger_keeps(self):
+    def test_the_turso_ledger_keeps_what_the_file_ledger_keeps(self):
         for ledger in (FileLedger(), self.ledger()):
             book = Book(fetch=lambda _reach: {"floors": []}, ledger=ledger, ttl=10)
             body = {"id": "h_one", "name": "First Light", "reach": "http://127.0.0.1:9011", "public": "http://nullcolony.test",
@@ -495,25 +423,37 @@ class PocketLedgerTest(unittest.TestCase):
             self.assertEqual(ledger.held_by("h_one")["slug"], "first-light")
             self.assertEqual(ledger.answering_at("http://127.0.0.1:9012")["slug"], "first-light-2")
             self.assertEqual(ledger.last("h_one")["status"], {"seated": 2, "floors": 3})
+            self.assertEqual(ledger.last("h_one")["seen"], 105.0)
 
-    def test_a_quiet_check_in_makes_few_calls(self):
+    def test_the_url_turso_gives_and_a_wrong_token(self):
+        self.assertEqual(TursoLedger("libsql://colony-shadow.turso.io", "x").url, "https://colony-shadow.turso.io")
+        with self.assertRaises(ledgers.TursoError):
+            self.ledger("wrong").count()
+
+    def test_a_quiet_check_in_is_two_round_trips(self):
         ledger = self.ledger()
         book = Book(fetch=lambda _reach: {"floors": []}, ledger=ledger, ttl=10)
         body = {"id": "h_one", "name": "First Light", "reach": "http://127.0.0.1:9011", "public": "http://nullcolony.test",
                 "relay": "r" * 32}
         body["claim"] = book.ping(body, now=100, local=True)["claim"]
-        calls = []
-        real = ledger.pb.call
-        ledger.pb.call = lambda method, path, *args, **kwargs: calls.append((method, path.split("/")[3])) or real(method, path, *args, **kwargs)
+        before = len(self.fake.requests)
         book.ping(body, now=160, local=True)
-        # One lookup of the building's address, one write of its check-in. No re-reads of what was written.
-        self.assertEqual(calls, [("GET", "nc_addresses"), ("PATCH", "nc_checkins")])
+        sent = self.fake.requests[before:]
+        # One lookup of the building's address; its check-in, written in one batch.
+        self.assertEqual(len(sent), 2)
+        self.assertTrue(sent[0]["requests"][0]["stmt"]["sql"].startswith("SELECT"))
+        self.assertTrue(sent[1]["requests"][0]["stmt"]["sql"].startswith("INSERT INTO checkins"))
+        self.assertEqual(sent[1]["requests"][-1], {"type": "close"})
 
-    def test_an_expired_token_is_renewed(self):
+    def test_an_older_ledger_gains_its_new_columns(self):
+        self.fake.db.execute("CREATE TABLE checkins (id TEXT PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL, reach TEXT NOT NULL,"
+                             " public TEXT NOT NULL, address TEXT NOT NULL, seen DOUBLE PRECISION NOT NULL)")
+        self.fake.db.execute("CREATE TABLE addresses (slug TEXT PRIMARY KEY, building TEXT NOT NULL, reach TEXT NOT NULL,"
+                             " name TEXT NOT NULL, since DOUBLE PRECISION NOT NULL, claim TEXT)")
         ledger = self.ledger()
-        self.assertIsNone(ledger.address("nowhere"))
-        self.fake.tokens.clear()
-        self.assertIsNone(ledger.address("nowhere"))
+        self.assertEqual(ledger.count(), 0)
+        columns = {row[1] for row in self.fake.db.execute("PRAGMA table_info(checkins)")}
+        self.assertTrue({"listed", "status"} <= columns)
 
 
 class DiscoveryTest(unittest.TestCase):
