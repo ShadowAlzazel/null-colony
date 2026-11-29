@@ -1,70 +1,72 @@
 # Branches
 
-Four long-lived branches. Everything else is short-lived: a branch for one change, merged and deleted.
+`main` is the root: everything comes from it. Four long-lived branches; anything else is short-lived,
+merged and deleted.
 
-| Branch | What it is | Who uses it |
+```
+ a short-lived branch ─┐
+                       ▼
+        dev ──────▶ main ──┬──▶ prod     deployed: the website and the register, on Vercel
+                           └──▶ colony   deployed: the buildings, on the keeper's machine
+```
+
+| Branch | What it is | Responsible |
 | --- | --- | --- |
-| `dev` | Where work happens. Changes land here first, directly or from a short-lived branch. | You, and agents working on the code |
-| `main` | What is ready: tested, and safe to release. GitHub's default branch. | Anyone reading or cloning the project |
-| `prod` | The website and the register on Vercel, at nullcolony.net. Vercel deploys this branch and no other. | Vercel |
-| `colony` | The buildings on the keeper's own machine: First Light, the office, the exchange. | The keeper's machine |
+| `main` | The root. What is here is ready, and everything else comes from it. GitHub's default branch. | Merged from `dev` by pull request, once the tests pass. |
+| `dev` | Where work happens: by you, and by agents working on the code. | Anyone working on the project. |
+| `prod` | Deployed: nullcolony.net's website and register. Vercel deploys this branch and no other. | The keeper releases it from `main`. |
+| `colony` | Deployed: First Light, the office and the exchange, on the keeper's machine. | The keeper releases it from `main`, then restarts the buildings. |
 
-```
-  short-lived branches
-          │
-          ▼
-         dev ──▶ main ──┬──▶ prod     (Vercel: the website and the register)
-                        └──▶ colony   (the keeper's machine: the buildings)
-```
+## The rules
 
-`prod` and `colony` are released separately. A change to a hotel does not need a new website, and a
-change to the website does not need the buildings restarted. Vercel also skips a build when a push to
-`prod` changes nothing the website or register is made of.
+- Work starts on `dev` (or a short-lived branch from it) and goes into `main` by pull request.
+- `prod` and `colony` take only `main`, and nothing is ever merged out of them.
+- `prod` and `colony` are always a past or present `main`: a release moves them to `main`'s commit
+  exactly, and makes no commit of its own.
+
+The **Branch rules** check marks a pull request failed when it breaks these. To make that binding, in
+GitHub's Settings → Branches, protect `main`, `prod` and `colony`, and require the checks "Branch rules"
+and "CI" to pass.
 
 ## Day to day
 
 ```
-git checkout dev && git pull                # start from the latest work
-# ... change, commit, push to dev ...
+git checkout dev && git pull
+# ... change, commit, push ...
 ```
 
-When `dev` is ready, open a pull request from `dev` into `main` and merge it. GitHub Actions runs the
-tests on every push to `dev`, `main`, `prod` and `colony`, and on every pull request.
+When `dev` is ready, open a pull request from `dev` into `main`, and merge it once the checks pass.
 
 ## Releasing
 
-The website and the register:
+In GitHub: **Actions → Release → Run workflow**, and choose `prod` or `colony`. It moves the target to
+`main`'s latest commit. If the target already matches `main`, it says so and does nothing. If the
+target holds anything `main` does not, it stops and says what.
+
+- `prod`: Vercel deploys within a minute. It skips the build when nothing the website or register is
+  made of changed.
+- `colony`: on the keeper's machine, stop the colony, then `git pull` and `python colony.py`.
+
+The same by hand: `git push origin main:prod` (or `main:colony`).
+
+## The tracker
+
+The **Branch tracker** issue, pinned in the repository's Issues, is rewritten by GitHub Actions after
+every push to the four branches and after every release. It shows each branch's role, who is
+responsible, its latest commit, what is waiting to go from `dev` to `main` and from `main` to each
+deployed branch, and anything on `prod` or `colony` that did not come from `main`. The same, locally:
 
 ```
-git checkout prod && git pull && git merge main && git push
+git fetch && python scripts/branches.py status
 ```
-
-The buildings, then restart them on the keeper's machine:
-
-```
-git checkout colony && git pull && git merge main && git push
-```
-
-Or open a pull request from `main` into `prod` or `colony`, and merge it on GitHub.
 
 ## On the keeper's machine
 
-The machine stays on `colony`:
-
-```
-git checkout colony
-git pull
-python colony.py
-```
-
-It runs only the buildings `colony.toml` names (`only = ["hotel", "office", "exchange"]`). After a
-release to `colony`: stop the colony, `git pull`, `python colony.py`.
+The machine stays on `colony`: `git checkout colony` once, then `git pull` after each release.
+`colony.toml` says which buildings `python colony.py` starts.
 
 ## Cleaning up
 
-A short-lived branch is deleted once it is merged. To see which are merged and safe to delete:
-
-```
-git fetch --prune
-git branch -r --merged origin/main
-```
+Turn on "Automatically delete head branches" in GitHub's Settings → General: a short-lived branch is
+then deleted when its pull request is merged. To see what is merged and safe to delete by hand:
+`git fetch --prune && git branch -r --merged origin/main`.

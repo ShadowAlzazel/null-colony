@@ -1,0 +1,30 @@
+# Keeps the Branch tracker issue up to date: each branch's role, who is responsible, its latest commit,
+# and what is waiting to go where. Runs after every push to the four branches, or by hand.
+name: Branch tracker
+
+on:
+  push:
+    branches: [main, dev, prod, colony]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: branch-tracker
+  cancel-in-progress: false
+
+jobs:
+  tracker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Write the tracker
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          WHAT: ${{ github.event_name }} to ${{ github.ref_name }}
+        run: sh scripts/branch-tracker.sh "$WHAT"
