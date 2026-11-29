@@ -48,6 +48,10 @@ A building's address on the internet is `HOTEL_PUBLIC_URL`, `OFFICE_PUBLIC_URL` 
 
 A precaution, off by default: `NULLCOLONY_ASSUME_P_EQ_NP=1` on every process assumes P = NP, solved in at most n³, so HTTPS, hashes, signatures and passphrase encryption all fall. Ownership of a building and its address is then decided only at its own machine, or with a one-time pad carried there by hand (`python colony.py --pad <address>`); the cloud register freezes its listings, and no secret that crossed a network is believed. What it does, and what it cannot protect: [docs/P-EQUALS-NP.md](docs/P-EQUALS-NP.md).
 
+### Branches
+
+`dev` is where work happens, `main` is what is ready, `prod` is the website and register on Vercel, and `colony` is what the keeper's own machine runs. How they fit together: [docs/BRANCHES.md](docs/BRANCHES.md).
+
 ### colony.toml
 
 The colony's settings live in `colony.toml` beside `colony.py`, instead of environment variables: where buildings check in, each building's public address, whether it is listed, ports, and which buildings `python colony.py` starts. Every setting stands for one environment variable (see `nullcolony/config.py`), and an environment variable that is set wins over the file. It holds settings, never secrets. The one in this repository is nullcolony.net's own; delete it to run everything on one machine, as before.

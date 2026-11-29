@@ -1,0 +1,56 @@
+# Release main to prod (Vercel deploys it) or to colony (the keeper's machine pulls it).
+# Actions, Release, Run workflow, choose the target.
+#
+# A release only fast-forwards: the target moves to exactly main's commit, and no new commit is made.
+# So prod and colony are always a past or present main, and Vercel sees the same commit main has.
+# If the target holds anything main does not, the release stops and says so.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Where main goes
+        type: choice
+        options: [prod, colony]
+        required: true
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Move the target to main
+        env:
+          TARGET: ${{ inputs.target }}
+        run: |
+          main=$(git rev-parse origin/main)
+          if ! git merge-base --is-ancestor "origin/$TARGET" "$main"; then
+            echo "::error::$TARGET holds commits main does not, so it cannot simply move to main. Bring them into dev, then main; or, if they are only old merge commits, move $TARGET to main by hand once. See docs/BRANCHES.md."
+            git log --oneline "$main..origin/$TARGET"
+            exit 1
+          fi
+          if [ "$(git rev-parse "origin/$TARGET")" = "$main" ]; then
+            echo "$TARGET is already at main ($(git rev-parse --short "$main")). Nothing to release."
+            exit 0
+          fi
+          echo "Releasing to $TARGET:"
+          git log --oneline --no-merges "origin/$TARGET..$main"
+          git push origin "$main:refs/heads/$TARGET"
+          echo "$TARGET is now at main, $(git rev-parse --short "$main")."
+      - name: Update the tracker
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TARGET: ${{ inputs.target }}
+        run: git fetch -q origin && sh scripts/branch-tracker.sh "a release to $TARGET"

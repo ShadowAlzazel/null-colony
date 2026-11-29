@@ -143,16 +143,11 @@ turns that off).
 
 ## The `prod` branch
 
-`main` is where work lands. `prod` is what nullcolony.net runs: Vercel deploys from `prod` only, and
-never from `main` or any other branch (`git.deploymentEnabled` in `vercel.json`). To release what is on
-`main`:
-
-```
-git push origin main:prod
-```
-
-That moves `prod` up to `main`, and Vercel deploys it. To roll back, point `prod` at an earlier commit,
-or use Instant Rollback in Vercel's dashboard. GitHub Actions runs the tests on `prod` too.
+`prod` is what nullcolony.net runs: Vercel deploys from `prod` only, and never from any other branch
+(`git.deploymentEnabled` in `vercel.json`). To release what is on `main`: **Actions → Release → Run
+workflow → prod**. It moves `prod` to `main`'s commit; Vercel deploys it. To roll back, move `prod` to an
+earlier commit of `main`, or use Instant Rollback in Vercel's dashboard. How the branches fit together:
+[BRANCHES.md](BRANCHES.md).
 
 ## Keeping Vercel cheap
 

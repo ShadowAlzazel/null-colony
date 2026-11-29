@@ -3,7 +3,7 @@
 # the file, for a one-off change.
 #
 # This is nullcolony.net's own machine: the register and the website are on Vercel, and this machine
-# runs only the buildings, behind Caddy at home.nullcolony.net. Running a colony of your own? Change
+# runs only the buildings, behind Caddy at home.nullcolony.net, from the `colony` branch. Running a colony of your own? Change
 # these, or delete this file to run everything on one machine as before.
 
 [colony]

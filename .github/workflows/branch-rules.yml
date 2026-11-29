@@ -1,0 +1,21 @@
+# Every pull request: does it follow the flow? main is the root; dev goes into main; prod and colony
+# are released from main only, and nothing is merged out of them. See docs/BRANCHES.md.
+name: Branch rules
+
+on:
+  pull_request:
+    branches: [main, dev, prod, colony]
+
+permissions:
+  contents: read
+
+jobs:
+  flow:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Does this pull request follow the flow?
+        env:
+          BASE: ${{ github.base_ref }}
+          SOURCE: ${{ github.head_ref }}
+        run: python3 scripts/branches.py check "$BASE" "$SOURCE"
