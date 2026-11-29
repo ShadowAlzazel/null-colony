@@ -266,6 +266,7 @@ class PocketLedger(Ledger):
     def __init__(self, pocket: Pocket) -> None:
         self.pb = pocket
         self._last_forget = 0.0
+        self._wrote: dict[str, str] = {}
 
     def _get(self, collection: str, key: str) -> dict | None:
         try:
@@ -337,11 +338,14 @@ class PocketLedger(Ledger):
             if exc.status != 404:
                 raise
             self.pb.call("POST", f"/api/collections/{CHECKINS}/records", {"id": record_id(entry["id"]), **record})
-        # One building per address: a building that took an address over replaces the one before it.
-        others = self.pb.call("GET", f"/api/collections/{CHECKINS}/records", query={
-            "filter": f"address = '{_safe(entry['address'])}' && building != '{_safe(entry['id'])}'", "perPage": 50})
-        for other in others.get("items") or []:
-            self.pb.call("DELETE", f"/api/collections/{CHECKINS}/records/{other['id']}")
+        # One building per address: a building that took an address over replaces the one before it. Looked
+        # for only when this building's address is new to this process, not on every check-in.
+        if self._wrote.get(entry["id"]) != entry["address"]:
+            others = self.pb.call("GET", f"/api/collections/{CHECKINS}/records", query={
+                "filter": f"address = '{_safe(entry['address'])}' && building != '{_safe(entry['id'])}'", "perPage": 50})
+            for other in others.get("items") or []:
+                self.pb.call("DELETE", f"/api/collections/{CHECKINS}/records/{other['id']}")
+            self._wrote[entry["id"]] = entry["address"]
         if entry["seen"] - self._last_forget > 600:
             self._last_forget = entry["seen"]
             old = self.pb.call("GET", f"/api/collections/{CHECKINS}/records", query={

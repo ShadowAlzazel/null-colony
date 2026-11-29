@@ -208,7 +208,7 @@ class ClaimTest(unittest.TestCase):
         self.assertNotEqual(again["claim"], first["claim"])
 
         cloud = self.book(cloud=True)
-        self.assertEqual((cloud.again, cloud.ttl), (30, 90))
+        self.assertEqual((cloud.again, cloud.ttl), (60, 180))
         with self.assertRaises(RegisterError) as refused:
             cloud.ping(local, local=True)
         self.assertIn("HTTPS", str(refused.exception))
@@ -495,6 +495,19 @@ class PocketLedgerTest(unittest.TestCase):
             self.assertEqual(ledger.held_by("h_one")["slug"], "first-light")
             self.assertEqual(ledger.answering_at("http://127.0.0.1:9012")["slug"], "first-light-2")
             self.assertEqual(ledger.last("h_one")["status"], {"seated": 2, "floors": 3})
+
+    def test_a_quiet_check_in_makes_few_calls(self):
+        ledger = self.ledger()
+        book = Book(fetch=lambda _reach: {"floors": []}, ledger=ledger, ttl=10)
+        body = {"id": "h_one", "name": "First Light", "reach": "http://127.0.0.1:9011", "public": "http://nullcolony.test",
+                "relay": "r" * 32}
+        body["claim"] = book.ping(body, now=100, local=True)["claim"]
+        calls = []
+        real = ledger.pb.call
+        ledger.pb.call = lambda method, path, *args, **kwargs: calls.append((method, path.split("/")[3])) or real(method, path, *args, **kwargs)
+        book.ping(body, now=160, local=True)
+        # One lookup of the building's address, one write of its check-in. No re-reads of what was written.
+        self.assertEqual(calls, [("GET", "nc_addresses"), ("PATCH", "nc_checkins")])
 
     def test_an_expired_token_is_renewed(self):
         ledger = self.ledger()

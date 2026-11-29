@@ -141,8 +141,11 @@ class Book:
         self.pads = None if cloud else (Path(pads) if pads else None)
         self._assume = assume_p_eq_np
         # How often a building checks in, and how long a check-in counts. The cloud is asked less often.
-        self.again = again or seconds("REGISTER_AGAIN", 30 if cloud else 5)
-        self.ttl = ttl or seconds("REGISTER_TTL", 90 if cloud else TTL)
+        # In the cloud each check-in is a paid call: a minute apart, and a building is dropped after
+        # three missed. On a machine they are free: every 5 s.
+        self.again = again or seconds("REGISTER_AGAIN", 60 if cloud else 5)
+        self.ttl = ttl or seconds("REGISTER_TTL", 180 if cloud else TTL)
+        self._relays: dict[str, str | None] = {}
         self._fetch = fetch or _fetch_state
         self._door = door or _fetch_door
         self._read_json = read_json or _fetch_json
@@ -317,6 +320,7 @@ class Book:
         secret = str(body.get("relay") or "")
         if not self.pnp and 16 <= len(secret) <= 128 and secret != self.relay_for(entry["address"]):
             self.ledger.move(entry["address"], relay=secret)
+            self._relays[entry["address"]] = secret
         self.ledger.check_in(entry)
         with self._cache_lock:
             self._cache.clear()
@@ -327,8 +331,11 @@ class Book:
         return shown
 
     def relay_for(self, address: str) -> str | None:
-        held = self.ledger.address(address)
-        return held.get("relay") if held else None
+        # Remembered for the life of this process, so a check-in does not read it back every time.
+        if address not in self._relays:
+            held = self.ledger.address(address)
+            self._relays[address] = held.get("relay") if held else None
+        return self._relays[address]
 
     def lookup(self, key: str, now: float | None = None) -> dict:
         """One building by its link, listed or not: where it is, and how to reach it."""
@@ -694,13 +701,14 @@ class Handler(BodyHandler):
         path = self._where()[0]
         parts = [part for part in path.split("/") if part]
         try:
-            # The directory is read by many, and changes by the second: in the cloud, the CDN keeps each
-            # answer a moment, so the buildings are asked once per moment, whichever function answers.
+            # The directory is read by many and changes slowly: in the cloud, Vercel's edge keeps each answer
+            # for a while (and serves it a while longer while it fetches a fresh one), so the function runs
+            # about once per answer, not once per visitor.
             if parts == ["api", "hotels"]:
-                self._json(200, BOOK.list_hotels(), shared=2)
+                self._json(200, BOOK.list_hotels(), shared=15)
                 return
             if parts == ["api", "live"]:
-                self._json(200, BOOK.live(), shared=5)
+                self._json(200, BOOK.live(), shared=30)
                 return
             if len(parts) == 3 and parts[:2] == ["api", "hotels"]:
                 self._json(200, BOOK.read(parts[2]), shared=2)
@@ -714,7 +722,7 @@ class Handler(BodyHandler):
                 if "text/html" in (self.headers.get("Accept") or ""):
                     self._redirect(302, f"/?hotel={found['address']}")
                     return
-                self._json(200, found, shared=2)
+                self._json(200, found, shared=30)
                 return
             target = mcp_target(parts)
             if target:

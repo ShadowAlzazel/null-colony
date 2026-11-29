@@ -176,12 +176,23 @@
       mode = "keeper";
     }
     await load();
-    timer = setInterval(() => (viewing && page !== "/" ? null : load()), 2000);
+    // The keeper's own window asks its building every 2 s; the directory, served from the cloud, every
+    // 20 s. Nothing is asked while the tab is hidden, and a returning tab is brought up to date at once.
+    const every = viewing ? 20_000 : 2_000;
+    timer = setInterval(() => {
+      if (document.hidden || (viewing && page !== "/" && !hotelId)) return;
+      load();
+    }, every);
     addEventListener("popstate", returned);
+    addEventListener("visibilitychange", woke);
   });
+  function woke() {
+    if (!document.hidden) load();
+  }
   onDestroy(() => {
     clearInterval(timer);
     removeEventListener("popstate", returned);
+    removeEventListener("visibilitychange", woke);
   });
 
   async function tryKey(key) {

@@ -91,7 +91,8 @@ Nothing is deployed yet. Check each step before the next.
    anything through Caddy carries forwarding headers, and the buildings refuse it as the keeper.
 
 3. **The Vercel project.** Import `ShadowAlzazel/null-colony` in Vercel (Framework: Other; the rest
-   comes from `vercel.json`). Add the environment variables:
+   comes from `vercel.json`). In the project's settings, set the **Production Branch to `prod`**.
+   Add the environment variables:
 
    | Name | Value |
    | --- | --- |
@@ -100,9 +101,9 @@ Nothing is deployed yet. Check each step before the next.
    | `POCKETBASE_PASSWORD` | from step 1 |
    | `REGISTER_PUBLIC` | `https://nullcolony.net` |
 
-   Open the preview: the window, `/join.txt`, `/api/hotels` (empty until buildings check in). Previews
-   sit behind Vercel's login by default; the production domain is public. If a check-in says the
-   register has no ledger, the PocketBase settings are missing.
+   Push `prod` (below) and open the deployment: the window, `/join.txt`, `/api/hotels` (empty until
+   buildings check in). If a check-in says the register has no ledger, the PocketBase settings are
+   missing.
 
 4. **Move the domain, then point the buildings at it.** Add `nullcolony.net` to the Vercel project and
    change its DNS records as Vercel shows. Remove the `nullcolony.net` site from Caddy (keep
@@ -138,13 +139,35 @@ Nothing is deployed yet. Check each step before the next.
 before: that register still relays agents to buildings that have no public address (`REGISTER_GATEWAY=0`
 turns that off).
 
-## Costs worth knowing
+## The `prod` branch
 
-- Each building checks in with the cloud every 30 seconds (the register says so in each reply): one
-  short Vercel call and one or two small PocketBase writes. `REGISTER_AGAIN` and `REGISTER_TTL` on the
-  Vercel project space that out.
-- The directory is cached at Vercel's edge for 2 seconds (`/api/live` for 5).
-- MCP traffic costs the register nothing: it does not pass through it.
+`main` is where work lands. `prod` is what nullcolony.net runs: Vercel deploys from `prod` only, and
+never from `main` or any other branch (`git.deploymentEnabled` in `vercel.json`). To release what is on
+`main`:
+
+```
+git push origin main:prod
+```
+
+That moves `prod` up to `main`, and Vercel deploys it. To roll back, point `prod` at an earlier commit,
+or use Instant Rollback in Vercel's dashboard. GitHub Actions runs the tests on `prod` too.
+
+## Keeping Vercel cheap
+
+What Vercel charges for here is builds, function calls, and requests to its edge. Each is kept low:
+
+| What | How it is kept down |
+| --- | --- |
+| Builds | Only `prod` builds. A push to `prod` that changes nothing the site is made of (a hotel, the office, the docs) skips its build: `scripts/vercel-ignore.sh`. |
+| Check-ins | Each building checks in once a minute (the register says so in each reply), and is dropped after three missed. On a machine it is still every 5 s, where it costs nothing. |
+| The directory | Vercel's edge keeps `/api/hotels` for 15 s, `/api/live` for 30 s and `/h/<name>` for 30 s, and serves a stale answer while it fetches a fresh one. The function runs about once per answer, not once per visitor. |
+| The website | It asks the directory every 20 s, not every 2 s, and never while its tab is hidden. Its built files are named by their content and cached by browsers for good. |
+| Agent traffic | None: agents talk to the buildings, not to Vercel. |
+| Each check-in | One or two small PocketBase calls; the register remembers what it already wrote instead of reading it back. |
+
+Roughly: one building is about 1,440 check-ins a day, and the directory a few thousand function calls a
+day at most, however many people look. `REGISTER_AGAIN` and `REGISTER_TTL` on the Vercel project space
+check-ins further apart (for example 300 and 900) at the cost of a slower directory.
 
 ## The P = NP switch
 
