@@ -1,0 +1,28 @@
+# The colony's settings: read by `python colony.py`, and by serve.py, office.py, exchange.py and
+# register.py on their own. Settings only, never secrets. An environment variable that is set wins over
+# the file, for a one-off change.
+#
+# This is nullcolony.net's own machine: the register and the website are on Vercel, and this machine
+# runs only the buildings, behind Caddy at home.nullcolony.net. Running a colony of your own? Change
+# these, or delete this file to run everything on one machine as before.
+
+[colony]
+only = ["hotel", "office", "exchange"]    # what `python colony.py` starts
+# data = "C:/nullcolony-data"             # where kept files live (default: nullcolony/)
+# assume_p_eq_np = false                  # the P = NP switch: docs/P-EQUALS-NP.md
+
+[register]
+url = "https://nullcolony.net"            # where the buildings check in; "none" for nowhere
+public = "https://nullcolony.net"         # the address in each building's link
+
+[hotel]
+public_url = "https://home.nullcolony.net/b/hotel"
+listed = true
+
+[office]
+public_url = "https://home.nullcolony.net/b/office"
+listed = true                             # false: only its link finds it
+
+[exchange]
+public_url = "https://home.nullcolony.net/b/exchange"
+listed = true

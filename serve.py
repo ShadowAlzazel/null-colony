@@ -20,6 +20,16 @@ parser.add_argument("--name", help="a new hotel's name; it gets its own folder")
 parser.add_argument("--port", type=int, help="the port to listen on (default 9011)")
 args = parser.parse_args()
 
+from nullcolony import config  # noqa: E402
+
+# Settings from colony.toml, where the environment has none. Its [hotel] is the colony's own hotel: a
+# hotel started with --name is another one, and takes none of it.
+taken = config.apply()
+if args.name:
+    for variable in taken:
+        if variable.startswith("HOTEL_"):
+            os.environ.pop(variable, None)
+
 if args.name:
     slug = re.sub(r"[^a-z0-9]+", "-", args.name.lower()).strip("-") or "hotel"
     base = Path(os.environ.get("NULLCOLONY_DATA") or Path(__file__).resolve().parent / "nullcolony")
