@@ -1,7 +1,12 @@
 """A building checks in with Null-Colony: with every register it is given, the cloud first, then the
 fallback copy on its owner's machine.
 
-REGISTER_URL lists them, comma-separated. Without it: https://nullcolony.net.
+REGISTER_URL lists them, comma-separated. Without it: https://nullcolony.net. REGISTER_URL=none: the
+building checks in nowhere, and only those given its address find it.
+
+A building is listed in the directory unless <KIND>_LISTED=0: then it checks in, keeps its name and its
+link in the colony, and only that link finds it. With each check-in it reports a small status (seats
+taken, items open, whether its gate is open), so the register never has to read the building to list it.
 
 A register on this machine reaches the building over loopback. Any other register needs the building's
 public HTTPS address, <KIND>_PUBLIC_URL (HOTEL_PUBLIC_URL, OFFICE_PUBLIC_URL, EXCHANGE_PUBLIC_URL), which
@@ -34,8 +39,11 @@ FAILED = (OSError, urllib.error.URLError, TimeoutError, json.JSONDecodeError, Va
 
 
 def registers() -> list[str]:
+    raw = os.environ.get("REGISTER_URL", REGISTER)
+    if raw.strip().lower() in ("none", "off", "no"):
+        return []
     found: list[str] = []
-    for part in os.environ.get("REGISTER_URL", REGISTER).split(","):
+    for part in raw.split(","):
         part = part.strip().rstrip("/")
         if part and part not in found:
             found.append(part)
@@ -66,7 +74,8 @@ def reason(exc: Exception) -> str:
 
 class CheckIn:
     def __init__(self, label: str, kind: str, identity: Callable[[], dict], keep: Callable[..., object],
-                 local_reach: str, public_url: str | None, post=None, pads: Path | None = None):
+                 local_reach: str, public_url: str | None, post=None, pads: Path | None = None,
+                 listed: bool | None = None, status: Callable[[], dict] | None = None):
         self.label = label
         self.kind = kind
         self.identity = identity
@@ -78,6 +87,10 @@ class CheckIn:
         # Under the P = NP switch: pads/<register host>.pad, carried here by hand, and the last body
         # each register accepted, so only a change spends the pad.
         self.pads = Path(pads) if pads else None
+        if listed is None:
+            listed = os.environ.get(f"{kind.upper()}_LISTED", "1").strip().lower() not in ("0", "false", "no", "off")
+        self.listed = listed
+        self.status = status
         self._accepted: dict[str, dict] = {}
 
     def body_for(self, register: str) -> dict | None:
@@ -91,6 +104,12 @@ class CheckIn:
         body = {"id": record["id"], "name": record["name"], "reach": reach, "public": public}
         if self.kind != "hotel":
             body["kind"] = self.kind
+        body["listed"] = self.listed
+        if self.status is not None:
+            try:
+                body["status"] = self.status()
+            except Exception:  # noqa: BLE001  (a status is a courtesy; a check-in goes on without it)
+                body["status"] = {}
         if pnp.on():
             # Nothing secret goes over a network: under the switch it proves nothing, and anyone may read it.
             return body
@@ -113,7 +132,9 @@ class CheckIn:
             self._say(register, f"{self.label} skips {register}: set {self.kind.upper()}_PUBLIC_URL to its public "
                                 "HTTPS address to be listed there.")
             return 300
-        if pnp.on() and not on_this_machine(register) and body != self._accepted.get(register):
+        # Status is not ownership: it changes with every seat taken, and spends no pad.
+        essence = {key: value for key, value in body.items() if key != "status"}
+        if pnp.on() and not on_this_machine(register) and essence != self._accepted.get(register):
             pad = self.pad_for(register)
             if pad is not None:
                 body = pad.sign(body)
@@ -141,7 +162,7 @@ class CheckIn:
         if pnp.on():
             # What was just accepted, as it will be sent next time (with the address it was given), so a
             # check-in that changes nothing spends no pad.
-            self._accepted[register] = self.body_for(register)
+            self._accepted[register] = {key: value for key, value in self.body_for(register).items() if key != "status"}
         if self._said.pop(register, None):
             print(f"{self.label} checked in at {register}.", flush=True)
         try:
@@ -161,6 +182,10 @@ class CheckIn:
             self._said[register] = message
 
     def start(self) -> None:
+        if not registers():
+            print(f"{self.label} checks in nowhere (REGISTER_URL=none): only those given its address will find it.", flush=True)
+            return
+
         def loop() -> None:
             due: dict[str, float] = {}
             while True:

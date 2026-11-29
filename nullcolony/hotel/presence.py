@@ -79,7 +79,7 @@ def rename(name: str) -> dict:
     return _keep(name=renamed)
 
 
-def start(port: int) -> None:
+def start(port: int, status=None) -> None:
     """Check in with every register, the cloud first. A register on this machine reaches the hotel on
     loopback; any other needs HOTEL_PUBLIC_URL."""
     CheckIn(
@@ -87,4 +87,5 @@ def start(port: int) -> None:
         local_reach=os.environ.get("HOTEL_REACH") or f"http://127.0.0.1:{port}",
         public_url=os.environ.get("HOTEL_PUBLIC_URL"),
         pads=pnp.pads(data.folder()),
+        status=status,
     ).start()

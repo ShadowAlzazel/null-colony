@@ -54,7 +54,9 @@ class Handler(BodyHandler):
                 self._json(200, {"office": self._name(), "speak": "POST JSON-RPC. initialize, tools/list, tools/call."})
             return
         if path == "/api/door":
-            self._json(200, {**self.office.door(), "name": self._name(), "id": presence.identity()["id"]})
+            # Readable from any page: only that the office exists, and whether its gate is open.
+            self._json(200, {**self.office.door(), "name": self._name(), "id": presence.identity()["id"]},
+                       extra={"Access-Control-Allow-Origin": "*"})
             return
         if not self._local():
             self._nothing()
@@ -298,5 +300,6 @@ def serve(port: int | None = None) -> None:
     record = presence.identity()
     print(f"{record['name']} is sealed. Open the gate on this machine: http://localhost:{chosen}/", flush=True)
     print(f"Kept in: {data.folder()}", flush=True)
-    presence.start(chosen)
+    # It says only whether its gate is open. Nothing of what is inside.
+    presence.start(chosen, status=lambda: {"open": office.is_open})
     listen(chosen, handler_for(office), "Office", local=True)

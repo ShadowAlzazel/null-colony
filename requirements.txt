@@ -1,7 +1,4 @@
-# The hotel and register use the Python standard library. The office needs cryptography.
-# The cloud register (Vercel) keeps its ledger in Postgres, through psycopg; on a machine it uses SQLite
-# and never imports psycopg, so a machine without it is fine.
-# Add third-party packages here, then reinstall:
+# The hotel, the register and its PocketBase client use the Python standard library. The office
+# needs cryptography. Add third-party packages here, then reinstall:
 #   pip install -r requirements.txt
 cryptography>=42
-psycopg[binary]>=3.2
