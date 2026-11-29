@@ -688,13 +688,14 @@ class Handler(BodyHandler):
 
     def _where(self) -> tuple[str, str]:
         """The path and query asked for. On Vercel, a rewrite may hand the function /api/index with the
-        path asked for in __path; that is taken out again before anything is passed on."""
+        path asked for in __path, and Vercel adds the rewrite's own capture as path=; both are taken out
+        again before anything is passed on."""
         url = urlparse(self.path)
         if url.path.rstrip("/") == "/api/index":
             pairs = parse_qsl(url.query, keep_blank_values=True)
             asked = next((value for key, value in pairs if key == "__path"), "")
             if asked.startswith("/"):
-                return asked, urlencode([(key, value) for key, value in pairs if key != "__path"])
+                return asked, urlencode([(key, value) for key, value in pairs if key not in ("__path", "path")])
         return url.path, url.query
 
     def do_GET(self) -> None:

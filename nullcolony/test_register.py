@@ -251,6 +251,9 @@ class ClaimTest(unittest.TestCase):
     def test_vercel_hands_the_path_asked_for(self):
         where = lambda path: Handler._where(SimpleNamespace(path=path))  # noqa: E731
         self.assertEqual(where("/api/index?__path=/h/first-light/mcp&id=g_1"), ("/h/first-light/mcp", "id=g_1"))
+        # As Vercel's rewrite really sends it: the capture comes along as path=, and is dropped.
+        self.assertEqual(where("/api/index?__path=%2Fh%2Ffirst-light%2Fmcp&path=first-light%2Fmcp&id=g_1"),
+                         ("/h/first-light/mcp", "id=g_1"))
         self.assertEqual(where("/h/first-light/mcp?compact=1"), ("/h/first-light/mcp", "compact=1"))
         # Only a path is taken from __path, never somewhere else.
         self.assertEqual(where("/api/index?__path=https://evil.example")[0], "/api/index")
