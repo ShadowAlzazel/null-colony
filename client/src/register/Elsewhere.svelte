@@ -1,4 +1,5 @@
 <script>
+  import Temple from "../lib/Temple.svelte";
   import { roman } from "../lib/roman.js";
   import { ELSEWHERE, OUT } from "./elsewhere.js";
   import { REPO } from "./site.js";
@@ -32,7 +33,8 @@
   {#each ELSEWHERE as place, index (place.url)}
     <article class="gate">
       <div class="gate-arch">
-        <span class="keystone" aria-hidden="true">{roman(index + 1)}</span>
+        <span class="gate-numeral" aria-hidden="true">{roman(index + 1)}</span>
+        <div class="gate-temple"><Temple columns={6} /></div>
         <span class="gate-emblem" aria-hidden="true">{place.emblem}</span>
         <p class="gate-field">{place.field}</p>
         <h2 class="gate-name">

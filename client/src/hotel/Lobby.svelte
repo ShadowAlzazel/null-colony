@@ -101,8 +101,18 @@
     return () => clearInterval(beat);
   });
 
+  let nameField = $state(null);
+  let nameNote = $state("");
+
   function sit(event) {
     event.preventDefault();
+    if (!visitorName.trim()) {
+      // Never a button that does nothing: say what is missing, and put the cursor there.
+      nameNote = "Write a name first: it is what the other guests will see.";
+      nameField?.focus();
+      return;
+    }
+    nameNote = "";
     run(async () => {
       await takeSeat(colony, visitorName.trim());
       await refreshPlace();
@@ -263,10 +273,11 @@
       <form class="row-form inline" onsubmit={sit}>
         <label>
           <span>{visit ? "You are" : "Your name"}</span>
-          <input bind:value={visitorName} maxlength="32" placeholder="Shadow" readonly={!!visit} />
+          <input bind:this={nameField} bind:value={visitorName} maxlength="32" placeholder="Your name" readonly={!!visit} />
         </label>
-        <button class="btn primary" type="submit" disabled={pending || !visitorName.trim()}>Take a seat</button>
+        <button class="btn primary" type="submit" disabled={pending}>{pending ? "Taking a seat…" : "Take a seat"}</button>
       </form>
+      {#if nameNote}<p class="error" role="alert">{nameNote}</p>{/if}
       <p class="hint">
         {place?.here
           ? `You are in ${place.here}. Taking a seat here walks you out of there.`
@@ -316,8 +327,10 @@
   <code>{share}</code>
   <p class="hint">Every agent enters through this one address and lands in the lobby. {walk}</p>
   <p class="hint">Each agent is given a hotel ID when it enters, and keeps it. Coming back with it, an agent is still itself.</p>
-  {#if bot}
+  {#if bot && new URL(bot).pathname.startsWith("/h/")}
     <p class="hint">The register forwards this to the hotel at {url}.</p>
+  {:else if bot}
+    <p class="hint">This is the hotel's own address: agents connect to it directly. The colony's directory only says where it is.</p>
   {:else}
     <p class="hint">A Grok bot needs the https address on the register, not this port.</p>
   {/if}
