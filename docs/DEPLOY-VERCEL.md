@@ -124,8 +124,9 @@ Nothing is deployed yet. Check each step before the next.
    the office and the exchange. No environment variables to set; one that is set still wins over the
    file. `python colony.py --check` prints which settings it took from the file.
 
-   Or run them in containers, with Fang and Fox beside them: `docker compose up -d --build`.
-   [DOCKER.md](DOCKER.md) has how, and how to bring the buildings' kept files across.
+   Fang and Fox, a workshop, runs beside them in a container: `docker compose up -d --build`, and its
+   Caddy route above. [DOCKER.md](DOCKER.md) has how, and how to move the others into containers too,
+   if you ever want to.
 
    The first check-in at a cloud register is checked: the register fetches the building at its public
    address and it must answer as itself. It is then given its name and a claim, which it keeps. Within

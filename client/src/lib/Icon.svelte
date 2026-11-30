@@ -2,7 +2,8 @@
   // One line-drawn icon set for the whole window: 24×24, a 1.6 stroke, drawn in currentColor so it takes
   // the colour of the text beside it. The buildings are Roman: a hotel is an insula (a block of lodgings
   // over an arcade), an office a tabularium (the closed archive), an exchange a stoa (an open colonnade),
-  // and the register the milestone column at the centre of the city.
+  // a workshop an officina (a bench under a roof), any other kind a plain house, and the register the
+  // milestone column at the centre of the city.
   let { name, size = 20, label = "", class: extra = "" } = $props();
 </script>
 
@@ -32,6 +33,11 @@
   {:else if name === "exchange"}
     <path d="M2 21h20M3 18h18M2.5 7h19M4 4h16l1.5 3h-19z" />
     <path d="M5 7v11M9.7 7v11M14.3 7v11M19 7v11" />
+  {:else if name === "workshop"}
+    <path d="M3 21h18M3.5 10.5 12 4l8.5 6.5M5.5 9v12M18.5 9v12" />
+    <path d="M8 21v-4h8v4M8 17h8M10 11.5l3.5 3.5M12.8 10.2l1.6 1.6-2.4 2.4-1.6-1.6z" />
+  {:else if name === "building"}
+    <path d="M3 21h18M5 21V9l7-5 7 5v12M10 21v-5h4v5M9 11h6" />
   {:else if name === "register"}
     <path d="M8 21h8M9 18h6M9.5 18V7.5M14.5 18V7.5M8 7.5h8M8.5 5h7l.5 2.5H8z" />
     <path d="M12 9.5v6" />

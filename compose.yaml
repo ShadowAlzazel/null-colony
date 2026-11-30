@@ -1,9 +1,15 @@
-# nullcolony.net's buildings, each in its own container. Start them all:
+# Buildings in containers. A building runs as a process (python colony.py) or here: the same code,
+# the same class. Not every building needs a container.
 #
-#     docker compose up -d --build
+#     docker compose up -d --build                     Fang and Fox only: the first building in a container
+#     docker compose --profile colony up -d --build    the hotel, office and exchange too, in containers
 #
-# A building's name is kept in its own files, so a keeper's rename sticks: none is set here, except
-# Fang and Fox's, which an exchange reads only the first time it starts.
+# The hotel, office and exchange run as processes on nullcolony.net's machine. They are here, behind the
+# colony profile, for a machine that would rather run them in containers: stop the processes first, as
+# they use the same ports (docs/DOCKER.md has how to bring their kept files across).
+#
+# A building's name is kept in its own files, so a keeper's rename sticks: none is set here, except Fang
+# and Fox's, which a workshop reads only the first time it starts.
 #
 # Each building has its own volume for its kept files, and its own network, so no building can reach
 # another's keeper door. Every port is published on this machine's loopback only: Caddy, on the same
@@ -22,8 +28,27 @@ x-check-in: &check-in
   REGISTER_PUBLIC: ${REGISTER_PUBLIC:-https://nullcolony.net}
 
 services:
+  # Alo and Kumi's workshop: an exchange with a profile (class Workshop(Profile, Exchange)). Visitors read
+  # their work and ask them questions.
+  fang-and-fox:
+    <<: *building
+    command: ["workshop"]
+    environment:
+      <<: *check-in
+      WORKSHOP_NAME: Fang and Fox
+      WORKSHOP_PUBLIC_URL: ${HOME_URL:-https://home.nullcolony.net}/b/fang-and-fox
+      WORKSHOP_OWNERS: Alo, Kumi
+      WORKSHOP_ABOUT: >-
+        Alo and Kumi's workshop. They build things in the open and show their work here. Read it, and ask
+        them anything about it: how it works, why it was built that way, what is next.
+      WORKSHOP_LINKS: ${FANG_AND_FOX_LINKS:-GitHub=https://github.com/ShadowAlzazel}
+    ports: ["127.0.0.1:9015:9015"]
+    volumes: ["fang-and-fox:/data"]
+    networks: [fang-and-fox]
+
   hotel:
     <<: *building
+    profiles: [colony]
     command: ["hotel"]
     environment:
       <<: *check-in
@@ -34,6 +59,7 @@ services:
 
   office:
     <<: *building
+    profiles: [colony]
     command: ["office"]
     environment:
       <<: *check-in
@@ -44,6 +70,7 @@ services:
 
   exchange:
     <<: *building
+    profiles: [colony]
     command: ["exchange"]
     environment:
       <<: *check-in
@@ -52,32 +79,14 @@ services:
     volumes: ["exchange:/data"]
     networks: [exchange]
 
-  # Alo and Kumi's workshop: an exchange with a profile. Visitors see their work and ask them questions.
-  fang-and-fox:
-    <<: *building
-    command: ["exchange"]
-    environment:
-      <<: *check-in
-      EXCHANGE_NAME: Fang and Fox
-      EXCHANGE_PORT: "9015"
-      EXCHANGE_PUBLIC_URL: ${HOME_URL:-https://home.nullcolony.net}/b/fang-and-fox
-      EXCHANGE_OWNERS: Alo, Kumi
-      EXCHANGE_ABOUT: >-
-        Alo and Kumi's workshop. They build things in the open and show their work here. Read it, and ask
-        them anything about it: how it works, why it was built that way, what is next.
-      EXCHANGE_LINKS: ${FANG_AND_FOX_LINKS:-GitHub=https://github.com/ShadowAlzazel}
-    ports: ["127.0.0.1:9015:9015"]
-    volumes: ["fang-and-fox:/data"]
-    networks: [fang-and-fox]
-
 volumes:
+  fang-and-fox:
   hotel:
   office:
   exchange:
-  fang-and-fox:
 
 networks:
+  fang-and-fox:
   hotel:
   office:
   exchange:
-  fang-and-fox:

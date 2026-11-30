@@ -13,13 +13,13 @@ session that the passphrase opened, so a local program without the passphrase ca
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from nullcolony import data, pnp
-from nullcolony.listen import BodyHandler, made_here, serve as listen
-from nullcolony.office import github, presence, work
+from nullcolony import pnp
+from nullcolony.listen import BodyHandler, made_here
+from nullcolony.office import github, work
+from nullcolony.office.building import OFFICE
 from nullcolony.office.network import handle
 from nullcolony.office.store import Office, OfficeError
 
@@ -53,9 +53,13 @@ class Handler(BodyHandler):
             if badge:
                 self._json(200, {"office": self._name(), "speak": "POST JSON-RPC. initialize, tools/list, tools/call."})
             return
+        if path == "/api/summary":
+            # What every building answers. For the office: that it exists, and whether its gate is open.
+            self._json(200, {**self.building.summary(), "open": self.office.is_open}, extra={"Access-Control-Allow-Origin": "*"})
+            return
         if path == "/api/door":
             # Readable from any page: only that the office exists, and whether its gate is open.
-            self._json(200, {**self.office.door(), "name": self._name(), "id": presence.identity()["id"]},
+            self._json(200, {**self.office.door(), "name": self._name(), "id": self.building.identity()["id"]},
                        extra={"Access-Control-Allow-Origin": "*"})
             return
         if not self._local():
@@ -65,13 +69,13 @@ class Handler(BodyHandler):
             self._send(200, GATE.read_bytes(), "text/html; charset=utf-8")
             return
         if path == "/api/badges" and self._keeper():
-            self._json(200, {"badges": self.office.badges(), "mcp": presence.identity().get("mcp")})
+            self._json(200, {"badges": self.office.badges(), "mcp": self.building.identity().get("mcp")})
             return
         if path == "/api/work" and self._keeper():
             self._json(200, self.office.act(_keeper_view))
             return
         if path == "/api/connections" and self._keeper():
-            self._json(200, {"github": {**self.office.act(github.status), "hook": _hook()}})
+            self._json(200, {"github": {**self.office.act(github.status), "hook": _hook(self.building)}})
             return
         self._nothing()
 
@@ -98,11 +102,11 @@ class Handler(BodyHandler):
                 return
             if path == "/api/badges" and self._keeper():
                 badge, token = self.office.issue(str(body.get("name") or ""))
-                self._json(201, {"badge": badge, "token": token, "mcp": presence.identity().get("mcp")})
+                self._json(201, {"badge": badge, "token": token, "mcp": self.building.identity().get("mcp")})
                 return
             if path == "/api/connections/github" and self._keeper():
                 secret = self.office.act(github.connect, body.get("repos"))
-                self._json(201, {"secret": secret, "hook": _hook()})
+                self._json(201, {"secret": secret, "hook": _hook(self.building)})
                 return
             if path == "/api/projects" and self._keeper():
                 project = self.office.act(work.create_project, body.get("name"), body.get("about"), body.get("repos"))
@@ -245,7 +249,7 @@ class Handler(BodyHandler):
         return parsed
 
     def _name(self) -> str:
-        return presence.identity()["name"]
+        return self.building.identity()["name"]
 
     def _nothing(self) -> None:
         # A refused keeper check has answered already; the request falls through to here.
@@ -274,9 +278,9 @@ class Handler(BodyHandler):
         self.wfile.write(body)
 
 
-def _hook() -> str:
+def _hook(building) -> str:
     """Where GitHub sends events: the office's Null-Colony address, at its hooks door."""
-    address = presence.identity().get("mcp") or ""
+    address = building.identity().get("mcp") or ""
     return address[: -len("/mcp")] + "/hooks/github" if address.endswith("/mcp") else ""
 
 
@@ -290,16 +294,9 @@ def _keeper_view(payload: dict) -> dict:
     }
 
 
-def handler_for(office: Office) -> type[Handler]:
-    return type("OfficeHandler", (Handler,), {"office": office})
+def handler_for(office: Office, building=OFFICE) -> type[Handler]:
+    return type("OfficeHandler", (Handler,), {"office": office, "building": building})
 
 
 def serve(port: int | None = None) -> None:
-    chosen = int(os.environ.get("OFFICE_PORT", "9012") if port is None else port)
-    office = Office(data.path("office.vault"))
-    record = presence.identity()
-    print(f"{record['name']} is sealed. Open the gate on this machine: http://localhost:{chosen}/", flush=True)
-    print(f"Kept in: {data.folder()}", flush=True)
-    # It says only whether its gate is open. Nothing of what is inside.
-    presence.start(chosen, status=lambda: {"open": office.is_open})
-    listen(chosen, handler_for(office), "Office", local=True)
+    OFFICE.run(port)

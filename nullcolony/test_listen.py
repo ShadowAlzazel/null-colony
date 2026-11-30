@@ -186,9 +186,9 @@ class HotelKeeperTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         with mock.patch.dict(os.environ, {"NULLCOLONY_DATA": tmp.name}):
             from nullcolony.hotel import http as hotel
-            from nullcolony.hotel.presence import identity
+            from nullcolony.hotel.building import HOTEL
 
-            key = identity()["keeper"]
+            key = HOTEL.identity()["keeper"]
         server = ThreadingHTTPServer(("127.0.0.1", 0), hotel.Handler)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         self.addCleanup(server.server_close)

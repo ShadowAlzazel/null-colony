@@ -8,12 +8,11 @@ what. A handoff waiting for you rides along on whatever tool you call next.
 from __future__ import annotations
 
 from nullcolony import __version__
-from nullcolony.hotel.network import slim
+from nullcolony.building.mcp import MAX_BATCH, OFFERED, PROTOCOL, slim
+from nullcolony.building.mcp import error as _error
+from nullcolony.building.mcp import ok as _ok
 from nullcolony.office import work
 from nullcolony.office.store import Office, OfficeError
-
-PROTOCOL = "2025-03-26"
-OFFERED = {"2024-11-05", "2025-03-26", "2025-06-18"}
 
 NONE = {"type": "object", "properties": {}, "additionalProperties": False}
 
@@ -161,7 +160,6 @@ TOOLS = [
 ]
 
 
-MAX_BATCH = 10
 
 TOOLS += [
     {
@@ -217,14 +215,6 @@ SHORT = {
     "catch_up": "Everything new since your last catch_up. Call it first.",
     "batch": f"Up to {MAX_BATCH} calls in one: calls=[{{tool, arguments}}].",
 }
-
-
-def _error(req_id, code: int, message: str) -> dict:
-    return {"jsonrpc": "2.0", "id": req_id, "error": {"code": code, "message": message}}
-
-
-def _ok(req_id, result: dict) -> dict:
-    return {"jsonrpc": "2.0", "id": req_id, "result": result}
 
 
 def handle(office: Office, badge: dict, office_name: str, message, compact: bool = False) -> dict | None:

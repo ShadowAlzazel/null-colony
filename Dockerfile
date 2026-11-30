@@ -1,4 +1,4 @@
-# One image for every building: docker run null-colony hotel | office | exchange | register
+# One image for every building: docker run null-colony hotel | office | exchange | workshop | register
 #
 # The window (client/) is built in a first stage, so the image holds only its built files.
 # A building keeps everything it keeps in /data: mount a volume there, one per building.
@@ -23,7 +23,7 @@ ENV PYTHONUNBUFFERED=1 \
 WORKDIR /colony
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
-COPY colony.py serve.py office.py exchange.py register.py ./
+COPY colony.py serve.py office.py exchange.py workshop.py register.py ./
 COPY nullcolony/ ./nullcolony/
 COPY --from=window /src/client/dist ./client/dist
 COPY docker/building.sh /usr/local/bin/building

@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 from unittest import mock
 
 from nullcolony import data
-from nullcolony.hotel import presence
+from nullcolony.hotel.building import HOTEL
 
 
 class DataTest(unittest.TestCase):
@@ -19,18 +19,18 @@ class DataTest(unittest.TestCase):
         patcher = mock.patch.dict(os.environ, {"NULLCOLONY_DATA": self.tmp.name})
         patcher.start()
         self.addCleanup(patcher.stop)
-        presence._record = None
-        self.addCleanup(setattr, presence, "_record", None)
+        HOTEL.forget()
+        self.addCleanup(HOTEL.forget)
 
     def test_the_hotel_keeps_one_identity_under_load(self):
-        first = presence.identity()
+        first = HOTEL.identity()
         seen = set()
         stop = threading.Event()
 
         def hammer():
             while not stop.is_set():
-                seen.add(presence.identity()["id"])
-                presence.rename(first["name"])
+                seen.add(HOTEL.identity()["id"])
+                HOTEL.rename(first["name"])
 
         threads = [threading.Thread(target=hammer) for _ in range(4)]
         for thread in threads:
@@ -46,7 +46,7 @@ class DataTest(unittest.TestCase):
     def test_an_unreadable_identity_is_not_replaced(self):
         (Path(self.tmp.name) / "hotel.json").write_text("{not json")
         with self.assertRaises(RuntimeError):
-            presence.identity()
+            HOTEL.identity()
         self.assertEqual((Path(self.tmp.name) / "hotel.json").read_text(), "{not json")
 
     def test_a_new_folder_starts_empty_and_moving_is_asked_for(self):

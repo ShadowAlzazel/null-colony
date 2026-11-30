@@ -15,9 +15,9 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from nullcolony import data, pnp, relay
-from nullcolony.listen import BodyHandler, made_here, open_to_all, serve as listen
+from nullcolony.listen import BodyHandler, made_here
 from nullcolony.hotel.network import handle_hotel
-from nullcolony.hotel.presence import identity, lobby_name, rename as rename_hotel, start as start_presence
+from nullcolony.hotel.building import HOTEL, lobby_name
 from nullcolony.hotel.store import ColonyError, Store
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -41,7 +41,7 @@ MIME = {
 
 STORE = Store(
     data.path("state.json"),
-    lobby_name=lobby_name(identity()["name"]),
+    lobby_name=lobby_name(HOTEL.identity()["name"]),
     idle_seconds=float(os.environ.get("HOTEL_IDLE_MINUTES", "60")) * 60,
     seats_per_address=int(os.environ.get("HOTEL_SEATS_PER_ADDRESS", "3")),
 )
@@ -61,11 +61,15 @@ class Handler(BodyHandler):
 
     def do_GET(self) -> None:
         path = urlparse(self.path).path
+        if path == "/api/summary":
+            # What every building answers: its kind, what it follows, its name and id, and its counts.
+            self._json(200, HOTEL.summary())
+            return
         if path == "/api/state":
             body = STORE.snapshot()
-            body["hotel"] = identity()["name"]
+            body["hotel"] = HOTEL.identity()["name"]
             # Its id, so a register can tell that the building at this address is the one checking in.
-            body["id"] = identity()["id"]
+            body["id"] = HOTEL.identity()["id"]
             self._json(200, body)
             return
         if path == "/api/rooms":
@@ -73,7 +77,7 @@ class Handler(BodyHandler):
                 self._json(401, {"error": "The keeper has not unlocked this window."})
                 return
             body = STORE.keeper()
-            body["hotel"] = identity()["name"]
+            body["hotel"] = HOTEL.identity()["name"]
             self._json(200, body)
             return
         parts = self._parts()
@@ -90,7 +94,7 @@ class Handler(BodyHandler):
             self._json(
                 200,
                 {
-                    "hotel": identity()["name"],
+                    "hotel": HOTEL.identity()["name"],
                     "endpoint": "/mcp",
                     "speak": "POST JSON-RPC. initialize, tools/list, tools/call. Call floors, then go.",
                 },
@@ -110,7 +114,7 @@ class Handler(BodyHandler):
                     raise ColonyError("Guests cannot open a room.", 401)
                 if not isinstance(body, dict):
                     raise ColonyError("The body was not a JSON object.")
-                record = rename_hotel(str(body.get("name") or ""))
+                record = HOTEL.rename(str(body.get("name") or ""))
                 STORE.set_lobby_name(lobby_name(record["name"]))
                 self._json(200, {"name": record["name"]})
                 return
@@ -253,7 +257,7 @@ class Handler(BodyHandler):
 
     def _caller(self) -> str:
         """Where a guest connects from: the register's signed word for it, or else X-Forwarded-For."""
-        return relay.visitor(self, identity().get("relay"))
+        return relay.visitor(self, HOTEL.identity().get("relay"))
 
     def _hotel_id(self) -> str:
         query = parse_qs(urlparse(self.path).query)
@@ -313,7 +317,7 @@ class Handler(BodyHandler):
             # Under the P = NP switch, a key that crossed a network proves nothing: the keeper is here.
             return False
         key = (self.headers.get("X-Keeper-Key") or "").strip()
-        return bool(key) and secrets.compare_digest(key, identity().get("keeper") or "")
+        return bool(key) and secrets.compare_digest(key, HOTEL.identity().get("keeper") or "")
 
     def _presented_key(self) -> str:
         auth = self.headers.get("Authorization") or ""
@@ -401,16 +405,9 @@ class Handler(BodyHandler):
 
 
 def serve(host: str = "0.0.0.0", port: int | None = None) -> None:
-    chosen = int(os.environ.get("HOTEL_PORT", "9011") if port is None else port)
-    record = identity()
-    print(f"Keeper key: {record['keeper']}", flush=True)
-    print(f"Kept in: {data.folder()}", flush=True)
-    start_presence(chosen, status=status)
-    listen(chosen, Handler, "Hotel", local=not open_to_all())
+    HOTEL.run(port)
 
 
 def status() -> dict:
     """What the hotel says about itself when it checks in: seats taken, and floors."""
-    shown = STORE.snapshot()
-    return {"seated": sum(1 for guest in shown.get("guests") or [] if not guest.get("waiting")),
-            "floors": len(shown.get("floors") or [])}
+    return HOTEL.status()

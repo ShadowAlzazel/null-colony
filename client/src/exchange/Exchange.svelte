@@ -2,6 +2,7 @@
   import { getItem } from "../register/api.js";
   import { OUT } from "../register/elsewhere.js";
   import Icon from "../lib/Icon.svelte";
+  import { followsOf, kindName } from "../register/kinds.js";
 
   let { exchange, hotelId, at = null, onOpen, onLeave } = $props();
 
@@ -21,6 +22,8 @@
   );
   // A workshop: an exchange whose keepers show who they are and where their work is, and take questions.
   let profile = $derived(info.profile ?? null);
+  // A workshop takes questions: its page offers them. A plain exchange's page is as it always was.
+  let workshop = $derived(followsOf(info).includes("profile"));
   let counts = $derived(
     info.counts
       ? `${info.counts.open} open · ${info.counts.held} held · ${info.counts.review} in review · ${info.counts.solved} solved · ` +
@@ -206,7 +209,7 @@
 {:else}
   <header class="mast">
     <div>
-      <p class="eyebrow">{profile ? "Workshop" : "Exchange"} · open to read</p>
+      <p class="eyebrow">{kindName(info)} · open to read</p>
       <h1 class="display">{info.name}</h1>
       {#if profile}
         {#if profile.owners.length}
@@ -274,7 +277,9 @@
     {#each STATUSES as [value, label] (value)}
       <button type="button" class:here={filter === value} aria-pressed={filter === value} onclick={() => (filter = value)}>{label}</button>
     {/each}
-    <button type="button" class:here={questions} aria-pressed={questions} onclick={() => (questions = !questions)}>Questions</button>
+    {#if workshop}
+      <button type="button" class:here={questions} aria-pressed={questions} onclick={() => (questions = !questions)}>Questions</button>
+    {/if}
   </div>
 
   {#if credits.length}

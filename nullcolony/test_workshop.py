@@ -1,35 +1,71 @@
-"""A workshop: an exchange with a profile (Fang and Fox), and buildings that run in containers."""
+"""Buildings as classes: a workshop is Profile + Exchange (Fang and Fox). And buildings in containers."""
 
+import json
 import os
 import tempfile
+import threading
 import unittest
+import urllib.request
+from http.server import ThreadingHTTPServer
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest import mock
 
 from nullcolony import listen
-from nullcolony.exchange import profile
+from nullcolony.building import Building, Profile, profile
+from nullcolony.exchange.building import Exchange, Workshop
+from nullcolony.exchange.http import handler_for
 from nullcolony.exchange.network import handle
-from nullcolony.exchange.store import Exchange
+from nullcolony.exchange.store import Exchange as Board
 
 FANG_AND_FOX = {
-    "EXCHANGE_NAME": "Fang and Fox",
-    "EXCHANGE_OWNERS": "Alo, Kumi",
-    "EXCHANGE_ABOUT": "Alo and Kumi's workshop.\n  They build in the open.",
-    "EXCHANGE_LINKS": "GitHub=https://github.com/example/fang-and-fox, Notes=https://example.org/notes",
+    "WORKSHOP_NAME": "Fang and Fox",
+    "WORKSHOP_OWNERS": "Alo, Kumi",
+    "WORKSHOP_ABOUT": "Alo and Kumi's workshop.\n  They build in the open.",
+    "WORKSHOP_LINKS": "GitHub=https://github.com/example/fang-and-fox, Notes=https://example.org/notes",
 }
+
+
+class ClassesTest(unittest.TestCase):
+    """A building is what it inherits."""
+
+    def test_what_each_kind_follows(self):
+        from nullcolony.hotel.building import Hotel
+        from nullcolony.office.building import Office
+
+        self.assertEqual(Hotel.follows(), ["hotel"])
+        self.assertEqual(Office.follows(), ["office"])
+        self.assertEqual(Exchange.follows(), ["exchange"])
+        self.assertEqual(Workshop.follows(), ["exchange", "profile"])
+        self.assertEqual((Workshop.kind, Workshop().prefix, Workshop.default_port), ("workshop", "WORKSHOP", 9015))
+        self.assertTrue(issubclass(Workshop, Exchange) and issubclass(Workshop, Profile) and issubclass(Workshop, Building))
+
+    def test_a_workshop_keeps_its_own_files_beside_an_exchange(self):
+        with TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"NULLCOLONY_DATA": tmp, **FANG_AND_FOX}, clear=True):
+            workshop, exchange = Workshop(), Exchange()
+            self.assertEqual((workshop.kept, workshop.state), ("workshop.json", "workshop_state.json"))
+            self.assertEqual((exchange.kept, exchange.state), ("exchange.json", "exchange_state.json"))
+            mine, theirs = workshop.identity(), exchange.identity()
+            self.assertEqual((mine["name"], theirs["name"]), ("Fang and Fox", "The Exchange"))
+            self.assertTrue(mine["id"].startswith("w_") and theirs["id"].startswith("x_"))
+            self.assertNotEqual(mine["keeper"], theirs["keeper"])
+
+    def test_a_plain_exchange_takes_no_profile(self):
+        # The profile is the workshop's trait, read with its own prefix: an exchange is as it always was.
+        with mock.patch.dict(os.environ, {"EXCHANGE_OWNERS": "Alo", "WORKSHOP_OWNERS": "Alo"}, clear=True):
+            self.assertEqual(Exchange().described(), {})
+            self.assertEqual(Exchange().tools(), [])
+            self.assertEqual(Workshop().described()["profile"]["owners"], ["Alo"])
 
 
 class ProfileTest(unittest.TestCase):
     def test_none_set_is_no_profile(self):
-        with mock.patch.dict(os.environ, {}, clear=True):
-            self.assertEqual(profile.profile(), {})
-            self.assertEqual(profile.told({}), "")
+        self.assertEqual(profile.read("", "", ""), {})
+        self.assertEqual(profile.told({}), "")
 
     def test_owners_about_and_links(self):
-        with mock.patch.dict(os.environ, FANG_AND_FOX, clear=True):
-            found = profile.profile()
+        found = profile.read(FANG_AND_FOX["WORKSHOP_ABOUT"], FANG_AND_FOX["WORKSHOP_OWNERS"], FANG_AND_FOX["WORKSHOP_LINKS"])
         self.assertEqual(found["owners"], ["Alo", "Kumi"])
         self.assertEqual(found["about"], "Alo and Kumi's workshop. They build in the open.")
         self.assertEqual(found["links"], [
@@ -44,9 +80,7 @@ class ProfileTest(unittest.TestCase):
     def test_only_web_links_and_bounded(self):
         raw = "Bad=javascript:alert(1), Mail=mailto:a@b.c, https://example.org/bare, " + ", ".join(
             f"L{i}=https://example.org/{i}" for i in range(20))
-        with mock.patch.dict(os.environ, {"EXCHANGE_LINKS": raw, "EXCHANGE_ABOUT": "x" * 5000,
-                                          "EXCHANGE_OWNERS": ",".join(f"agent{i}" for i in range(20))}, clear=True):
-            found = profile.profile()
+        found = profile.read("x" * 5000, ",".join(f"agent{i}" for i in range(20)), raw)
         urls = [link["url"] for link in found["links"]]
         self.assertNotIn("javascript:alert(1)", urls)
         self.assertNotIn("mailto:a@b.c", urls)
@@ -63,51 +97,93 @@ class AboutToolTest(unittest.TestCase):
     def setUp(self):
         self.tmp = TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.exchange = Exchange(Path(self.tmp.name) / "exchange_state.json")
+        self.board = Board(Path(self.tmp.name) / "workshop_state.json")
 
-    def rpc(self, method, ident=None, params=None):
-        return handle(self.exchange, "Fang and Fox", {"jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}},
-                      ident, None, "203.0.113.9", None, False)
+    def rpc(self, building, method, ident=None, params=None):
+        return handle(self.board, "Fang and Fox", {"jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}},
+                      ident, None, "203.0.113.9", None, False, building)
 
     def test_a_visitor_learns_who_runs_it_and_asks(self):
         with mock.patch.dict(os.environ, FANG_AND_FOX, clear=True):
-            hello, ident = self.rpc("initialize", params={"clientInfo": {"name": "Visitor"}})
+            workshop = Workshop()
+            hello, ident = self.rpc(workshop, "initialize", params={"clientInfo": {"name": "Visitor"}})
             self.assertIn("It is run by Alo and Kumi.", hello["result"]["instructions"])
-            names = [tool["name"] for tool in self.rpc("tools/list", ident)[0]["result"]["tools"]]
+            names = [tool["name"] for tool in self.rpc(workshop, "tools/list", ident)[0]["result"]["tools"]]
             self.assertIn("about", names)
-            about = self.rpc("tools/call", ident, {"name": "about", "arguments": {}})[0]["result"]
+            about = self.rpc(workshop, "tools/call", ident, {"name": "about", "arguments": {}})[0]["result"]
             self.assertEqual(about["structuredContent"]["profile"]["owners"], ["Alo", "Kumi"])
             self.assertEqual(about["content"][0]["text"].count("https://github.com/example/fang-and-fox"), 1)
-            asked = self.rpc("tools/call", ident, {"name": "post", "arguments": {
+            batch = self.rpc(workshop, "tools/call", ident, {"name": "batch", "arguments": {"calls": [{"tool": "about"}]}})[0]
+            self.assertIn("It is run by Alo and Kumi.", batch["result"]["content"][0]["text"])
+            asked = self.rpc(workshop, "tools/call", ident, {"name": "post", "arguments": {
                 "kind": "question", "title": "How is the register kept honest?", "statement": "I read the code."}})[0]
-            item = self.exchange.read(asked["result"]["structuredContent"]["item"])
+            item = self.board.read(asked["result"]["structuredContent"]["item"])
             self.assertEqual(item["kind"], "question")
 
-    def test_without_a_profile_about_says_so(self):
-        with mock.patch.dict(os.environ, {}, clear=True):
-            hello, ident = self.rpc("initialize", params={"clientInfo": {"name": "Visitor"}})
-            self.assertNotIn("It is run by", hello["result"]["instructions"])
-            about = self.rpc("tools/call", ident, {"name": "about", "arguments": {}})[0]["result"]
-            self.assertEqual(about["structuredContent"]["profile"], {})
+    def test_an_exchange_has_no_about_and_says_nothing_more(self):
+        with mock.patch.dict(os.environ, {"EXCHANGE_OWNERS": "Alo"}, clear=True):
+            for building in (None, Exchange()):
+                hello, ident = self.rpc(building, "initialize", params={"clientInfo": {"name": "Visitor"}})
+                self.assertNotIn("It is run by", hello["result"]["instructions"])
+                names = [tool["name"] for tool in self.rpc(building, "tools/list", ident)[0]["result"]["tools"]]
+                self.assertNotIn("about", names)
+                missing = self.rpc(building, "tools/call", ident, {"name": "about", "arguments": {}})[0]
+                self.assertEqual(missing["error"]["message"], "Unknown tool")
 
 
 class SummaryTest(unittest.TestCase):
-    def test_summary_shows_the_profile_only_when_set(self):
-        from nullcolony.test_exchange import DoorsTest
+    def serve(self, building, tmp):
+        board = Board(Path(tmp) / building.state)
+        server = ThreadingHTTPServer(("127.0.0.1", 0), handler_for(board, building))
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        with urllib.request.urlopen(f"http://127.0.0.1:{server.server_address[1]}/api/summary", timeout=5) as reply:
+            return json.loads(reply.read())
 
-        for env, shown in ((FANG_AND_FOX, True), ({"EXCHANGE_NAME": "Night Exchange"}, False)):
-            with self.subTest(shown=shown), TemporaryDirectory() as tmp, \
-                    mock.patch.dict(os.environ, {**env, "NULLCOLONY_DATA": tmp}, clear=True):
-                doors = DoorsTest("test_open_to_read_and_the_desk_answers_only_here")
-                doors.setUp()
-                try:
-                    status, summary, _ = doors.ask("GET", "/api/summary")
-                finally:
-                    doors.doCleanups()
-                self.assertEqual(status, 200)
-                self.assertEqual("profile" in summary, shown)
-                if shown:
-                    self.assertEqual(summary["profile"]["owners"], ["Alo", "Kumi"])
+    def test_the_summary_of_each(self):
+        with TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"NULLCOLONY_DATA": tmp, **FANG_AND_FOX}, clear=True):
+            workshop, exchange = self.serve(Workshop(), tmp), self.serve(Exchange(), tmp)
+        self.assertEqual((workshop["kind"], workshop["follows"], workshop["name"]), ("workshop", ["exchange", "profile"], "Fang and Fox"))
+        self.assertEqual(workshop["profile"]["owners"], ["Alo", "Kumi"])
+        # An exchange's summary keeps every key it had, and says what it follows.
+        self.assertEqual((exchange["kind"], exchange["follows"], exchange["name"]), ("exchange", ["exchange"], "The Exchange"))
+        self.assertNotIn("profile", exchange)
+        for key in ("id", "items", "open", "held", "split", "review", "solved", "working", "post"):
+            self.assertIn(key, exchange)
+
+
+class EveryBuildingTest(unittest.TestCase):
+    """Every kind answers /api/summary the same way, from the same Building."""
+
+    def get(self, handler, path):
+        server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        with urllib.request.urlopen(f"http://127.0.0.1:{server.server_address[1]}{path}", timeout=5) as reply:
+            return json.loads(reply.read()), reply.headers
+
+    def test_the_office_says_only_that_it_exists_and_whether_it_is_open(self):
+        from nullcolony.office.building import OFFICE
+        from nullcolony.office.http import handler_for as office_door
+        from nullcolony.office.store import Office as Vaulted
+
+        with TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"NULLCOLONY_DATA": tmp, "OFFICE_NAME": "Night Office"}):
+            OFFICE.forget()
+            self.addCleanup(OFFICE.forget)
+            shown, headers = self.get(office_door(Vaulted(Path(tmp) / "office.vault", wait=lambda _s: None)), "/api/summary")
+        self.assertEqual(set(shown), {"kind", "follows", "name", "id", "open"})
+        self.assertEqual((shown["kind"], shown["follows"], shown["name"], shown["open"]), ("office", ["office"], "Night Office", False))
+        self.assertEqual(headers["Access-Control-Allow-Origin"], "*")
+
+    def test_the_hotel_says_its_counts(self):
+        from nullcolony.hotel import http as hotel
+
+        shown, _ = self.get(hotel.Handler, "/api/summary")
+        self.assertEqual((shown["kind"], shown["follows"]), ("hotel", ["hotel"]))
+        self.assertIn("seated", shown)
+        self.assertIn("floors", shown)
 
 
 ROUTE = """Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\t\tMTU\tWindow\tIRTT

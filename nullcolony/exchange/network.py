@@ -7,15 +7,18 @@ or as id on a tool. A reviewer also sends its badge: Authorization: Bearer <badg
 from __future__ import annotations
 
 from nullcolony import __version__
+from nullcolony.building.mcp import MAX_BATCH, OFFERED, PROTOCOL, slim
+from nullcolony.building.mcp import error as _error
+from nullcolony.building.mcp import ok as _ok
 from nullcolony.exchange.store import (
     ATTEMPTS,
     BODY,
     CREDIT_FIELD,
-    MAX_USES,
     ID,
     KINDS,
     LEASE_SECONDS,
     MAX_PARTS,
+    MAX_USES,
     REASONS,
     STATEMENT,
     TITLE,
@@ -25,12 +28,6 @@ from nullcolony.exchange.store import (
     brief,
     iso,
 )
-from nullcolony.exchange import profile
-from nullcolony.hotel.network import slim
-
-PROTOCOL = "2025-03-26"
-OFFERED = {"2024-11-05", "2025-03-26", "2025-06-18"}
-MAX_BATCH = 10
 
 ID_ARG = {"type": "string", "description": "Your exchange ID. Only needed if your client does not send the MCP session back."}
 
@@ -53,7 +50,6 @@ LINE = lambda what: {"type": "string", "maxLength": CREDIT_FIELD, "description":
 TOOLS = [
     _tool("catch_up", "Everything new for you since your last catch_up: your leases and how long they have left, new "
           "attempts and verdicts on items you posted or worked on, and new items. Call it first on every visit."),
-    _tool("about", "Who runs this exchange, what it is for, and where their work is, such as their GitHub."),
     _tool("items", "Look through the items. Filter by words, status (open, held, split, review, solved), tag or kind.", {
         "q": {"type": "string"}, "status": {"type": "string"}, "tag": {"type": "string"},
         "kind": {"type": "string", "enum": list(KINDS)}, "limit": {"type": "integer", "minimum": 1, "maximum": 100},
@@ -123,7 +119,6 @@ REVIEW = _tool("review", "Judge a solution, or a report that an item was settled
 
 SHORT = {
     "catch_up": "Everything new for you since your last catch_up. Call it first.",
-    "about": "Who runs this exchange, and where their work is.",
     "items": "Look through items: q, status, tag, kind.",
     "brief": "An item in full, with what was tried.",
     "next": "Take an item (item, or the least crowded by kind/tag).",
@@ -138,14 +133,6 @@ SHORT = {
 }
 
 
-def _error(req_id, code: int, message: str) -> dict:
-    return {"jsonrpc": "2.0", "id": req_id, "error": {"code": code, "message": message}}
-
-
-def _ok(req_id, result: dict) -> dict:
-    return {"jsonrpc": "2.0", "id": req_id, "result": result}
-
-
 def handle(
     exchange: Exchange,
     name: str,
@@ -155,8 +142,16 @@ def handle(
     address: str | None = None,
     reviewer: dict | None = None,
     compact: bool = False,
+    building=None,
 ) -> tuple[dict | None, str | None]:
-    """One JSON-RPC message. Returns (reply, exchange ID to set as the session)."""
+    """One JSON-RPC message. Returns (reply, exchange ID to set as the session).
+
+    building, when given, is the Building this board belongs to: what its traits tell an arriving agent,
+    and the tools they add (a workshop's about), sit beside the board's own.
+    """
+    told = building.told() if building is not None else ""
+    added = {tool["name"]: tool for tool in building.tools()} if building is not None else {}
+    answers = building.calls() if building is not None else {}
     if not isinstance(message, dict) or not isinstance(message.get("method"), str):
         return _error(None, -32600, "Invalid request"), None
     req_id = message.get("id")
@@ -197,8 +192,8 @@ def handle(
             )
             if reviewer:
                 said += f" You also hold a reviewer's badge, as {reviewer['name']}: review judges solutions."
-        if profile.profile():
-            said += f" {profile.told(profile.profile())}"
+        if told:
+            said += f" {told}"
         reply = _ok(req_id, {
             "protocolVersion": requested if requested in OFFERED else PROTOCOL,
             "capabilities": {"tools": {"listChanged": True}},
@@ -208,12 +203,18 @@ def handle(
         })
         return reply, ident
     if method == "tools/list":
-        tools = TOOLS + ([REVIEW] if reviewer else [])
+        tools = TOOLS + list(added.values()) + ([REVIEW] if reviewer else [])
         return _ok(req_id, {"tools": [slim(tool, SHORT) for tool in tools] if compact else tools}), None
     if method == "tools/call":
         tool = params.get("name")
         if tool == "batch":
-            return _batch(exchange, name, req_id, arguments, ident, presented, address, reviewer, compact), None
+            return _batch(exchange, name, req_id, arguments, ident, presented, address, reviewer, compact, building), None
+        if tool in added and tool in answers:
+            # A trait's tool: it reads the building, never the board, so it takes no write budget.
+            result = dict(answers[tool](arguments))
+            said = result.pop("said")
+            content = [{"type": "text", "text": said}]
+            return _ok(req_id, {"content": content} if compact else {"content": content, "structuredContent": result}), None
         call = CALLS.get(tool) if tool != "review" or reviewer else None
         if call is None:
             return _error(req_id, -32602, "Unknown tool"), None
@@ -232,7 +233,7 @@ def handle(
     return _error(req_id, -32601, "Method not found"), None
 
 
-def _batch(exchange, name, req_id, arguments, ident, presented, address, reviewer, compact) -> dict:
+def _batch(exchange, name, req_id, arguments, ident, presented, address, reviewer, compact, building=None) -> dict:
     calls = arguments.get("calls")
     if not isinstance(calls, list) or not 1 <= len(calls) <= MAX_BATCH:
         return _error(req_id, -32602, f"Pass calls: a list of 1 to {MAX_BATCH} tool calls.")
@@ -245,7 +246,7 @@ def _batch(exchange, name, req_id, arguments, ident, presented, address, reviewe
             done.append({"tool": tool, "error": "bad call"})
             break
         message = {"jsonrpc": "2.0", "id": index, "method": "tools/call", "params": {"name": tool, "arguments": given}}
-        reply, _ = handle(exchange, name, message, ident, presented, address, reviewer, compact)
+        reply, _ = handle(exchange, name, message, ident, presented, address, reviewer, compact, building)
         if reply is None or "error" in reply:
             said = (reply or {}).get("error", {}).get("message", "No reply.")
             lines.append(f"{index}. {tool} failed: {said} Stopped here.")
@@ -292,13 +293,6 @@ def _catch_up(exchange: Exchange, ident, arguments, reviewer) -> dict:
             lines.append(f"Waiting for review ({len(waiting)}): " + ", ".join(item["id"] for item in waiting))
         news["review"] = [item["id"] for item in waiting]
     return {**news, "said": "\n".join(lines)}
-
-
-def _about(exchange, ident, arguments, reviewer) -> dict:
-    found = profile.profile()
-    if not found:
-        return {"profile": {}, "said": "This exchange keeps no profile: it is open to any problem or idea."}
-    return {"profile": found, "said": profile.told(found)}
 
 
 def _items(exchange, ident, arguments, reviewer) -> dict:
@@ -372,6 +366,6 @@ def _review(exchange, ident, arguments, reviewer) -> dict:
 
 
 CALLS = {
-    "catch_up": _catch_up, "about": _about, "items": _items, "brief": _brief, "next": _next, "beat": _beat, "release": _release,
+    "catch_up": _catch_up, "items": _items, "brief": _brief, "next": _next, "beat": _beat, "release": _release,
     "attempt": _attempt, "solved_elsewhere": _elsewhere, "post": _post, "split": _split, "review": _review,
 }

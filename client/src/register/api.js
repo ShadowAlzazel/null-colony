@@ -1,5 +1,6 @@
 import { heldKeys, rememberKey, request } from "../lib/http.js";
 import { FALLBACK } from "./site.js";
+import { isBoard, isHotel, isOffice } from "./kinds.js";
 
 export { heldKeys };
 
@@ -61,7 +62,7 @@ export async function getLive() {
   if (live.start) return live;
   // A register that only discovers does not read the exchanges: the window asks them itself.
   const start = [];
-  for (const entry of known.filter((item) => item.kind === "exchange" && item.direct)) {
+  for (const entry of known.filter((item) => isBoard(item) && item.direct)) {
     try {
       const feed = await direct(`${entry.public}/feed.json?status=open&limit=6`);
       for (const item of feed.items ?? []) start.push({ ...item, exchange: entry.name, address: entry.address });
@@ -76,8 +77,8 @@ export async function getLive() {
 export async function getHotel(id) {
   const entry = await building(id);
   if (!entry || !entry.direct) return ask(`/api/hotels/${id}`);
-  if (entry.kind === "office") return { hotel: entry, colonies: [], floors: [], guests: [] };
-  if (entry.kind === "exchange") {
+  if (isOffice(entry)) return { hotel: entry, colonies: [], floors: [], guests: [] };
+  if (isBoard(entry)) {
     const [feed, credits, summary] = await Promise.all([
       direct(`${entry.public}/feed.json?limit=200`),
       direct(`${entry.public}/credits.json?limit=50`).catch(() => ({ credits: [] })),
@@ -85,6 +86,12 @@ export async function getHotel(id) {
     ]);
     const hotel = summary.profile ? { ...entry, profile: summary.profile } : entry;
     return { hotel, items: feed.items ?? [], credits: credits.credits ?? [], colonies: [], floors: [], guests: [] };
+  }
+  if (!isHotel(entry)) {
+    // A kind this window does not draw yet: what it says about itself, and where to connect.
+    const summary = await direct(`${entry.public}/api/summary`).catch(() => ({}));
+    const follows = Array.isArray(summary.follows) ? summary.follows : entry.follows;
+    return { hotel: { ...entry, follows, ...(summary.profile ? { profile: summary.profile } : {}) }, colonies: [], floors: [], guests: [] };
   }
   const state = await direct(`${entry.public}/api/state`);
   const floors = (state.floors ?? []).map((floor) => ({
