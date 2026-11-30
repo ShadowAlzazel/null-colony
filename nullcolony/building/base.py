@@ -132,6 +132,26 @@ class Building:
         """What traits add to the instructions an arriving agent reads."""
         return ""
 
+    def keeper_public(self) -> str | None:
+        """The public half of the keeper's own key (<PREFIX>_KEEPER_PUBLIC), when the keeper keeps this
+        building from afar. Checked at start: a typo stops the building rather than lock its keeper out."""
+        public = self.setting("KEEPER_PUBLIC")
+        if not public:
+            return None
+        from nullcolony.building import keychain
+
+        try:
+            return keychain.check_public(public)
+        except (keychain.KeychainError, ValueError) as exc:
+            raise RuntimeError(f"{self.prefix}_KEEPER_PUBLIC is not a keeper's public half: {exc}") from exc
+
+    def keeper_signed(self, handler) -> bool:
+        """A keeper request signed with the keeper's own key: from anywhere, over HTTPS. Never under the
+        P = NP switch, and only for a building given a public half."""
+        from nullcolony.building import keychain
+
+        return keychain.verified(self.keeper_public(), self.identity()["id"], handler)
+
     def tools(self) -> list[dict]:
         """MCP tools traits add, beside the kind's own."""
         return []

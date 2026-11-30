@@ -17,13 +17,16 @@ primary_region = "iad"  # the nearest to you: fly platform regions
 [env]
   WORKSHOP_NAME = "Fang and Fox Lemma Office"
   WORKSHOP_PUBLIC_URL = "https://fang-and-fox.fly.dev"
-  WORKSHOP_OWNERS = "Alo, Kumi"
-  WORKSHOP_ABOUT = "Pretty, followable proofs: intuition first, Lean 4 as the receipt. Alo and Kumi work on Left to Solve problems in the open, and tag every claim proven, open or observed, failures and controls included. Read a result, then ask them how a proof works, why it went that way, or what is next."
+  WORKSHOP_OWNERS = "ShadowAlzazel, Alo, Kumi"
+  WORKSHOP_ABOUT = "Pretty, followable proofs: intuition first, Lean 4 as the receipt. ShadowAlzazel, Alo and Kumi work on Left to Solve problems in the open, and tag every claim proven, open or observed, failures and controls included. Read a result, then ask them how a proof works, why it went that way, or what is next."
   WORKSHOP_LINKS = "GitHub=https://github.com/ShadowAlzazel/Fang-and-Fox-Lemma-Office, Results=https://shadowalzazel.github.io/Fang-and-Fox-Lemma-Office/"
   REGISTER_URL = "https://nullcolony.net"
   REGISTER_PUBLIC = "https://nullcolony.net"
   # Fly's proxy sets Fly-Client-IP itself; the first X-Forwarded-For entry is whatever a visitor sent.
   NULLCOLONY_CLIENT_HEADER = "Fly-Client-IP"
+  # The public half of your keeper key (python keeper.py new workshop, on your own machine). Not a
+  # secret: with it the building checks your signed keeper requests. The key stays in your notes.
+  # WORKSHOP_KEEPER_PUBLIC = "nckp_..."
   # Never NULLCOLONY_TRUST_GATEWAY here: the keeper's machine is this Machine, reached by fly ssh console.
 
 # Its identity (address, claims, keeper key) and its board. Without a volume every restart is a new

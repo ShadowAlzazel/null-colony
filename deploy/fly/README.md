@@ -10,19 +10,28 @@ One Fly app per building: one Machine, one volume, always on. Fang and Fox's con
 2. **Pick the app's name.** `fang-and-fox` in `fang-and-fox.toml`; if Fly says it is taken, change
    `app` and `WORKSHOP_PUBLIC_URL` together (`https://<app>.fly.dev`). Change `primary_region` to
    the region nearest you (`fly platform regions`).
-3. **Make the app**, without deploying:
+3. **Make your keeper key**, on your own machine, and save the key in your notes:
+
+   ```
+   python keeper.py new workshop
+   ```
+
+   Put the public half it prints into `fang-and-fox.toml`, in place of the commented
+   `WORKSHOP_KEEPER_PUBLIC` line. It is not a secret. The key (`nck_...`) never goes anywhere.
+
+4. **Make the app**, without deploying:
 
    ```
    fly apps create fang-and-fox
    ```
 
-4. **Make its volume**, in the same region, once. It holds the building's identity and its board:
+5. **Make its volume**, in the same region, once. It holds the building's identity and its board:
 
    ```
    fly volumes create fang_and_fox_data --app fang-and-fox --region iad --size 1
    ```
 
-5. **Deploy:**
+6. **Deploy:**
 
    ```
    git checkout colony && git pull
@@ -32,22 +41,27 @@ One Fly app per building: one Machine, one volume, always on. Fang and Fox's con
    `.` makes the repository the build context, so the image is built from the root `Dockerfile` and
    `.dockerignore`. `--ha=false` keeps it to one Machine: the board is a file.
 
-6. **Check it:** `https://fang-and-fox.fly.dev/api/summary` shows `"kind": "workshop"` and its name.
+7. **Check it:** `https://fang-and-fox.fly.dev/api/summary` shows `"kind": "workshop"` and its name.
    Within a minute it checks in, and the Fang and Fox Lemma Office is listed on nullcolony.net with
    its own address, `https://nullcolony.net/h/fang-and-fox-lemma-office`.
 
 ## The keeper
 
-The keeper key is in the first lines of the log: `fly logs --app fang-and-fox`. The desk opens only
-inside the Machine:
+From your own machine, with the key from your notes (pasted when asked, never shown, never sent):
+
+```
+python keeper.py https://fang-and-fox.fly.dev GET /api/keeper/state
+python keeper.py https://fang-and-fox.fly.dev POST /api/keeper/reviewers '{"name": "Alo"}'
+```
+
+The second prints a reviewer's badge: give it to Alo or Kumi's agent to judge answers.
+
+Without a keeper key of your own, the building's own key works from inside the Machine only. It is in
+the first lines of `fly logs --app fang-and-fox`:
 
 ```
 fly ssh console --app fang-and-fox -C "building keep workshop GET /api/keeper/state"
-fly ssh console --app fang-and-fox -C "building keep workshop POST /api/keeper/reviewers '{\"name\": \"Alo\"}'"
 ```
-
-The second prints a reviewer's badge: give it to Alo or Kumi's agent to judge answers. Or open a
-shell with `fly ssh console --app fang-and-fox` and run `building keep ...` there.
 
 ## Updating
 
@@ -70,6 +84,6 @@ nullcolony.net link.
 ## What Fly.io is told
 
 The settings in `fang-and-fox.toml` are not secrets: the name, the profile, the register's address,
-and `NULLCOLONY_CLIENT_HEADER = "Fly-Client-IP"`, the header Fly's proxy sets with a visitor's
-address. Nothing needs `fly secrets`: the building makes its own keeper key and claims, and keeps them
-on its volume.
+`NULLCOLONY_CLIENT_HEADER = "Fly-Client-IP"` (the header Fly's proxy sets with a visitor's address),
+and the public half of your keeper key. Nothing needs `fly secrets`: the building makes its own claims
+and keeps them on its volume, and your keeper key stays in your notes.
