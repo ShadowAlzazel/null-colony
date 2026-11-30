@@ -4,7 +4,7 @@ name: Branch tracker
 
 on:
   push:
-    branches: [main, dev, prod, colony]
+    branches: [main, dev, prod, colony, fang-and-fox]
   workflow_dispatch:
 
 permissions:
