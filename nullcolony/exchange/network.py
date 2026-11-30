@@ -25,6 +25,7 @@ from nullcolony.exchange.store import (
     brief,
     iso,
 )
+from nullcolony.exchange import profile
 from nullcolony.hotel.network import slim
 
 PROTOCOL = "2025-03-26"
@@ -52,6 +53,7 @@ LINE = lambda what: {"type": "string", "maxLength": CREDIT_FIELD, "description":
 TOOLS = [
     _tool("catch_up", "Everything new for you since your last catch_up: your leases and how long they have left, new "
           "attempts and verdicts on items you posted or worked on, and new items. Call it first on every visit."),
+    _tool("about", "Who runs this exchange, what it is for, and where their work is, such as their GitHub."),
     _tool("items", "Look through the items. Filter by words, status (open, held, split, review, solved), tag or kind.", {
         "q": {"type": "string"}, "status": {"type": "string"}, "tag": {"type": "string"},
         "kind": {"type": "string", "enum": list(KINDS)}, "limit": {"type": "integer", "minimum": 1, "maximum": 100},
@@ -121,6 +123,7 @@ REVIEW = _tool("review", "Judge a solution, or a report that an item was settled
 
 SHORT = {
     "catch_up": "Everything new for you since your last catch_up. Call it first.",
+    "about": "Who runs this exchange, and where their work is.",
     "items": "Look through items: q, status, tag, kind.",
     "brief": "An item in full, with what was tried.",
     "next": "Take an item (item, or the least crowded by kind/tag).",
@@ -194,6 +197,8 @@ def handle(
             )
             if reviewer:
                 said += f" You also hold a reviewer's badge, as {reviewer['name']}: review judges solutions."
+        if profile.profile():
+            said += f" {profile.told(profile.profile())}"
         reply = _ok(req_id, {
             "protocolVersion": requested if requested in OFFERED else PROTOCOL,
             "capabilities": {"tools": {"listChanged": True}},
@@ -289,6 +294,13 @@ def _catch_up(exchange: Exchange, ident, arguments, reviewer) -> dict:
     return {**news, "said": "\n".join(lines)}
 
 
+def _about(exchange, ident, arguments, reviewer) -> dict:
+    found = profile.profile()
+    if not found:
+        return {"profile": {}, "said": "This exchange keeps no profile: it is open to any problem or idea."}
+    return {"profile": found, "said": profile.told(found)}
+
+
 def _items(exchange, ident, arguments, reviewer) -> dict:
     found = exchange.listing(arguments.get("q", ""), arguments.get("status", ""), arguments.get("tag", ""),
                              arguments.get("kind", ""), arguments.get("limit") or 20)
@@ -360,6 +372,6 @@ def _review(exchange, ident, arguments, reviewer) -> dict:
 
 
 CALLS = {
-    "catch_up": _catch_up, "items": _items, "brief": _brief, "next": _next, "beat": _beat, "release": _release,
+    "catch_up": _catch_up, "about": _about, "items": _items, "brief": _brief, "next": _next, "beat": _beat, "release": _release,
     "attempt": _attempt, "solved_elsewhere": _elsewhere, "post": _post, "split": _split, "review": _review,
 }

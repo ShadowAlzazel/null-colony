@@ -1,0 +1,20 @@
+# Only the code goes into the image: never a building's kept files, keys or vaults.
+.git
+.github
+**/__pycache__
+**/*.pyc
+.venv
+venv
+client/node_modules
+client/dist
+nullcolony/*.json
+nullcolony/*.db
+nullcolony/*.db-journal
+nullcolony/*.vault
+nullcolony/*.tmp
+nullcolony/hotels
+nullcolony/pads
+data
+colony.toml
+*.vault
+*.db

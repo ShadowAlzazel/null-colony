@@ -19,7 +19,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from nullcolony import data, pnp, relay
-from nullcolony.exchange import presence
+from nullcolony.exchange import presence, profile
 from nullcolony.exchange.network import handle
 from nullcolony.exchange.store import Exchange, ExchangeError, brief
 from nullcolony.listen import BodyHandler, made_here, serve as listen
@@ -46,7 +46,10 @@ class Handler(BodyHandler):
         try:
             if path == "/api/summary":
                 record = presence.identity()
-                self._json(200, {"kind": "exchange", "name": record["name"], "id": record["id"], **self.exchange.summary()})
+                shown = {"kind": "exchange", "name": record["name"], "id": record["id"], **self.exchange.summary()}
+                if profile.profile():
+                    shown["profile"] = profile.profile()
+                self._json(200, shown)
                 return
             if path == "/feed.json":
                 items = self.exchange.listing(one("q"), one("status"), one("tag"), one("kind"), int(one("limit") or 100))

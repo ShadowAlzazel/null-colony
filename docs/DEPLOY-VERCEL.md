@@ -82,6 +82,11 @@ Nothing is deployed yet. Check each step before the next.
    		uri strip_prefix /b/exchange
    		reverse_proxy 127.0.0.1:9014
    	}
+   	@fangandfox path /b/fang-and-fox/mcp /b/fang-and-fox/api/summary /b/fang-and-fox/feed.json /b/fang-and-fox/credits.json /b/fang-and-fox/i/*
+   	handle @fangandfox {
+   		uri strip_prefix /b/fang-and-fox
+   		reverse_proxy 127.0.0.1:9015
+   	}
    	handle {
    		respond 404
    	}
@@ -118,6 +123,9 @@ Nothing is deployed yet. Check each step before the next.
    each building's public address under `https://home.nullcolony.net/b/…`, and start only the hotel,
    the office and the exchange. No environment variables to set; one that is set still wins over the
    file. `python colony.py --check` prints which settings it took from the file.
+
+   Or run them in containers, with Fang and Fox beside them: `docker compose up -d --build`.
+   [DOCKER.md](DOCKER.md) has how, and how to bring the buildings' kept files across.
 
    The first check-in at a cloud register is checked: the register fetches the building at its public
    address and it must answer as itself. It is then given its name and a claim, which it keeps. Within

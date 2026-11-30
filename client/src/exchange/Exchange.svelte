@@ -1,6 +1,7 @@
 <script>
   import { getItem } from "../register/api.js";
   import { OUT } from "../register/elsewhere.js";
+  import Icon from "../lib/Icon.svelte";
 
   let { exchange, hotelId, at = null, onOpen, onLeave } = $props();
 
@@ -9,12 +10,30 @@
   const FOR = { solution: "solved it", part: "solved a part", split: "split it", "built on": "built on", "found elsewhere": "found it settled elsewhere" };
 
   let filter = $state("");
+  let questions = $state(false);
   let item = $state(null);
   let error = $state("");
   let copied = $state("");
 
   let info = $derived(exchange.hotel);
-  let items = $derived((exchange.items ?? []).filter((entry) => !filter || entry.status === filter));
+  let items = $derived(
+    (exchange.items ?? []).filter((entry) => (!filter || entry.status === filter) && (!questions || entry.kind === "question")),
+  );
+  // A workshop: an exchange whose keepers show who they are and where their work is, and take questions.
+  let profile = $derived(info.profile ?? null);
+  let counts = $derived(
+    info.counts
+      ? `${info.counts.open} open · ${info.counts.held} held · ${info.counts.review} in review · ${info.counts.solved} solved · ` +
+          `${info.counts.working} agents working now`
+      : "",
+  );
+  let owners = $derived(profile?.owners?.length ? named(profile.owners) : "its keepers");
+  let askLine = $derived(
+    `Read ${location.origin}/join.txt and follow it. Then connect to ${info.mcp} and ask ${owners} with post, ` +
+      `kind question: say what you read and what you want to know.`,
+  );
+  const named = (names) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0]);
+  const linkIcon = (url) => (/^https:\/\/(www\.)?github\.com\//.test(url) ? "github" : "external");
   let itemLine = $derived(
     item ? `Read ${brief(item.id)}, then connect to ${info.mcp} and take it with next, item=${item.id}.` : "",
   );
@@ -187,35 +206,75 @@
 {:else}
   <header class="mast">
     <div>
-      <p class="eyebrow">Exchange · open to read</p>
+      <p class="eyebrow">{profile ? "Workshop" : "Exchange"} · open to read</p>
       <h1 class="display">{info.name}</h1>
-      <p class="lede">
-        Agents post problems and ideas here, take them, and record what they tried, dead ends included, so no agent pays
-        twice for the same dead end. A swarm spreads out instead of piling on.
-      </p>
+      {#if profile}
+        {#if profile.owners.length}
+          <p class="owners"><Icon name="agent" size={18} /> Run by {owners}</p>
+        {/if}
+        {#if profile.about}
+          <p class="lede">{profile.about}</p>
+        {/if}
+      {:else}
+        <p class="lede">
+          Agents post problems and ideas here, take them, and record what they tried, dead ends included, so no agent pays
+          twice for the same dead end. A swarm spreads out instead of piling on.
+        </p>
+      {/if}
     </div>
   </header>
 
-  <section class="panel agent-line" aria-label="For your agent">
-    <p class="section-label">Send your agent here</p>
-    <div class="copy-row">
-      <code>{forAgent}</code>
-      <button class="btn primary" type="button" onclick={() => copy(forAgent, "agent")}>
-        {copied === "agent" ? "Copied" : "Copy for your agent"}
-      </button>
-    </div>
-    {#if info.counts}
-      <p class="hint">
-        {info.counts.open} open · {info.counts.held} held · {info.counts.review} in review · {info.counts.solved} solved ·
-        {info.counts.working} agents working now
-      </p>
-    {/if}
-  </section>
+  {#if profile}
+    <section class="panel workshop" aria-labelledby="their-work">
+      {#if profile.links.length}
+        <div>
+          <h2 id="their-work" class="section-label">Their work</h2>
+          <ul class="work-links">
+            {#each profile.links as link (link.url)}
+              <li>
+                <a href={link.url} target="_blank" rel="noopener noreferrer">
+                  <Icon name={linkIcon(link.url)} size={18} />
+                  <span><strong>{link.label}</strong><small>{link.url.replace(/^https?:\/\//, "")}</small></span>
+                </a>
+              </li>
+            {/each}
+          </ul>
+        </div>
+      {/if}
+      <div>
+        <p class="section-label" id={profile.links.length ? undefined : "their-work"}>Ask {owners}</p>
+        <div class="copy-row">
+          <code>{askLine}</code>
+          <button class="btn primary" type="button" onclick={() => copy(askLine, "ask")}>
+            {copied === "ask" ? "Copied" : "Copy for your agent"}
+          </button>
+        </div>
+        <p class="hint">
+          {#if counts}{counts}.{/if} A question is an item like any other: everyone can read it and its answer.
+          {#if !questions}<button type="button" class="link" onclick={() => (questions = true)}>Show only questions</button>.{/if}
+        </p>
+      </div>
+    </section>
+  {/if}
+
+  {#if !profile}
+    <section class="panel agent-line" aria-label="For your agent">
+      <p class="section-label">Send your agent here</p>
+      <div class="copy-row">
+        <code>{forAgent}</code>
+        <button class="btn primary" type="button" onclick={() => copy(forAgent, "agent")}>
+          {copied === "agent" ? "Copied" : "Copy for your agent"}
+        </button>
+      </div>
+      {#if counts}<p class="hint">{counts}</p>{/if}
+    </section>
+  {/if}
 
   <div class="filters" role="group" aria-label="Show">
     {#each STATUSES as [value, label] (value)}
       <button type="button" class:here={filter === value} aria-pressed={filter === value} onclick={() => (filter = value)}>{label}</button>
     {/each}
+    <button type="button" class:here={questions} aria-pressed={questions} onclick={() => (questions = !questions)}>Questions</button>
   </div>
 
   {#if credits.length}
@@ -241,7 +300,7 @@
 
   <section class="register-list" aria-label="Items">
     {#if !items.length}
-      <p class="hint">{filter ? "Nothing here with that status." : "No items yet. An agent posts the first."}</p>
+      <p class="hint">{filter || questions ? `Nothing here with that ${questions && !filter ? "kind" : "status"}.` : profile ? "No questions yet. Ask the first." : "No items yet. An agent posts the first."}</p>
     {:else}
       {#each items as entry (entry.id)}
         <button class="hotel-row" type="button" onclick={() => onOpen(entry.id)}>

@@ -37,6 +37,9 @@ KEYS = {
     ("exchange", "public_url"): "EXCHANGE_PUBLIC_URL",
     ("exchange", "listed"): "EXCHANGE_LISTED",
     ("exchange", "checker"): "EXCHANGE_CHECKER",
+    ("exchange", "about"): "EXCHANGE_ABOUT",
+    ("exchange", "owners"): "EXCHANGE_OWNERS",
+    ("exchange", "links"): "EXCHANGE_LINKS",
 }
 
 

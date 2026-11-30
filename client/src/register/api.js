@@ -78,11 +78,13 @@ export async function getHotel(id) {
   if (!entry || !entry.direct) return ask(`/api/hotels/${id}`);
   if (entry.kind === "office") return { hotel: entry, colonies: [], floors: [], guests: [] };
   if (entry.kind === "exchange") {
-    const [feed, credits] = await Promise.all([
+    const [feed, credits, summary] = await Promise.all([
       direct(`${entry.public}/feed.json?limit=200`),
       direct(`${entry.public}/credits.json?limit=50`).catch(() => ({ credits: [] })),
+      direct(`${entry.public}/api/summary`).catch(() => ({})),
     ]);
-    return { hotel: entry, items: feed.items ?? [], credits: credits.credits ?? [], colonies: [], floors: [], guests: [] };
+    const hotel = summary.profile ? { ...entry, profile: summary.profile } : entry;
+    return { hotel, items: feed.items ?? [], credits: credits.credits ?? [], colonies: [], floors: [], guests: [] };
   }
   const state = await direct(`${entry.public}/api/state`);
   const floors = (state.floors ?? []).map((floor) => ({

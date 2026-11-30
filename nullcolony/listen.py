@@ -75,13 +75,46 @@ def open_to_all() -> bool:
     return os.environ.get("NULLCOLONY_LISTEN", "").strip().lower() == "all"
 
 
+def in_container() -> bool:
+    """Running in the colony's container image, which says so."""
+    return os.environ.get("NULLCOLONY_CONTAINER") == "1"
+
+
+def container_gateway(route: str = "/proc/net/route") -> str | None:
+    """Inside a container, the address the host machine's requests arrive from: the default gateway."""
+    try:
+        with open(route, encoding="ascii") as table:
+            for line in table.readlines()[1:]:
+                fields = line.split()
+                if len(fields) > 2 and fields[1] == "00000000":
+                    return socket.inet_ntoa(bytes.fromhex(fields[2])[::-1])
+    except (OSError, ValueError):
+        return None
+    return None
+
+
+def this_machine() -> tuple[str, ...]:
+    """The peers that are this machine. Loopback; and, inside a container, its gateway, which is how the
+    host reaches a port the container publishes. The compose file publishes every port on the host's
+    loopback only, so through the gateway comes only the host itself. NULLCOLONY_HOST_PEERS adds more,
+    for a container runtime that brings host traffic from another address."""
+    peers = ["127.0.0.1", "::1"]
+    if in_container():
+        gateway = container_gateway()
+        if gateway:
+            peers.append(gateway)
+        peers += [peer.strip() for peer in os.environ.get("NULLCOLONY_HOST_PEERS", "").split(",") if peer.strip()]
+    return tuple(peers)
+
+
 def made_here(handler) -> bool:
     """A request made on this machine, from the building's own page.
 
-    A loopback address, nothing passed on by Caddy or the register (no forwarding headers), a
-    local Host (no DNS rebinding), and the same origin (no other website in the keeper's browser).
+    A loopback address (or, in a container, the host behind its gateway), nothing passed on by Caddy
+    or the register (no forwarding headers), a local Host (no DNS rebinding), and the same origin (no
+    other website in the keeper's browser).
     """
-    if handler.client_address[0] not in ("127.0.0.1", "::1"):
+    if handler.client_address[0] not in this_machine():
         return False
     if any(handler.headers.get(name) for name in FORWARDED):
         return False
@@ -119,8 +152,13 @@ class _Server(ThreadingHTTPServer):
 
 
 def serve(port: int, handler, label: str, local: bool = False) -> None:
-    """Listen on every address, or with local only on this machine's own."""
-    if local:
+    """Listen on every address, or with local only on this machine's own.
+
+    In the container image local means the container's own network, which is private to it: a
+    container's loopback cannot be reached through a published port. The compose file publishes each
+    port on the host's loopback only, so the building is still reachable from this machine alone.
+    """
+    if local and not in_container():
         targets = [(socket.AF_INET, "127.0.0.1"), (socket.AF_INET6, "::1")]
     else:
         targets = [(socket.AF_INET, "0.0.0.0"), (socket.AF_INET6, "::")]

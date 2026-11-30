@@ -460,6 +460,13 @@ class Book:
                 credits = self._read_json(found["reach"], "/credits.json?limit=50").get("credits") or []
             except (OSError, urllib.error.URLError, TimeoutError, json.JSONDecodeError, ValueError, AttributeError):
                 credits = []
+            try:
+                # A workshop's profile: who runs it and where their work is.
+                found_profile = self._read_json(found["reach"], "/api/summary").get("profile")
+                if isinstance(found_profile, dict):
+                    shown = {**shown, "profile": found_profile}
+            except (OSError, urllib.error.URLError, TimeoutError, json.JSONDecodeError, ValueError, AttributeError):
+                pass
             return {"hotel": shown, "items": feed.get("items") or [], "credits": credits,
                     "colonies": [], "floors": [], "guests": []}
         try:
