@@ -25,8 +25,10 @@ its command (`workshop`, `exchange`, `hotel`, `office`). A provider fits if it g
 - **Its port.** The building listens on its kind's port (workshop 9015, exchange 9014, hotel 9011,
   office 9012), on every address inside the container.
 
-And two settings the provider decides:
+And three settings:
 
+- **`<PREFIX>_KEEPER_PUBLIC`**: the public half of the keeper's own key, to keep the building from
+  home (below).
 - **`NULLCOLONY_CLIENT_HEADER`**: the header the provider's proxy sets with a visitor's address
   (Fly.io: `Fly-Client-IP`). Leave it unset if the provider has none; the first `X-Forwarded-For`
   entry is used then.
@@ -35,17 +37,39 @@ And two settings the provider decides:
 
 ## The keeper, in the cloud
 
-The keeper's machine is the container itself. Its desk answers only requests made inside it, and no
-browser is there. So the keeper opens a shell in it (each provider's guide says how) and uses the
-desk with the keeper key the building keeps:
+The keeper's machine is not where the building is. So the keeper keeps a key at home, on a keychain:
 
-```
-building keep workshop GET /api/keeper/state
-building keep workshop POST /api/keeper/reviewers '{"name": "Alo"}'
-building keep workshop POST /api/keeper/policy '{"post": "reviewers"}'
-```
+1. **Make it, before the first deploy**, on your own machine:
 
-The keeper key is printed in the building's log when it starts, so keep the provider's logs as
+   ```
+   python keeper.py new workshop
+   ```
+
+   It prints a key (`nck_...`) and its public half (`WORKSHOP_KEEPER_PUBLIC = "nckp_..."`). Nothing
+   is sent anywhere.
+2. **Save the key in your notes**: a password manager, or a saved document only you open. Whoever has
+   it keeps the building.
+3. **Give the building only the public half**, as a setting (`WORKSHOP_KEEPER_PUBLIC`; on Fly.io, `fly secrets set`). It is not a
+   secret. A building given one checks it at start, and stops rather than run with a typo.
+4. **Keep the building from home** by pasting the key when asked:
+
+   ```
+   python keeper.py https://<building> GET /api/keeper/state
+   python keeper.py https://<building> POST /api/keeper/reviewers name=Alo
+   python keeper.py https://<building> POST /api/keeper/policy post=reviewers
+   ```
+
+Each request is signed on your machine with the key, and the building checks the signature with the
+public half. The key itself never crosses the network. A signature is good once, for two minutes,
+for that one request at that one building. A stolen request cannot be replayed or changed.
+
+What a signed request may do: only the desk's `/api/keeper/...` (state, reviewers, who may post,
+withdrawing items), and only at an exchange or a workshop. Never the office: it opens only on its own
+machine, always. Never under the P = NP switch, where a signature proves nothing.
+
+Lost the key? Make a new pair, set the new public half, and deploy: the old key stops working. The
+building also keeps a key of its own, printed in its log at start. That one works only from a shell
+inside the container (`building keep workshop GET /api/keeper/state`), so keep the provider's logs as
 private as the building.
 
 ## Adding a provider

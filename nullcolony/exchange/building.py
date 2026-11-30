@@ -46,6 +46,9 @@ class Exchange(Building):
         record = self.identity()
         print(f"{record['name']}: the keeper's desk is at http://localhost:{port}/ on this machine.", flush=True)
         print(f"Keeper key: {record['keeper']}", flush=True)
+        public = self.keeper_public()
+        if public:
+            print(f"Kept from afar too: by requests signed with the key whose public half is {public[:16]}...", flush=True)
         print(f"Checker: {' '.join(checker)}" if checker else "Checker: none; reviewers judge solutions.", flush=True)
         print(f"Kept in: {data.folder()}", flush=True)
         return handler_for(self.store, self)

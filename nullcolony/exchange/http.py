@@ -68,7 +68,7 @@ class Handler(BodyHandler):
                     return
                 self._json(200, {"exchange": self.building.identity()["name"], "speak": "POST JSON-RPC. initialize, tools/list, tools/call."})
                 return
-            if not made_here(self):
+            if not self._at_desk(path):
                 self._nothing()
                 return
             if path in ("/", "/desk"):
@@ -96,7 +96,7 @@ class Handler(BodyHandler):
         if path == "/mcp":
             self._mcp()
             return
-        if not made_here(self):
+        if not self._at_desk(path):
             self._nothing()
             return
         try:
@@ -124,7 +124,7 @@ class Handler(BodyHandler):
             self._send(204, b"", "text/plain")
             return
         found = re.fullmatch(r"/api/keeper/reviewers/(r_[0-9a-f]{8})", path)
-        if found and made_here(self) and self._keeper():
+        if found and self._at_desk(path) and self._keeper():
             try:
                 self.exchange.revoke_reviewer(found.group(1))
                 self._json(200, {"revoked": found.group(1)})
@@ -133,7 +133,18 @@ class Handler(BodyHandler):
             return
         self._nothing()
 
+    def _at_desk(self, path: str) -> bool:
+        """At the keeper's desk: a request made on this machine, as always. Or, for a building whose keeper
+        keeps it from afar, a request to /api/keeper/... signed with the keeper's own key."""
+        # A signed request is judged by its signature, wherever it comes from; any other, by where. One
+        # handler serves every request on a kept-alive connection, so this is judged afresh each time.
+        self._signed = (path.startswith("/api/keeper/") and bool(self.headers.get("X-Keeper-Sign"))
+                        and self.building.keeper_signed(self))
+        return self._signed or made_here(self)
+
     def _keeper(self) -> bool:
+        if getattr(self, "_signed", False):
+            return True
         given = self.headers.get("X-Exchange-Keeper") or ""
         if given and secrets.compare_digest(given, self.building.identity()["keeper"]):
             return True

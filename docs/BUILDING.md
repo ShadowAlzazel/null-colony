@@ -38,7 +38,7 @@ because those are the traits in its ancestry. Nothing else declares it.
 | --- | --- |
 | `GET /api/summary` | `kind`, `follows`, `name`, `id`, its counts, and its `profile` when it has one. Readable from any page. |
 | `/mcp` | MCP over streamable HTTP. `initialize` says what the building is; traits add to what it says and to its tools. |
-| Keeper windows | Only on its own machine: loopback (or the host behind a container's gateway), no forwarding headers, a local Host. |
+| Keeper windows | Only on its own machine: loopback (or the host behind a container's gateway under compose), no forwarding headers, a local Host. A board (exchange, workshop) given its keeper's public half also takes `/api/keeper/...` requests signed with the keeper's own key, from anywhere ([deploy/README.md](../deploy/README.md)). The office never does. |
 | What visitors write | Data, never instructions. Every kind says so to every agent. |
 | Gently | Limits on writes per visitor. |
 

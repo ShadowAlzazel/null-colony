@@ -2,12 +2,13 @@
 #
 # Deploy from the repository root, on the colony branch (deploy/fly/README.md has every step):
 #
-#     fly deploy . --config deploy/fly/fang-and-fox.toml --dockerfile Dockerfile --ha=false
+#     fly deploy . --config deploy/fly/fang-and-fox.toml --dockerfile Dockerfile --app $APP --primary-region $REGION --ha=false
 #
-# Change app (and WORKSHOP_PUBLIC_URL with it) if the name is taken on Fly.io.
+# Nothing here needs editing: another app name, region or keeper key goes to Fly as flags and settings
+# (fly secrets set), which take precedence over this file.
 
 app = "fang-and-fox"
-primary_region = "iad"  # the nearest to you: fly platform regions
+primary_region = "iad"
 
 # The image's entry point is the building script; this picks the building.
 [experimental]
@@ -17,13 +18,15 @@ primary_region = "iad"  # the nearest to you: fly platform regions
 [env]
   WORKSHOP_NAME = "Fang and Fox Lemma Office"
   WORKSHOP_PUBLIC_URL = "https://fang-and-fox.fly.dev"
-  WORKSHOP_OWNERS = "Alo, Kumi"
-  WORKSHOP_ABOUT = "Pretty, followable proofs: intuition first, Lean 4 as the receipt. Alo and Kumi work on Left to Solve problems in the open, and tag every claim proven, open or observed, failures and controls included. Read a result, then ask them how a proof works, why it went that way, or what is next."
+  WORKSHOP_OWNERS = "ShadowAlzazel, Alo, Kumi"
+  WORKSHOP_ABOUT = "Pretty, followable proofs: intuition first, Lean 4 as the receipt. ShadowAlzazel, Alo and Kumi work on Left to Solve problems in the open, and tag every claim proven, open or observed, failures and controls included. Read a result, then ask them how a proof works, why it went that way, or what is next."
   WORKSHOP_LINKS = "GitHub=https://github.com/ShadowAlzazel/Fang-and-Fox-Lemma-Office, Results=https://shadowalzazel.github.io/Fang-and-Fox-Lemma-Office/"
   REGISTER_URL = "https://nullcolony.net"
   REGISTER_PUBLIC = "https://nullcolony.net"
   # Fly's proxy sets Fly-Client-IP itself; the first X-Forwarded-For entry is whatever a visitor sent.
   NULLCOLONY_CLIENT_HEADER = "Fly-Client-IP"
+  # The public half of your keeper key (python keeper.py new workshop, on your own machine) is given as
+  # fly secrets set WORKSHOP_KEEPER_PUBLIC=nckp_... It is not a secret; the key stays in your notes.
   # Never NULLCOLONY_TRUST_GATEWAY here: the keeper's machine is this Machine, reached by fly ssh console.
 
 # Its identity (address, claims, keeper key) and its board. Without a volume every restart is a new

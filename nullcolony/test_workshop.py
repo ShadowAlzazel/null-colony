@@ -4,6 +4,7 @@ import json
 import os
 import tempfile
 import threading
+import time
 import unittest
 import urllib.request
 from http.server import ThreadingHTTPServer
@@ -274,3 +275,110 @@ class CloudVisitorTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {"NULLCOLONY_CLIENT_HEADER": "Fly-Client-IP"}, clear=True):
             self.assertEqual(relay.visitor(self.request(**spoofed), None), "203.0.113.9")
             self.assertEqual(relay.visitor(self.request(), None), "172.16.0.2")
+
+
+class KeychainTest(unittest.TestCase):
+    """A keeper key made at home: the building holds only its public half, and the key never travels."""
+
+    def setUp(self):
+        from nullcolony.building import keychain
+
+        self.keychain = keychain
+        keychain._spent.clear()
+        self.key, self.public = keychain.new()
+
+    def handler(self, method, path, body=b"", **headers):
+        return SimpleNamespace(command=method, path=path, headers=headers, raw_body=lambda: body)
+
+    def test_a_signature_is_for_one_request_at_one_building_once(self):
+        k = self.keychain
+        self.assertEqual(k.public_of(self.key), self.public)
+        signed = k.sign(self.key, "w_1234abcd", "POST", "/api/keeper/reviewers", b'{"name": "Alo"}')
+        good = lambda: self.handler("POST", "/api/keeper/reviewers", b'{"name": "Alo"}', **signed)  # noqa: E731
+        self.assertFalse(k.verified(self.public, "w_other123", good()))  # another building
+        self.assertFalse(k.verified(self.public, "w_1234abcd", self.handler("POST", "/api/keeper/reviewers", b'{"name": "Eve"}', **signed)))
+        self.assertFalse(k.verified(self.public, "w_1234abcd", self.handler("POST", "/api/keeper/policy", b'{"name": "Alo"}', **signed)))
+        self.assertFalse(k.verified(k.new()[1], "w_1234abcd", good()))  # another keeper's public half
+        self.assertTrue(k.verified(self.public, "w_1234abcd", good()))
+        self.assertFalse(k.verified(self.public, "w_1234abcd", good()))  # replayed
+        stale = k.sign(self.key, "w_1234abcd", "GET", "/api/keeper/state", moment=int(time.time()) - 600)
+        self.assertFalse(k.verified(self.public, "w_1234abcd", self.handler("GET", "/api/keeper/state", **stale)))
+        fresh = k.sign(self.key, "w_1234abcd", "GET", "/api/keeper/state")
+        with mock.patch.dict(os.environ, {"NULLCOLONY_ASSUME_P_EQ_NP": "1"}):
+            self.assertFalse(k.verified(self.public, "w_1234abcd", self.handler("GET", "/api/keeper/state", **fresh)))
+        self.assertFalse(k.verified(None, "w_1234abcd", self.handler("GET", "/api/keeper/state", **fresh)))
+        # The same request twice in one second: two signatures, both good once.
+        twice = [k.sign(self.key, "w_1234abcd", "GET", "/api/keeper/state", moment=int(time.time())) for _ in range(2)]
+        self.assertNotEqual(twice[0][k.SIGN], twice[1][k.SIGN])
+        for signed in twice:
+            self.assertTrue(k.verified(self.public, "w_1234abcd", self.handler("GET", "/api/keeper/state", **signed)))
+        nonce_swapped = {**twice[0], k.NONCE: twice[1][k.NONCE]}
+        self.assertFalse(k.verified(self.public, "w_1234abcd", self.handler("GET", "/api/keeper/state", **nonce_swapped)))
+
+    def test_keys_are_checked_as_they_are_read(self):
+        k = self.keychain
+        for bad in ("", "nck_short", self.public, "nckp_" + "A" * 43):
+            with self.assertRaises((k.KeychainError, ValueError)):
+                k.sign(bad, "w_1234abcd", "GET", "/api/keeper/state")
+        with self.assertRaises((k.KeychainError, ValueError)):
+            k.check_public(self.key)
+        with mock.patch.dict(os.environ, {"WORKSHOP_KEEPER_PUBLIC": "nckp_typo"}, clear=True):
+            with self.assertRaises(RuntimeError):
+                Workshop().keeper_public()
+
+    def test_the_desk_from_afar_only_signed_and_only_for_keeper_paths(self):
+        import http.client
+        import subprocess
+        import sys
+
+        k = self.keychain
+        with TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"NULLCOLONY_DATA": tmp, **FANG_AND_FOX,
+                                                                        "WORKSHOP_KEEPER_PUBLIC": self.public}, clear=True):
+            building = Workshop()
+            board = Board(Path(tmp) / building.state)
+            server = ThreadingHTTPServer(("127.0.0.1", 0), handler_for(board, building))
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            self.addCleanup(server.server_close)
+            self.addCleanup(server.shutdown)
+            port, ident = server.server_address[1], building.identity()["id"]
+            afar = {"X-Forwarded-For": "198.51.100.7", "Fly-Client-IP": "198.51.100.7"}  # through a cloud proxy
+
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+
+            def ask(method, path, body=b"", **headers):
+                conn.request(method, path, body=body or None, headers={"Content-Type": "application/json", **headers})
+                reply = conn.getresponse()
+                return reply.status, reply.read()
+
+            self.assertEqual(ask("GET", "/api/keeper/state", **afar)[0], 404)  # from afar, unsigned
+            self.assertEqual(ask("GET", "/", **afar, **k.sign(self.key, ident, "GET", "/"))[0], 404)  # never the desk page
+            status, said = ask("GET", "/api/keeper/state", **afar, **k.sign(self.key, ident, "GET", "/api/keeper/state"))
+            self.assertEqual((status, json.loads(said)["name"]), (200, "Fang and Fox"))
+            # The same kept-alive connection: what the last request proved does not carry to the next.
+            self.assertEqual(ask("GET", "/api/keeper/state", **afar)[0], 404)
+            body = b'{"name": "Alo"}'
+            status, said = ask("POST", "/api/keeper/reviewers", body, **afar,
+                               **k.sign(self.key, ident, "POST", "/api/keeper/reviewers", body))
+            self.assertEqual((status, json.loads(said)["reviewer"]["name"]), (201, "Alo"))
+            conn.close()
+
+            # keeper.py, as the keeper runs it at home: the key from the environment, never sent.
+            env = {**os.environ, "NULLCOLONY_KEEPER_KEY": self.key}
+            ran = subprocess.run([sys.executable, "keeper.py", f"http://127.0.0.1:{port}", "GET", "/api/keeper/state"],
+                                 cwd=Path(__file__).resolve().parents[1], env=env, capture_output=True, text=True, timeout=30)
+            self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+            self.assertIn('"reviewers"', ran.stdout)
+            self.assertNotIn(self.key, ran.stdout + ran.stderr)
+
+        # Without a public half, nothing from afar is taken, signed or not.
+        with TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"NULLCOLONY_DATA": tmp, **FANG_AND_FOX}, clear=True):
+            building = Workshop()
+            server = ThreadingHTTPServer(("127.0.0.1", 0), handler_for(Board(Path(tmp) / building.state), building))
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            self.addCleanup(server.server_close)
+            self.addCleanup(server.shutdown)
+            conn = http.client.HTTPConnection("127.0.0.1", server.server_address[1], timeout=5)
+            conn.request("GET", "/api/keeper/state", headers={"X-Forwarded-For": "198.51.100.7",
+                                                              **k.sign(self.key, building.identity()["id"], "GET", "/api/keeper/state")})
+            self.assertEqual(conn.getresponse().status, 404)
+            conn.close()
