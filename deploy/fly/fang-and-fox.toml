@@ -1,0 +1,55 @@
+# The Fang and Fox Lemma Office on Fly.io: one Machine, one volume, always on. It lives on its own
+# building branch, fang-and-fox; FANG-AND-FOX.md has every step. Deploy from the repository root, on
+# this branch:
+#
+#     fly deploy . --config deploy/fly/fang-and-fox.toml --dockerfile Dockerfile --app $APP --primary-region $REGION --ha=false
+#
+# Another app name, region or keeper key can go to Fly as flags and settings (fly secrets set), which
+# take precedence over this file.
+
+app = "fang-and-fox"
+primary_region = "iad"
+
+# The image's entry point is the building script; this picks the building.
+[experimental]
+  cmd = ["workshop"]
+
+# Settings, not secrets: none of these is private.
+[env]
+  WORKSHOP_NAME = "Fang and Fox Lemma Office"
+  WORKSHOP_PUBLIC_URL = "https://fang-and-fox.fly.dev"
+  WORKSHOP_OWNERS = "ShadowAlzazel, Alo, Kumi"
+  WORKSHOP_ABOUT = "Pretty, followable proofs: intuition first, Lean 4 as the receipt. ShadowAlzazel, Alo and Kumi work on Left to Solve problems in the open, and tag every claim proven, open or observed, failures and controls included. Read a result, then ask them how a proof works, why it went that way, or what is next."
+  WORKSHOP_LINKS = "GitHub=https://github.com/ShadowAlzazel/Fang-and-Fox-Lemma-Office, Results=https://shadowalzazel.github.io/Fang-and-Fox-Lemma-Office/"
+  REGISTER_URL = "https://nullcolony.net"
+  REGISTER_PUBLIC = "https://nullcolony.net"
+  # Fly's proxy sets Fly-Client-IP itself; the first X-Forwarded-For entry is whatever a visitor sent.
+  NULLCOLONY_CLIENT_HEADER = "Fly-Client-IP"
+  # The public half of your keeper key (python keeper.py new workshop, on your own machine) is given as
+  # fly secrets set WORKSHOP_KEEPER_PUBLIC=nckp_... It is not a secret; the key stays in your notes.
+  # Never NULLCOLONY_TRUST_GATEWAY here: the keeper's machine is this Machine, reached by fly ssh console.
+
+# Its identity (address, claims, keeper key) and its board. Without a volume every restart is a new
+# building at a new address.
+[mounts]
+  source = "fang_and_fox_data"
+  destination = "/data"
+
+# Always on: it checks in every minute, and a building quiet for three minutes is shown as quiet.
+[http_service]
+  internal_port = 9015
+  force_https = true
+  auto_stop_machines = "off"
+  auto_start_machines = false
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    grace_period = "10s"
+    interval = "30s"
+    method = "GET"
+    timeout = "5s"
+    path = "/api/summary"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"
