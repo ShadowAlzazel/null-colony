@@ -257,3 +257,20 @@ class ContainerTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CloudVisitorTest(unittest.TestCase):
+    def request(self, **headers):
+        return SimpleNamespace(client_address=("172.16.0.2", 4000), headers=headers, command="POST", path="/mcp")
+
+    def test_a_cloud_proxys_own_header_names_the_visitor(self):
+        from nullcolony import relay
+
+        spoofed = {"X-Forwarded-For": "6.6.6.6, 203.0.113.9", "Fly-Client-IP": "203.0.113.9"}
+        with mock.patch.dict(os.environ, {}, clear=True):
+            # Unset, as on every building today: the first forwarded address, as always.
+            self.assertEqual(relay.visitor(self.request(**spoofed), None), "6.6.6.6")
+            self.assertEqual(relay.visitor(self.request(), None), "172.16.0.2")
+        with mock.patch.dict(os.environ, {"NULLCOLONY_CLIENT_HEADER": "Fly-Client-IP"}, clear=True):
+            self.assertEqual(relay.visitor(self.request(**spoofed), None), "203.0.113.9")
+            self.assertEqual(relay.visitor(self.request(), None), "172.16.0.2")

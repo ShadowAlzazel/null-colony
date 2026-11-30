@@ -39,7 +39,8 @@ containerised Fang and Fox.
   forwarding headers and is refused, as it always was. So is one from any other container. The office
   still opens only with its passphrase, on this machine.
 - **The image holds code only.** `.dockerignore` keeps kept files, vaults and `colony.toml` out of it.
-  The buildings run as an unprivileged user.
+  The buildings run as an unprivileged user: the entry point starts as root only to give `/data`
+  to that user.
 
 ## Moving the hotel, office and exchange into containers (if you want to)
 
@@ -66,13 +67,8 @@ that address. Copy them into its volume and it is the same building, at the same
    docker compose cp nullcolony/exchange_state.json exchange:/data/exchange_state.json
    ```
 
-   Copied files belong to root. Give them to the building's user:
-
-   ```
-   docker compose run --rm --no-deps --user root --entrypoint chown hotel    -R colony: /data
-   docker compose run --rm --no-deps --user root --entrypoint chown office   -R colony: /data
-   docker compose run --rm --no-deps --user root --entrypoint chown exchange -R colony: /data
-   ```
+   Copied files arrive owned by root. Each building takes its `/data` for its own user when it
+   starts, then runs as that user, never as root.
 
 4. **Start them:** `docker compose --profile colony up -d`. Each prints the same keeper key and name
    as before (`docker compose logs hotel`). Fang and Fox starts new: it has no files to bring.
@@ -160,15 +156,6 @@ let the keeper's windows open.
 
 ## One building in the cloud
 
-The image runs as it is on any host that runs one container with a disk: Fly.io, Railway, Render, a
-small VPS. It needs three things:
-
-- **A volume at `/data`.** The identity file (its address, claims and keeper key) and the board live
-  there. Without one, every restart is a new building at a new address.
-- **One instance.** The state is a file. Two copies would be two boards.
-- **Its HTTPS address as its public URL**, such as `WORKSHOP_PUBLIC_URL=https://fang-and-fox.fly.dev`.
-  The platform's HTTPS is the door; there is no Caddy to set up.
-
-Never set `NULLCOLONY_TRUST_GATEWAY` there. In the cloud the keeper's machine is the container
-itself: the keeper key is in its log, and the keeper's desk opens only from a shell inside it (on
-Fly.io, `fly ssh console`, then `curl localhost:9015/...`).
+[deploy/README.md](../deploy/README.md) has what a cloud host must give a building, how the keeper
+uses its desk there, and one guide per provider. Fang and Fox runs on Fly.io:
+[deploy/fly/](../deploy/fly/).

@@ -271,6 +271,8 @@ docker compose --profile colony up -d --build    # the hotel, office and exchang
 
 Each container has its own volume and network, and every port is on this machine's loopback only. Keeper windows open from this machine as before. [docs/DOCKER.md](docs/DOCKER.md) has how to bring existing buildings across, keeping their identities, and how to add one of your own.
 
+A building can also run on a cloud host: [deploy/](deploy/) has what a host must give it, and one guide per provider. Fang and Fox runs on Fly.io ([deploy/fly/](deploy/fly/)). Buildings deploy from the `colony` branch.
+
 ## Kept files
 
 These files are kept, and none is part of this repo:

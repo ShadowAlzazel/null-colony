@@ -4,7 +4,7 @@
     python scripts/branches.py check BASE HEAD   may a pull request from HEAD into BASE be merged?
 
 main is the root: everything comes from it. dev is where work happens, and goes into main. prod (the
-website and register on Vercel) and colony (the buildings on the keeper's machine) are released from
+website and register on Vercel) and colony (the buildings: their code and how each is deployed) are released from
 main, and nothing flows back out of them. Only git is used; GitHub Actions runs this with the history
 fetched (fetch-depth: 0).
 """
@@ -24,8 +24,10 @@ BRANCHES = {
             "Anyone working on the project. Merged into main when ready."),
     "prod": ("Deployed: the website and the register at nullcolony.net, by Vercel.",
              "The keeper releases it from main (Actions, Release, prod). Vercel deploys it."),
-    "colony": ("Deployed on the keeper's machine: First Light, the office, the exchange.",
-               "The keeper releases it from main (Actions, Release, colony), then pulls and restarts the buildings."),
+    "colony": ("Deployed: the buildings. First Light, the office and the exchange on the keeper's machine; "
+               "buildings in the cloud from deploy/<provider>/, such as Fang and Fox on Fly.io.",
+               "The keeper releases it from main (Actions, Release, colony), then pulls and restarts the buildings, "
+               "and deploys any cloud building from it."),
 }
 
 # Where each branch may be merged from. Anything else is refused.
@@ -90,7 +92,7 @@ def status(event: str = "") -> str:
         "",
         "```",
         "dev ──▶ main ──┬──▶ prod     website and register, on Vercel",
-        "               └──▶ colony   buildings, on the keeper's machine",
+        "               └──▶ colony   the buildings: on the keeper's machine, and in the cloud",
         "```",
         "",
         "| Branch | Role | Responsible | Latest | State |",
@@ -145,7 +147,7 @@ def status(event: str = "") -> str:
         "",
         "Actions → **Release** → Run workflow → choose `prod` or `colony`. It merges `main` into it and pushes.",
         "`prod`: Vercel deploys within a minute. `colony`: on the keeper's machine, stop the colony, `git pull`,",
-        "`python colony.py`.",
+        "`python colony.py`; a cloud building deploys from `colony` (`deploy/<provider>/`).",
     ]
     return "\n".join(lines) + "\n"
 

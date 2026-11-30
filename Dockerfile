@@ -27,10 +27,11 @@ COPY colony.py serve.py office.py exchange.py workshop.py register.py ./
 COPY nullcolony/ ./nullcolony/
 COPY --from=window /src/client/dist ./client/dist
 COPY docker/building.sh /usr/local/bin/building
+# The entry point starts as root only to give /data to colony (a cloud volume mounts owned by root),
+# then runs the building as colony. Nothing runs as root after that.
 RUN chmod 0755 /usr/local/bin/building \
     && useradd --system --uid 10001 --home-dir /data colony \
     && mkdir -p /data && chown colony /data
-USER colony
 VOLUME /data
 ENTRYPOINT ["building"]
 CMD ["hotel"]
