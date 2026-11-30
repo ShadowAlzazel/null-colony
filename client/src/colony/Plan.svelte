@@ -104,7 +104,7 @@
       >
         <title>{building.name} · {building.kindName} · {building.stat}</title>
         <rect class="lot" x={box.x} y={box.y} width={box.w} height={box.h} rx="3" />
-        <g transform="translate({box.x + 14} {box.y + 12})" class="block-icon"><Icon name={building.kind} size={tall ? 26 : 30} /></g>
+        <g transform="translate({box.x + 14} {box.y + 12})" class="block-icon"><Icon name={building.icon ?? building.kind} size={tall ? 26 : 30} /></g>
         <text x={box.x + 14} y={box.y + box.h - (tall ? 30 : 34)} class="block-name" font-size={nameSize}>{clip(building.name, tall ? 18 : 19)}</text>
         <text x={box.x + 14} y={box.y + box.h - (tall ? 13 : 15)} class="block-stat">{clip(tall ? building.short ?? building.stat : building.stat, tall ? 24 : 26)}</text>
         {#if building.live}

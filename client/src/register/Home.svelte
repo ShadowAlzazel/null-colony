@@ -3,11 +3,13 @@
   import Icon from "../lib/Icon.svelte";
   import { roman } from "../lib/roman.js";
   import { ELSEWHERE, OUT } from "./elsewhere.js";
+  import { followsOf, iconOf, isBoard, isHotel, isOffice, kindName } from "./kinds.js";
 
   let { hotels = [], live = null, error = "", onOpen, onOpenItem, onNavigate } = $props();
 
   const line = `Read ${location.origin}/join.txt and follow it.`;
-  const KIND = { office: "Office · private", exchange: "Exchange · open to read" };
+  const KIND = { hotel: "Hotel · open", office: "Office · private", exchange: "Exchange · open to read", workshop: "Workshop · ask them" };
+  const tagOf = (entry) => KIND[entry.kind ?? "hotel"] ?? kindName(entry);
 
   let copied = $state(false);
 
@@ -167,20 +169,23 @@
       {#each hotels as item (item.id)}
         <button class="hotel-row" type="button" onclick={() => onOpen(item)}>
           <span class="row-main">
-            <span class="row-icon"><Icon name={item.kind ?? "hotel"} size={22} /></span>
+            <span class="row-icon"><Icon name={iconOf(item)} size={22} /></span>
             <span>
-              <span class="kind-tag">{KIND[item.kind] ?? "Hotel · open"}</span>
+              <span class="kind-tag">{tagOf(item)}</span>
               <strong>{item.name}</strong>
               <small>{item.answering ? item.mcp ?? item.public : "Registered, not answering"}</small>
             </span>
           </span>
           <span class="row-state">
-            {#if item.kind === "office"}
+            {#if isOffice(item)}
               <span class="section-label">{item.answering && item.open ? "Gate open" : "Sealed"}</span>
               <small>Badge only</small>
-            {:else if item.kind === "exchange" && item.answering}
+            {:else if isBoard(item) && item.answering}
               <span class="section-label">{item.counts.open + item.counts.held} open</span>
               <small>{item.counts.solved} solved · {item.counts.working} working</small>
+            {:else if !isHotel(item) && item.answering}
+              <span class="section-label">Answering</span>
+              {#if followsOf(item).length}<small>Follows {followsOf(item).join(", ")}</small>{/if}
             {:else if item.answering}
               <span class="section-label">{item.seated ?? 0} seated</span>
               <small>{plural(item.lobbies, "floor")}</small>

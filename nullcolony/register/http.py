@@ -179,10 +179,11 @@ class Book:
         try:
             if entry["kind"] == "office":
                 said = self._door(entry["reach"])
-            elif entry["kind"] == "exchange":
-                said = self._read_json(entry["reach"], "/api/summary")
-            else:
+            elif entry["kind"] == "hotel":
                 said = self._fetch(entry["reach"])
+            else:
+                # An exchange, a workshop, any kind: /api/summary, which every building answers.
+                said = self._read_json(entry["reach"], "/api/summary")
         except (OSError, urllib.error.URLError, TimeoutError, json.JSONDecodeError, ValueError) as exc:
             raise RegisterError(
                 f"Null-Colony could not reach the building at {entry['reach']}. Check that it answers there, over HTTPS.", 422
@@ -295,7 +296,7 @@ class Book:
             "name": name,
             "reach": http_url(str(body.get("reach") or "")),
             "public": http_url(str(body.get("public") or "")),
-            "kind": body.get("kind") if body.get("kind") in ("office", "exchange") else "hotel",
+            "kind": body.get("kind") if isinstance(body.get("kind"), str) and KIND.fullmatch(body["kind"]) else "hotel",
             "seen": time.time() if now is None else now,
             # A building that does not want to be discovered is found only by its link.
             "listed": body.get("listed") is not False,
@@ -370,7 +371,7 @@ class Book:
     def _live(self, now: float | None = None) -> dict:
         hotels = self.list_hotels(now)["hotels"]
         answering = [entry for entry in hotels if entry.get("answering")]
-        exchanges = [entry for entry in answering if entry["kind"] == "exchange"]
+        exchanges = [entry for entry in answering if a_board(entry)]
         counts = lambda key: sum(entry.get("counts", {}).get(key, 0) for entry in exchanges)  # noqa: E731
         start = []
         # Discovery only: the window reads open items from the exchanges themselves.
@@ -386,7 +387,8 @@ class Book:
         start.sort(key=lambda item: (item.get("attempts", 0), -_stamp(item.get("updated"))))
         return {
             "buildings": len(answering),
-            "kinds": {kind: sum(1 for entry in answering if entry["kind"] == kind) for kind in ("hotel", "office", "exchange")},
+            "kinds": {kind: sum(1 for entry in answering if entry["kind"] == kind)
+                      for kind in [*FIRST_KINDS, *sorted({entry["kind"] for entry in answering} - set(FIRST_KINDS))]},
             "agents": sum(entry.get("seated", 0) for entry in answering) + counts("working"),
             "open": counts("open") + counts("held"),
             "solved": counts("solved"),
@@ -414,9 +416,9 @@ class Book:
             shown = self._public(entry, status.get("floors") if entry["kind"] == "hotel" else None, True)
             if entry["kind"] == "hotel":
                 shown["seated"] = int(status.get("seated", 0))
-            elif entry["kind"] == "exchange":
+            elif a_board(entry):
                 shown["counts"] = {key: int(status.get(key, 0)) for key in EXCHANGE_COUNTS}
-            else:
+            elif entry["kind"] == "office":
                 shown["open"] = bool(status.get("open"))
             return shown
         return self._asked(entry)
@@ -425,8 +427,10 @@ class Book:
         """The register reads the building itself: only as a gateway, for a building with no status."""
         if entry["kind"] == "office":
             return self._office(entry)
-        if entry["kind"] == "exchange":
+        if a_board(entry):
             return self._exchange(entry)
+        if entry["kind"] != "hotel":
+            return self._summarised(entry)
         lobbies, seated, answering = None, 0, False
         try:
             state = self._fetch(entry["reach"])
@@ -451,7 +455,7 @@ class Book:
         if found["kind"] == "office":
             # A private building. The register knows it exists, and nothing of what is inside.
             return {"hotel": self._office(found), "colonies": [], "floors": [], "guests": []}
-        if found["kind"] == "exchange":
+        if a_board(found):
             shown = self._exchange(found)
             if not shown["answering"]:
                 raise RegisterError("The exchange is registered, but it is not answering.", 502)
@@ -462,6 +466,9 @@ class Book:
                 credits = []
             return {"hotel": shown, "items": feed.get("items") or [], "credits": credits,
                     "colonies": [], "floors": [], "guests": []}
+        if found["kind"] != "hotel":
+            # A kind this register does not know: it exists, and says what it is at /api/summary.
+            return {"hotel": self._summarised(found), "colonies": [], "floors": [], "guests": []}
         try:
             state = self._fetch(found["reach"])
         except (OSError, urllib.error.URLError, TimeoutError, json.JSONDecodeError, ValueError) as exc:
@@ -486,7 +493,7 @@ class Book:
     def item(self, hotel_id: str, item_id: str) -> dict:
         """One item of an exchange, read from the exchange."""
         found = self.find(hotel_id)
-        if not found or found["kind"] != "exchange" or not re.fullmatch(r"i_[0-9a-f]{6}", item_id) or not self.gateway:
+        if not found or not a_board(found) or not re.fullmatch(r"i_[0-9a-f]{6}", item_id) or not self.gateway:
             raise RegisterError("No such item here. Read it at the exchange itself.", 404)
         try:
             return self._read_json(found["reach"], f"/i/{item_id}.json")
@@ -500,7 +507,23 @@ class Book:
             summary = self._read_json(entry["reach"], "/api/summary")
             shown = self._public(entry, None, True)
             shown["counts"] = {key: summary.get(key, 0) for key in EXCHANGE_COUNTS}
+            if "profile" in follows(entry["kind"]) and isinstance(summary.get("profile"), dict):
+                # A workshop's profile: who runs it and where their work is.
+                shown["profile"] = summary["profile"]
         except (OSError, urllib.error.URLError, TimeoutError, json.JSONDecodeError, ValueError):
+            shown = self._public(entry, None, False)
+        return shown
+
+    def _summarised(self, entry: dict) -> dict:
+        """A kind this register does not know, read only as a gateway: whether it answers, and what it
+        says it follows."""
+        try:
+            summary = self._read_json(entry["reach"], "/api/summary")
+            shown = self._public(entry, None, True)
+            said = summary.get("follows")
+            if isinstance(said, list):
+                shown["follows"] = [item for item in said if isinstance(item, str) and KIND.fullmatch(item)][:8]
+        except (OSError, urllib.error.URLError, TimeoutError, json.JSONDecodeError, ValueError, AttributeError):
             shown = self._public(entry, None, False)
         return shown
 
@@ -528,6 +551,8 @@ class Book:
             "link": registry_link(entry["address"]),
             "kind": entry.get("kind", "hotel"),
         }
+        if shown["kind"] not in FIRST_KINDS:
+            shown["follows"] = list(follows(shown["kind"]))
         if not entry.get("listed", True):
             shown["listed"] = False
         if lobbies is not None:
@@ -561,6 +586,21 @@ def is_direct(public: str) -> bool:
 
 EXCHANGE_COUNTS = ("items", "open", "held", "split", "review", "solved", "working")
 ID = re.compile(r"[A-Za-z0-9_.:-]{4,40}")
+
+# The guidelines each kind the register knows follows. A building is a class with traits (see
+# nullcolony/building); a kind not here is listed plainly, and says what it follows at /api/summary.
+GUIDELINES = {"hotel": ("hotel",), "office": ("office",), "exchange": ("exchange",), "workshop": ("exchange", "profile")}
+FIRST_KINDS = ("hotel", "office", "exchange")
+KIND = re.compile(r"[a-z][a-z0-9-]{1,23}")
+
+
+def follows(kind: str) -> tuple[str, ...]:
+    return GUIDELINES.get(kind, ())
+
+
+def a_board(entry: dict) -> bool:
+    """A building with an exchange's open board: an exchange, or a workshop."""
+    return "exchange" in follows(entry.get("kind", "hotel"))
 
 
 def status_of(given) -> dict:
@@ -797,7 +837,7 @@ class Handler(BodyHandler):
             self._json(404, {"error": "Not found"})
             return
         found = BOOK.find(hotel_id)
-        if not found or (kinds and found["kind"] not in kinds):
+        if not found or (kinds and found["kind"] not in kinds and not set(kinds) & set(follows(found["kind"]))):
             self._json(404, {"error": "That hotel is not registered."})
             return
         if not BOOK.gateway:

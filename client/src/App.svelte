@@ -9,6 +9,8 @@
   import Exchange from "./exchange/Exchange.svelte";
   import Elsewhere from "./register/Elsewhere.svelte";
   import Home from "./register/Home.svelte";
+  import { isBoard, isHotel, isOffice } from "./register/kinds.js";
+  import Plain from "./register/Plain.svelte";
   import Colophon from "./register/Colophon.svelte";
   import SiteNav from "./register/SiteNav.svelte";
   import Start from "./register/Start.svelte";
@@ -265,7 +267,7 @@
       onOpenItem={(item) => openBuilding(item.address, item.id)}
       onNavigate={navigate}
     />
-  {:else if viewing && hotelView?.hotel?.kind === "exchange"}
+  {:else if viewing && hotelView?.hotel && isBoard(hotelView.hotel)}
     <Exchange
       exchange={hotelView}
       {hotelId}
@@ -273,7 +275,7 @@
       onOpen={go}
       onLeave={leaveBuilding}
     />
-  {:else if viewing && hotelView?.hotel?.kind === "office"}
+  {:else if viewing && hotelView?.hotel && isOffice(hotelView.hotel)}
     {@const office = hotelView.hotel}
     <nav class="crumbs" aria-label="Where you are">
       <button type="button" onclick={leaveBuilding}>All buildings</button>
@@ -306,6 +308,8 @@
         {office.mcp} with the badge I give you.</code>
       </p>
     </section>
+  {:else if viewing && hotelView?.hotel && !isHotel(hotelView.hotel)}
+    <Plain building={hotelView.hotel} onLeave={leaveBuilding} />
   {:else if locked}
     <header class="mast">
       <div>

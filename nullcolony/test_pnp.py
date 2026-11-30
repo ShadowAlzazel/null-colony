@@ -191,14 +191,14 @@ class SwitchedDoorsTest(unittest.TestCase):
 
     def test_the_hotel_keeper_key_does_not_work_from_afar(self):
         from nullcolony.hotel import http as hotel
-        from nullcolony.hotel import presence
+        from nullcolony.hotel.building import HOTEL
 
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         with mock.patch.dict(os.environ, {"NULLCOLONY_DATA": tmp.name}):
-            presence._record = None
-            self.addCleanup(setattr, presence, "_record", None)
-            key = presence.identity()["keeper"]
+            HOTEL.forget()
+            self.addCleanup(HOTEL.forget)
+            key = HOTEL.identity()["keeper"]
             server = ThreadingHTTPServer(("127.0.0.1", 0), hotel.Handler)
             threading.Thread(target=server.serve_forever, daemon=True).start()
             self.addCleanup(server.server_close)
@@ -251,9 +251,9 @@ class SwitchedExchangeTest(unittest.TestCase):
     ask = test_exchange.DoorsTest.ask
 
     def test_reviewers_judge_only_here(self):
-        from nullcolony.exchange import presence
+        from nullcolony.exchange.building import EXCHANGE
 
-        keeper = presence.identity()["keeper"]
+        keeper = EXCHANGE.identity()["keeper"]
         _, made, _ = self.ask("POST", "/api/keeper/reviewers", {"name": "Shadow"}, **{"X-Exchange-Keeper": keeper})
         hello = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"clientInfo": {"name": "Shadow"}}}
         badge = {"Authorization": f"Bearer {made['token']}"}

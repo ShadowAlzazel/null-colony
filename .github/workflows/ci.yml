@@ -39,3 +39,19 @@ jobs:
       - run: npm run build --prefix client
       - name: The window holds join.txt for agents
         run: test -s client/dist/join.txt && test -s client/dist/index.html
+
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the image
+        run: docker build -t null-colony .
+      - name: A building starts in it and answers on this machine's loopback only
+        run: |
+          docker run -d --name ex -p 127.0.0.1:9015:9015 -e REGISTER_URL=none -e WORKSHOP_OWNERS="Alo, Kumi" null-colony workshop
+          for i in $(seq 1 20); do curl -sf http://127.0.0.1:9015/api/summary > summary.json && break; sleep 1; done
+          docker logs ex
+          grep -q '"owners": \["Alo", "Kumi"\]' summary.json
+          grep -q "\"kind\": \"workshop\"" summary.json
+      - name: The compose file is valid
+        run: docker compose config -q

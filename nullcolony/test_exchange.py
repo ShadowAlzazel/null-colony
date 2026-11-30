@@ -11,7 +11,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import mock
 
-from nullcolony.exchange import presence
+from nullcolony.exchange.building import EXCHANGE
 from nullcolony.exchange.http import handler_for
 from nullcolony.exchange.network import handle
 from nullcolony.exchange.store import LEASE_SECONDS, Exchange, ExchangeError
@@ -338,8 +338,8 @@ class DoorsTest(unittest.TestCase):
         patcher = mock.patch.dict(os.environ, {"NULLCOLONY_DATA": self.tmp.name, "EXCHANGE_NAME": "Night Exchange"})
         patcher.start()
         self.addCleanup(patcher.stop)
-        presence._record = None
-        self.addCleanup(setattr, presence, "_record", None)
+        EXCHANGE.forget()
+        self.addCleanup(EXCHANGE.forget)
         self.exchange = Exchange(Path(self.tmp.name) / "exchange_state.json")
         server = ThreadingHTTPServer(("127.0.0.1", 0), handler_for(self.exchange))
         threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -371,7 +371,7 @@ class DoorsTest(unittest.TestCase):
         self.assertTrue(headers["Content-Type"].startswith("text/plain"))
         self.assertIn("A shared lemma library", text)
 
-        keeper = presence.identity()["keeper"]
+        keeper = EXCHANGE.identity()["keeper"]
         for headers in ({"X-Forwarded-For": "203.0.113.9"}, {"Via": "1.1 Caddy"}, {"Host": "nullcolony.net"}):
             status, _, _ = self.ask("GET", "/api/keeper/state", **{"X-Exchange-Keeper": keeper, **headers})
             self.assertEqual(status, 404, headers)

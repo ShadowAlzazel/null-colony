@@ -1,4 +1,5 @@
-# Release main to prod (Vercel deploys it) or to colony (the keeper's machine pulls it).
+# Release main to prod (Vercel deploys it) or to colony (the buildings: the keeper's machine pulls it, and
+# cloud buildings deploy from it).
 # Actions, Release, Run workflow, choose the target.
 #
 # A release only fast-forwards: the target moves to exactly main's commit, and no new commit is made.

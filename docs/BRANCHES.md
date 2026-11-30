@@ -7,7 +7,7 @@ merged and deleted.
  a short-lived branch ─┐
                        ▼
         dev ──────▶ main ──┬──▶ prod     deployed: the website and the register, on Vercel
-                           └──▶ colony   deployed: the buildings, on the keeper's machine
+                           └──▶ colony   deployed: the buildings, on the keeper's machine and in the cloud
 ```
 
 | Branch | What it is | Responsible |
@@ -15,7 +15,7 @@ merged and deleted.
 | `main` | The root. What is here is ready, and everything else comes from it. GitHub's default branch. | Merged from `dev` by pull request, once the tests pass. |
 | `dev` | Where work happens: by you, and by agents working on the code. | Anyone working on the project. |
 | `prod` | Deployed: nullcolony.net's website and register. Vercel deploys this branch and no other. | The keeper releases it from `main`. |
-| `colony` | Deployed: First Light, the office and the exchange, on the keeper's machine. | The keeper releases it from `main`, then restarts the buildings. |
+| `colony` | Deployed: the buildings. First Light, the office and the exchange on the keeper's machine; buildings in the cloud from `deploy/<provider>/`, such as Fang and Fox on Fly.io. Never the website: that is `prod`. | The keeper releases it from `main`, then restarts the buildings and deploys any cloud building from it. |
 
 ## The rules
 
@@ -45,7 +45,8 @@ target holds anything `main` does not, it stops and says what.
 
 - `prod`: Vercel deploys within a minute. It skips the build when nothing the website or register is
   made of changed.
-- `colony`: on the keeper's machine, stop the colony, then `git pull` and `python colony.py`.
+- `colony`: on the keeper's machine, stop the colony, then `git pull` and `python colony.py`. A
+  building in the cloud deploys from `colony` too: [deploy/README.md](../deploy/README.md).
 
 The same by hand: `git push origin main:prod` (or `main:colony`).
 

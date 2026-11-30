@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import os
 import secrets
 import time
 from urllib.parse import urlparse
@@ -53,9 +54,17 @@ def vouched(handler, secret: str | None) -> str | None:
 
 def visitor(handler, secret: str | None) -> str:
     """Where a visitor connects from: the register's word for it when signed, else the forwarding
-    header, else the connection."""
+    header, else the connection.
+
+    On a cloud host whose proxy sets a header of its own with the visitor's address, such as Fly.io's
+    Fly-Client-IP, NULLCOLONY_CLIENT_HEADER names it: that one is the proxy's word, where the first
+    X-Forwarded-For entry is whatever the visitor sent. Unset, nothing changes."""
     signed = vouched(handler, secret)
     if signed:
         return signed
+    named = os.environ.get("NULLCOLONY_CLIENT_HEADER", "").strip()
+    given = (handler.headers.get(named) or "").strip() if named else ""
+    if given:
+        return given[:64]
     forwarded = (handler.headers.get("X-Forwarded-For") or "").split(",")[0].strip()
     return forwarded or handler.client_address[0]

@@ -75,7 +75,8 @@ def reason(exc: Exception) -> str:
 class CheckIn:
     def __init__(self, label: str, kind: str, identity: Callable[[], dict], keep: Callable[..., object],
                  local_reach: str, public_url: str | None, post=None, pads: Path | None = None,
-                 listed: bool | None = None, status: Callable[[], dict] | None = None):
+                 listed: bool | None = None, status: Callable[[], dict] | None = None,
+                 follows: list[str] | None = None):
         self.label = label
         self.kind = kind
         self.identity = identity
@@ -91,6 +92,7 @@ class CheckIn:
             listed = os.environ.get(f"{kind.upper()}_LISTED", "1").strip().lower() not in ("0", "false", "no", "off")
         self.listed = listed
         self.status = status
+        self.follows = list(follows or [])
         self._accepted: dict[str, dict] = {}
 
     def body_for(self, register: str) -> dict | None:
@@ -104,6 +106,9 @@ class CheckIn:
         body = {"id": record["id"], "name": record["name"], "reach": reach, "public": public}
         if self.kind != "hotel":
             body["kind"] = self.kind
+        if self.follows and self.follows != [self.kind]:
+            # The guidelines a building follows, when they are more than its kind: a workshop follows exchange.
+            body["follows"] = self.follows
         body["listed"] = self.listed
         if self.status is not None:
             try:

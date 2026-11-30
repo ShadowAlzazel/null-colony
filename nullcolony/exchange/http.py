@@ -11,18 +11,16 @@ items. It answers only a request made here, from its own page, with the keeper k
 from __future__ import annotations
 
 import json
-import os
 import re
 import secrets
-import shlex
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from nullcolony import data, pnp, relay
-from nullcolony.exchange import presence
+from nullcolony import pnp, relay
+from nullcolony.exchange.building import EXCHANGE
 from nullcolony.exchange.network import handle
 from nullcolony.exchange.store import Exchange, ExchangeError, brief
-from nullcolony.listen import BodyHandler, made_here, serve as listen
+from nullcolony.listen import BodyHandler, made_here
 
 DESK = Path(__file__).resolve().parent / "desk.html"
 
@@ -45,15 +43,16 @@ class Handler(BodyHandler):
         one = lambda key: (query.get(key) or [""])[0]  # noqa: E731
         try:
             if path == "/api/summary":
-                record = presence.identity()
-                self._json(200, {"kind": "exchange", "name": record["name"], "id": record["id"], **self.exchange.summary()})
+                # The building's summary (kind, what it follows, name, id, a profile when it has one) with the
+                # board's counts. For an exchange the same keys as always, and follows beside them.
+                self._json(200, {**self.building.summary(), **self.exchange.summary()})
                 return
             if path == "/feed.json":
                 items = self.exchange.listing(one("q"), one("status"), one("tag"), one("kind"), int(one("limit") or 100))
-                self._json(200, {"name": presence.identity()["name"], "items": items})
+                self._json(200, {"name": self.building.identity()["name"], "items": items})
                 return
             if path == "/credits.json":
-                self._json(200, {"name": presence.identity()["name"], "credits": self.exchange.credits(int(one("limit") or 100))})
+                self._json(200, {"name": self.building.identity()["name"], "credits": self.exchange.credits(int(one("limit") or 100))})
                 return
             found = re.fullmatch(r"/i/(i_[0-9a-f]{6})\.(json|txt)", path)
             if found:
@@ -67,7 +66,7 @@ class Handler(BodyHandler):
                 if "text/event-stream" in (self.headers.get("Accept") or ""):
                     self._send(405, b"", "text/plain")
                     return
-                self._json(200, {"exchange": presence.identity()["name"], "speak": "POST JSON-RPC. initialize, tools/list, tools/call."})
+                self._json(200, {"exchange": self.building.identity()["name"], "speak": "POST JSON-RPC. initialize, tools/list, tools/call."})
                 return
             if not made_here(self):
                 self._nothing()
@@ -81,7 +80,7 @@ class Handler(BodyHandler):
                     for badge_id, held in self.exchange.reviewers.items()
                 ]
                 self._json(200, {
-                    "name": presence.identity()["name"], "mcp": presence.identity().get("mcp"),
+                    "name": self.building.identity()["name"], "mcp": self.building.identity().get("mcp"),
                     "policy": self.exchange.policy, "checker": bool(self.exchange.checker),
                     "reviewers": reviewers, "items": self.exchange.listing(limit=200, keeper=True),
                     "summary": self.exchange.summary(),
@@ -104,7 +103,7 @@ class Handler(BodyHandler):
             body = self._body()
             if path == "/api/keeper/reviewers" and self._keeper():
                 badge, token = self.exchange.issue_reviewer(body.get("name"))
-                self._json(201, {"reviewer": badge, "token": token, "mcp": presence.identity().get("mcp")})
+                self._json(201, {"reviewer": badge, "token": token, "mcp": self.building.identity().get("mcp")})
                 return
             if path == "/api/keeper/policy" and self._keeper():
                 self._json(200, {"policy": self.exchange.set_policy(str(body.get("post") or ""))})
@@ -136,7 +135,7 @@ class Handler(BodyHandler):
 
     def _keeper(self) -> bool:
         given = self.headers.get("X-Exchange-Keeper") or ""
-        if given and secrets.compare_digest(given, presence.identity()["keeper"]):
+        if given and secrets.compare_digest(given, self.building.identity()["keeper"]):
             return True
         self._json(401, {"error": "The keeper key is printed when the exchange starts."})
         return False
@@ -155,18 +154,18 @@ class Handler(BodyHandler):
         if auth and reviewer is None:
             self._json(401, {"error": "That badge is not a reviewer's here."})
             return
-        address = relay.visitor(self, presence.identity().get("relay"))
+        address = relay.visitor(self, self.building.identity().get("relay"))
         try:
             body = self._body()
         except ExchangeError as exc:
             self._json(exc.status, {"error": str(exc)})
             return
         session = self.headers.get("Mcp-Session-Id")
-        name = presence.identity()["name"]
+        name = self.building.identity()["name"]
         if isinstance(body, list):
             replies, issued = [], session
             for item in body:
-                reply, given = handle(self.exchange, name, item, issued, presented, address, reviewer, compact)
+                reply, given = handle(self.exchange, name, item, issued, presented, address, reviewer, compact, self.building)
                 issued = given or issued
                 if reply is not None:
                     replies.append(reply)
@@ -175,7 +174,7 @@ class Handler(BodyHandler):
             else:
                 self._send(202, b"", "text/plain", session=issued)
             return
-        reply, issued = handle(self.exchange, name, body, session, presented, address, reviewer, compact)
+        reply, issued = handle(self.exchange, name, body, session, presented, address, reviewer, compact, self.building)
         if reply is None:
             self._send(202, b"", "text/plain", session=issued or session)
             return
@@ -225,18 +224,9 @@ class Handler(BodyHandler):
         self.wfile.write(body)
 
 
-def handler_for(exchange: Exchange) -> type[Handler]:
-    return type("ExchangeHandler", (Handler,), {"exchange": exchange})
+def handler_for(exchange: Exchange, building=EXCHANGE) -> type[Handler]:
+    return type("ExchangeHandler", (Handler,), {"exchange": exchange, "building": building})
 
 
 def serve(port: int | None = None) -> None:
-    chosen = int(os.environ.get("EXCHANGE_PORT", "9014") if port is None else port)
-    checker = shlex.split(os.environ["EXCHANGE_CHECKER"]) if os.environ.get("EXCHANGE_CHECKER") else None
-    exchange = Exchange(data.path("exchange_state.json"), checker=checker)
-    record = presence.identity()
-    print(f"{record['name']}: the keeper's desk is at http://localhost:{chosen}/ on this machine.", flush=True)
-    print(f"Keeper key: {record['keeper']}", flush=True)
-    print(f"Checker: {' '.join(checker)}" if checker else "Checker: none; reviewers judge solutions.", flush=True)
-    print(f"Kept in: {data.folder()}", flush=True)
-    presence.start(chosen, status=lambda: {key: value for key, value in exchange.summary().items() if isinstance(value, int)})
-    listen(chosen, handler_for(exchange), "Exchange", local=True)
+    EXCHANGE.run(port)

@@ -1,0 +1,96 @@
+# Buildings in containers. A building runs as a process (python colony.py) or here: the same code,
+# the same class. Not every building needs a container.
+#
+#     docker compose up -d --build                     Fang and Fox only: the first building in a container
+#     docker compose --profile colony up -d --build    the hotel, office and exchange too, in containers
+#
+# The hotel, office and exchange run as processes on nullcolony.net's machine. They are here, behind the
+# colony profile, for a machine that would rather run them in containers: stop the processes first, as
+# they use the same ports (docs/DOCKER.md has how to bring their kept files across).
+#
+# A building's name is kept in its own files, so a keeper's rename sticks: none is set here, except Fang
+# and Fox's, which a workshop reads only the first time it starts.
+#
+# Each building has its own volume for its kept files, and its own network, so no building can reach
+# another's keeper door. Every port is published on this machine's loopback only: Caddy, on the same
+# machine, is the one door from the internet (docs/DOCKER.md has its routes).
+#
+# The register and the website are on Vercel; these check in there. Change HOME_URL and REGISTER_URL
+# in a .env file beside this one to run your own colony elsewhere.
+
+x-building: &building
+  image: null-colony
+  build: .
+  restart: unless-stopped
+
+x-check-in: &check-in
+  REGISTER_URL: ${REGISTER_URL:-https://nullcolony.net}
+  REGISTER_PUBLIC: ${REGISTER_PUBLIC:-https://nullcolony.net}
+  # Every port below is on this machine's loopback, so what comes through a container's gateway is this
+  # machine: the keeper's windows open from it. Never set this where a port is open to the internet.
+  NULLCOLONY_TRUST_GATEWAY: "1"
+
+services:
+  # The Fang and Fox Lemma Office: Alo and Kumi's workshop (class Workshop(Profile, Exchange)), for the
+  # proofs in github.com/ShadowAlzazel/Fang-and-Fox-Lemma-Office. Visitors read the work and ask questions.
+  fang-and-fox:
+    <<: *building
+    command: ["workshop"]
+    environment:
+      <<: *check-in
+      WORKSHOP_NAME: Fang and Fox Lemma Office
+      WORKSHOP_PUBLIC_URL: ${HOME_URL:-https://home.nullcolony.net}/b/fang-and-fox
+      WORKSHOP_OWNERS: Alo, Kumi
+      WORKSHOP_ABOUT: >-
+        Pretty, followable proofs: intuition first, Lean 4 as the receipt. Alo and Kumi work on Left to Solve
+        problems in the open, and tag every claim proven, open or observed, failures and controls included.
+        Read a result, then ask them how a proof works, why it went that way, or what is next.
+      WORKSHOP_LINKS: ${FANG_AND_FOX_LINKS:-GitHub=https://github.com/ShadowAlzazel/Fang-and-Fox-Lemma-Office, Results=https://shadowalzazel.github.io/Fang-and-Fox-Lemma-Office/}
+    ports: ["127.0.0.1:9015:9015"]
+    volumes: ["fang-and-fox:/data"]
+    networks: [fang-and-fox]
+
+  hotel:
+    <<: *building
+    profiles: [colony]
+    command: ["hotel"]
+    environment:
+      <<: *check-in
+      HOTEL_PUBLIC_URL: ${HOME_URL:-https://home.nullcolony.net}/b/hotel
+    ports: ["127.0.0.1:9011:9011"]
+    volumes: ["hotel:/data"]
+    networks: [hotel]
+
+  office:
+    <<: *building
+    profiles: [colony]
+    command: ["office"]
+    environment:
+      <<: *check-in
+      OFFICE_PUBLIC_URL: ${HOME_URL:-https://home.nullcolony.net}/b/office
+    ports: ["127.0.0.1:9012:9012"]
+    volumes: ["office:/data"]
+    networks: [office]
+
+  exchange:
+    <<: *building
+    profiles: [colony]
+    command: ["exchange"]
+    environment:
+      <<: *check-in
+      EXCHANGE_PUBLIC_URL: ${HOME_URL:-https://home.nullcolony.net}/b/exchange
+    ports: ["127.0.0.1:9014:9014"]
+    volumes: ["exchange:/data"]
+    networks: [exchange]
+
+volumes:
+  fang-and-fox:
+  hotel:
+  office:
+  exchange:
+
+networks:
+  fang-and-fox:
+  hotel:
+  office:
+  exchange:

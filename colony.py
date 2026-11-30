@@ -26,7 +26,9 @@ from pathlib import Path
 from nullcolony import config, data, pnp, preflight
 
 ROOT = Path(__file__).resolve().parent
-SCRIPTS = {"register": "register.py", "hotel": "serve.py", "office": "office.py", "exchange": "exchange.py"}
+SCRIPTS = {"register": "register.py", "hotel": "serve.py", "office": "office.py", "exchange": "exchange.py",
+           "workshop": "workshop.py"}
+# What starts when nothing says otherwise. A workshop starts only when named: --only, or [colony] only.
 ORDER = ["register", "hotel", "office", "exchange"]
 
 
@@ -116,7 +118,7 @@ def make_pad(address: str, megabytes: int, source: str | None = None) -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run the null-colony register, hotel, office and exchange together.")
     parser.add_argument("--check", action="store_true", help="only check that everything is ready")
-    parser.add_argument("--only", default="", help="comma-separated: register, hotel, office, exchange")
+    parser.add_argument("--only", default="", help="comma-separated: register, hotel, office, exchange, workshop")
     parser.add_argument("--move-data", action="store_true", help="copy kept files from nullcolony/ into NULLCOLONY_DATA")
     parser.add_argument("--pad", metavar="ADDRESS",
                         help="make a one-time pad for a building elsewhere, for the P = NP switch, then carry it there by hand")
@@ -145,7 +147,7 @@ def main() -> int:
     unknown = [name for name in chosen if name not in SCRIPTS]
     if unknown:
         parser.error(f"unknown building: {', '.join(unknown)}")
-    chosen = [name for name in ORDER if name in chosen]
+    chosen = [name for name in SCRIPTS if name in chosen]  # in starting order; a workshop last
 
     print("Checking the colony:", flush=True)
     ready = preflight.report(chosen)

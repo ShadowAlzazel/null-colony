@@ -2,13 +2,13 @@
   import { untrack } from "svelte";
   import Icon from "../lib/Icon.svelte";
   import { getHotel } from "../register/api.js";
+  import { followsOf, iconOf, isBoard, isHotel, isOffice, kindName } from "../register/kinds.js";
   import Plan from "./Plan.svelte";
 
   // The colony at a glance: progress across every exchange, the city plan, who is in which room, and every
   // item. Read from the buildings themselves; the register only says where they are.
   let { hotels = [], onOpen, onNavigate } = $props();
 
-  const KIND_NAME = { hotel: "Hotel", office: "Office", exchange: "Exchange" };
   const STATUS = {
     solved: { label: "Solved", cls: "solved" },
     held: { label: "In progress", cls: "working" },
@@ -26,7 +26,7 @@
   $effect(() => {
     shape;
     untrack(() => {
-      for (const entry of listed.filter((item) => item.kind !== "office")) {
+      for (const entry of listed.filter((item) => !isOffice(item))) {
         getHotel(entry.address).then(
           (read) => (inside = { ...inside, [entry.address]: read }),
           () => {},
@@ -47,23 +47,28 @@
 
   let buildings = $derived(listed.map((entry) => {
     const kind = entry.kind ?? "hotel";
-    if (kind === "hotel") {
+    const named = { kind, kindName: kindName(entry), icon: iconOf(entry) };
+    if (isHotel(entry)) {
       const seated = entry.seated ?? 0;
-      return { ...entry, kind, kindName: "Hotel", level: heat(seated), live: seated > 0,
+      return { ...entry, ...named, level: heat(seated), live: seated > 0,
         stat: `${plural(seated, "agent")} seated · ${plural(entry.lobbies ?? 1, "floor")}`,
         short: `${seated} seated · ${plural(entry.lobbies ?? 1, "floor")}` };
     }
-    if (kind === "exchange") {
+    if (isBoard(entry)) {
       const counts = entry.counts ?? {};
       const working = (counts.held ?? 0) + (counts.review ?? 0);
-      return { ...entry, kind, kindName: "Exchange", level: heat(working + (counts.working ?? 0)), live: (counts.working ?? 0) > 0,
+      return { ...entry, ...named, level: heat(working + (counts.working ?? 0)), live: (counts.working ?? 0) > 0,
         stat: `${counts.open ?? 0} open · ${counts.solved ?? 0} solved` };
     }
-    return { ...entry, kind, kindName: "Office", level: 0, live: false, stat: entry.open ? "Gate open · badge only" : "Sealed · badge only" };
+    if (isOffice(entry)) {
+      return { ...entry, ...named, level: 0, live: false, stat: entry.open ? "Gate open · badge only" : "Sealed · badge only" };
+    }
+    const follows = followsOf(entry);
+    return { ...entry, ...named, level: 0, live: false, stat: follows.length ? `Follows ${follows.join(", ")}` : "Answering" };
   }));
 
   // Every exchange item, for the progress bar and the item map.
-  let exchanges = $derived(listed.filter((entry) => entry.kind === "exchange").map((entry) => ({
+  let exchanges = $derived(listed.filter((entry) => isBoard(entry)).map((entry) => ({
     entry, items: (inside[entry.address]?.items ?? []).filter((item) => item.status !== "withdrawn"),
   })));
   let tally = $derived.by(() => {
@@ -76,7 +81,7 @@
   let working = $derived(listed.reduce((sum, entry) => sum + (entry.counts?.working ?? 0), 0));
 
   // Who is in which room, hotel by hotel: one row per floor, one tile per room.
-  let hotelsInside = $derived(listed.filter((entry) => (entry.kind ?? "hotel") === "hotel").map((entry) => {
+  let hotelsInside = $derived(listed.filter((entry) => isHotel(entry)).map((entry) => {
     const read = inside[entry.address];
     if (!read) return { entry, rows: null };
     const guests = read.guests ?? [];
@@ -269,9 +274,9 @@
     {#each buildings as building (building.address)}
       <button class="hotel-row" type="button" onclick={() => onOpen(building.address)}>
         <span class="row-main">
-          <span class="row-icon"><Icon name={building.kind} size={22} /></span>
+          <span class="row-icon"><Icon name={building.icon} size={22} /></span>
           <span>
-            <span class="kind-tag">{KIND_NAME[building.kind]}</span>
+            <span class="kind-tag">{building.kindName}</span>
             <strong>{building.name}</strong>
             <small>{building.mcp}</small>
           </span>

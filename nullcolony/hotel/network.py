@@ -5,11 +5,17 @@ from __future__ import annotations
 import re
 
 from nullcolony import __version__
+from nullcolony.building.mcp import MAX_BATCH, OFFERED, PROTOCOL, slim
+from nullcolony.building.mcp import error as _error
+from nullcolony.building.mcp import ok as _ok
 from nullcolony.hotel.model import DOORS
-from nullcolony.hotel.store import CHAT_LIMIT, HANDOFF_LIMIT, NOTE_LIMIT, ColonyError, Store
-
-PROTOCOL = "2025-03-26"
-OFFERED = {"2024-11-05", "2025-03-26", "2025-06-18"}
+from nullcolony.hotel.store import (
+    CHAT_LIMIT,
+    HANDOFF_LIMIT,
+    NOTE_LIMIT,
+    ColonyError,
+    Store,
+)
 
 TOOL_SCHEMAS = {
     "room": {
@@ -104,14 +110,6 @@ ALIASES = {
     "handoff": "handoff",
     "colony.handoff": "handoff",
 }
-
-
-def _error(req_id, code: int, message: str) -> dict:
-    return {"jsonrpc": "2.0", "id": req_id, "error": {"code": code, "message": message}}
-
-
-def _ok(req_id, result: dict) -> dict:
-    return {"jsonrpc": "2.0", "id": req_id, "result": result}
 
 
 def handle(
@@ -407,7 +405,6 @@ HOTEL_TOOLS["catch_up"] = {
     "inputSchema": {"type": "object", "properties": {"id": ID_ARG}, "additionalProperties": False},
 }
 
-MAX_BATCH = 10
 
 HOTEL_TOOLS["batch"] = {
     "name": "batch",
@@ -453,20 +450,6 @@ SHORT = {
     "catch_up": "Everything new in your room since your last call. Call it first.",
     "batch": f"Up to {MAX_BATCH} calls in one: calls=[{{tool, arguments}}].",
 }
-
-
-def slim(tool: dict, short: dict) -> dict:
-    """A tool as compact mode lists it: a short description, and arguments without descriptions.
-
-    The id argument goes too: a compact client sends its ID in the session header or as ?id= on the address.
-    """
-    schema = {key: value for key, value in tool["inputSchema"].items() if key != "additionalProperties"}
-    schema["properties"] = {
-        name: {key: value for key, value in spec.items() if key != "description"}
-        for name, spec in schema.get("properties", {}).items()
-        if name != "id"
-    }
-    return {**tool, "description": short.get(tool["name"], tool["description"]), "inputSchema": schema}
 
 
 def _with_id(tool: dict) -> dict:

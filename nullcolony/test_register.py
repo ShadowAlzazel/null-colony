@@ -542,3 +542,75 @@ class DiscoveryTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class KindsTest(unittest.TestCase):
+    """Any kind of building can check in. The first three are listed exactly as before."""
+
+    def cloud(self):
+        said = {}
+
+        def summary(reach, path):
+            assert path == "/api/summary", path
+            return said[reach]
+
+        def fetch(reach):
+            return said[reach]
+
+        book = Book(fetch=fetch, read_json=summary, door=lambda reach: said[reach], cloud=True)
+        return book, said
+
+    def building(self, kind, ident, **extra):
+        reach = f"https://home.example.net/b/{ident}"
+        body = {"id": ident, "name": ident.title(), "reach": reach, "public": reach, **extra}
+        if kind:
+            body["kind"] = kind
+        return body
+
+    def test_a_workshop_is_a_board_with_a_profile(self):
+        book, said = self.cloud()
+        body = self.building("workshop", "fang-and-fox", status={"open": 2, "working": 1, "items": 3})
+        said[body["reach"]] = {"id": "fang-and-fox", "kind": "workshop", "follows": ["exchange", "profile"]}
+        with PUBLIC:
+            book.ping(body)
+        shown = book.lookup("fang-and-fox")
+        self.assertEqual((shown["kind"], shown["follows"]), ("workshop", ["exchange", "profile"]))
+        self.assertEqual(shown["counts"]["open"], 2)
+        live = book.live()
+        self.assertEqual(live["kinds"], {"hotel": 0, "office": 0, "exchange": 0, "workshop": 1})
+        self.assertEqual((live["open"], live["agents"]), (2, 1))
+
+    def test_a_new_kind_is_kept_and_never_taken_for_a_hotel(self):
+        book, said = self.cloud()
+        body = self.building("library", "the-stacks", status={"seated": 9})
+        said[body["reach"]] = {"id": "the-stacks", "kind": "library", "follows": ["profile"]}
+        with PUBLIC:
+            book.ping(body)
+        shown = book.lookup("the-stacks")
+        self.assertEqual((shown["kind"], shown["follows"]), ("library", []))
+        self.assertNotIn("seated", shown)
+        self.assertNotIn("lobbies", shown)
+        # A kind that is not a plain word stays a hotel, as any check-in without a kind always was.
+        weird = self.building("Not A Kind!", "odd-one")
+        said[weird["reach"]] = {"id": "odd-one", "floors": []}
+        with PUBLIC:
+            book.ping(weird)
+        self.assertEqual(book.lookup("odd-one")["kind"], "hotel")
+
+    def test_the_first_three_are_listed_as_they_always_were(self):
+        book, said = self.cloud()
+        hotel = self.building(None, "first-light", status={"seated": 1, "floors": 2})
+        office = self.building("office", "the-office", status={"open": False})
+        exchange = self.building("exchange", "the-exchange", status={"open": 1})
+        said[hotel["reach"]] = {"id": "first-light", "floors": []}
+        said[office["reach"]] = {"id": "the-office", "kind": "office"}
+        said[exchange["reach"]] = {"id": "the-exchange", "kind": "exchange"}
+        with PUBLIC:
+            for body in (hotel, office, exchange):
+                book.ping(body)
+        keys = {entry["kind"]: set(entry) for entry in book.list_hotels()["hotels"]}
+        base = {"id", "name", "public", "address", "mcp", "direct", "link", "kind", "answering"}
+        self.assertEqual(keys["hotel"], base | {"lobbies", "seated"})
+        self.assertEqual(keys["office"], base | {"open"})
+        self.assertEqual(keys["exchange"], base | {"counts"})
+        self.assertEqual(set(book.live()["kinds"]), {"hotel", "office", "exchange"})

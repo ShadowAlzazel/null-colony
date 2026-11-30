@@ -37,6 +37,14 @@ KEYS = {
     ("exchange", "public_url"): "EXCHANGE_PUBLIC_URL",
     ("exchange", "listed"): "EXCHANGE_LISTED",
     ("exchange", "checker"): "EXCHANGE_CHECKER",
+    ("workshop", "name"): "WORKSHOP_NAME",
+    ("workshop", "port"): "WORKSHOP_PORT",
+    ("workshop", "public_url"): "WORKSHOP_PUBLIC_URL",
+    ("workshop", "listed"): "WORKSHOP_LISTED",
+    ("workshop", "checker"): "WORKSHOP_CHECKER",
+    ("workshop", "about"): "WORKSHOP_ABOUT",
+    ("workshop", "owners"): "WORKSHOP_OWNERS",
+    ("workshop", "links"): "WORKSHOP_LINKS",
 }
 
 

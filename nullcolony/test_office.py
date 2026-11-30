@@ -13,7 +13,8 @@ from unittest import mock
 import hashlib
 import hmac
 
-from nullcolony.office import github, presence, vault, work
+from nullcolony.office import github, vault, work
+from nullcolony.office.building import OFFICE
 from nullcolony.office.network import handle
 from nullcolony.office.http import handler_for
 from nullcolony.office.store import Office, OfficeError
@@ -89,8 +90,8 @@ class OfficeDoorsTest(unittest.TestCase):
         patcher = mock.patch.dict(os.environ, {"NULLCOLONY_DATA": self.tmp.name, "OFFICE_NAME": "Night Office"})
         patcher.start()
         self.addCleanup(patcher.stop)
-        presence._record = None
-        self.addCleanup(setattr, presence, "_record", None)
+        OFFICE.forget()
+        self.addCleanup(OFFICE.forget)
         self.office = Office(Path(self.tmp.name) / "office.vault", wait=lambda _s: None)
         server = ThreadingHTTPServer(("127.0.0.1", 0), handler_for(self.office))
         threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -114,7 +115,7 @@ class OfficeDoorsTest(unittest.TestCase):
     def test_nothing_gets_in_while_sealed(self):
         status, door, _ = self.ask("GET", "/api/door")
         self.assertEqual((status, door), (200, {"kind": "office", "built": False, "open": False, "name": "Night Office",
-                                                "id": presence.identity()["id"]}))
+                                                "id": OFFICE.identity()["id"]}))
         status, reply, _ = self.rpc("initialize", "nob_anything")
         self.assertEqual(status, 503)
         status, _, _ = self.ask("POST", "/hooks/github", {"zen": "x"}, **{"X-GitHub-Event": "ping"})
