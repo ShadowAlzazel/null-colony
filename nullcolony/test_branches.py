@@ -19,6 +19,17 @@ class RulesTest(unittest.TestCase):
         for base, source in refused:
             self.assertFalse(branches.check(base, source)[0], (source, base))
 
+    def test_a_building_branch_takes_colony_and_gives_nothing_back(self):
+        self.assertTrue(branches.check("fang-and-fox", "colony")[0])
+        for base, source in [("fang-and-fox", "main"), ("fang-and-fox", "dev"), ("fang-and-fox", "a-fix"),
+                             ("main", "fang-and-fox"), ("dev", "fang-and-fox"), ("colony", "fang-and-fox"),
+                             ("prod", "fang-and-fox")]:
+            ok, said = branches.check(base, source)
+            self.assertFalse(ok, (source, base))
+        self.assertIn("takes colony only", branches.check("fang-and-fox", "dev")[1])
+        self.assertIn("Nothing is merged out of fang-and-fox", branches.check("dev", "fang-and-fox")[1])
+        self.assertIn(("colony", "fang-and-fox"), branches.FLOWS)
+
     def test_a_refusal_says_what_to_do(self):
         self.assertIn("Merge dev into main, then release main to prod", branches.check("prod", "dev")[1])
         self.assertIn("only ever receives main", branches.check("main", "prod")[1])

@@ -5,6 +5,10 @@
 # A release only fast-forwards: the target moves to exactly main's commit, and no new commit is made.
 # So prod and colony are always a past or present main, and Vercel sees the same commit main has.
 # If the target holds anything main does not, the release stops and says so.
+#
+# A release to colony also merges colony into every building branch (scripts/branches.py buildings), so
+# each building deploys the shared code with its own files. A building branch that would conflict is
+# left as it was, and the run says which.
 name: Release
 
 on:
@@ -49,7 +53,36 @@ jobs:
           git log --oneline --no-merges "origin/$TARGET..$main"
           git push origin "$main:refs/heads/$TARGET"
           echo "$TARGET is now at main, $(git rev-parse --short "$main")."
+      - name: Carry colony into the building branches
+        if: inputs.target == 'colony'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch -q origin
+          failed=0
+          for building in $(python3 scripts/branches.py buildings); do
+            if ! git rev-parse --verify --quiet "origin/$building" >/dev/null; then
+              echo "$building: no branch yet."
+              continue
+            fi
+            if git merge-base --is-ancestor origin/colony "origin/$building"; then
+              echo "$building already has all of colony."
+              continue
+            fi
+            git checkout -q -B "$building" "origin/$building"
+            if git merge --no-edit -m "Take colony into $building" origin/colony; then
+              git push -q origin "$building"
+              echo "$building now has colony, $(git rev-parse --short origin/colony)."
+            else
+              git merge --abort
+              echo "::warning::$building conflicts with colony and was left as it was. Merge colony into it by hand: git checkout $building && git merge colony"
+              failed=1
+            fi
+          done
+          git checkout -q --detach origin/main
+          exit $failed
       - name: Update the tracker
+        if: always()
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

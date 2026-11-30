@@ -74,7 +74,7 @@ class Workshop(Profile, Exchange):
 
 Its files are `workshop.json` and `workshop_state.json`, and its settings are `WORKSHOP_*`, so it runs
 beside an exchange on the same machine. Start it with `python workshop.py`, or in a container
-(`docker compose up -d fang-and-fox`).
+(`docker compose up -d workshop`).
 
 A kind with something of its own (a library, a hall) writes its state and handler, and sets `trait` if
 other kinds should be able to inherit it:

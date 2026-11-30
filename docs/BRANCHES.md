@@ -1,13 +1,14 @@
 # Branches
 
-`main` is the root: everything comes from it. Four long-lived branches; anything else is short-lived,
-merged and deleted.
+`main` is the root: everything comes from it. Four long-lived branches, and one building branch for
+each building deployed on its own; anything else is short-lived, merged and deleted.
 
 ```
  a short-lived branch ─┐
                        ▼
         dev ──────▶ main ──┬──▶ prod     deployed: the website and the register, on Vercel
-                           └──▶ colony   deployed: the buildings, on the keeper's machine and in the cloud
+                           └──▶ colony   deployed: the buildings on the keeper's machine
+                                  └──▶ fang-and-fox   a building branch: the Fang and Fox Lemma Office, on Fly.io
 ```
 
 | Branch | What it is | Responsible |
@@ -15,7 +16,7 @@ merged and deleted.
 | `main` | The root. What is here is ready, and everything else comes from it. GitHub's default branch. | Merged from `dev` by pull request, once the tests pass. |
 | `dev` | Where work happens: by you, and by agents working on the code. | Anyone working on the project. |
 | `prod` | Deployed: nullcolony.net's website and register. Vercel deploys this branch and no other. | The keeper releases it from `main`. |
-| `colony` | Deployed: the buildings. First Light, the office and the exchange on the keeper's machine; buildings in the cloud from `deploy/<provider>/`, such as Fang and Fox on Fly.io. Never the website: that is `prod`. | The keeper releases it from `main`, then restarts the buildings and deploys any cloud building from it. |
+| `colony` | Deployed: the buildings. First Light, the office and the exchange on the keeper's machine, and the shared code every building branch takes. Never the website: that is `prod`. | The keeper releases it from `main`, then restarts the buildings. A release also carries it into every building branch. |
 
 ## The rules
 
@@ -27,6 +28,27 @@ merged and deleted.
 The **Branch rules** check marks a pull request failed when it breaks these. To make that binding, in
 GitHub's Settings → Branches, protect `main`, `prod` and `colony`, and require the checks "Branch rules"
 and "CI" to pass.
+
+## Building branches
+
+A building deployed on its own, such as in the cloud, keeps its own files on its own branch, so `main`
+stays general: templates and guides there, one building's config and profile here.
+
+- **Made from `colony`**: `git checkout -b my-building origin/colony`, then add only that building's
+  files (its config under `deploy/<provider>/`, a page about it).
+- **Takes `colony`**: a release to `colony` merges `colony` into every building branch listed in
+  `BUILDINGS` in `scripts/branches.py`. One that would conflict is left as it was, and the run says
+  so: then `git checkout my-building && git merge colony` by hand.
+- **Nothing is merged out of it.** Shared code changes on `dev` and reaches every building through
+  `main` and `colony`. Its own files change only on it.
+- **It deploys from itself.** Its provider's guide says how ([deploy/](../deploy/)).
+
+| Building branch | Building | Where |
+| --- | --- | --- |
+| `fang-and-fox` | The Fang and Fox Lemma Office | Fly.io: `deploy/fly/fang-and-fox.toml`, and `FANG-AND-FOX.md` |
+
+To add one: make the branch, then list it in `BUILDINGS` in `scripts/branches.py` and in the
+`branches:` of the workflows' triggers (on `dev`, by pull request).
 
 ## Day to day
 
@@ -45,8 +67,8 @@ target holds anything `main` does not, it stops and says what.
 
 - `prod`: Vercel deploys within a minute. It skips the build when nothing the website or register is
   made of changed.
-- `colony`: on the keeper's machine, stop the colony, then `git pull` and `python colony.py`. A
-  building in the cloud deploys from `colony` too: [deploy/README.md](../deploy/README.md).
+- `colony`: on the keeper's machine, stop the colony, then `git pull` and `python colony.py`. The
+  release also merges `colony` into every building branch; each then deploys from its own branch.
 
 The same by hand: `git push origin main:prod` (or `main:colony`).
 

@@ -2,12 +2,15 @@
 
 A building runs as a process (`python colony.py`), in a container on the keeper's machine
 (`compose.yaml`), or in a container on a cloud host. This folder is the last: one subfolder per
-provider, one file per building. Buildings deploy from the `colony` branch, never `prod`
-([BRANCHES.md](../docs/BRANCHES.md)).
+provider, with a template and a guide. Buildings deploy from `colony` or a building branch made from
+it, never `prod`.
 
-| Provider | Folder | Buildings |
-| --- | --- | --- |
-| Fly.io | [fly/](fly/) | Fang and Fox Lemma Office (`fang-and-fox.toml`) |
+| Provider | Folder | Template | Buildings deployed there |
+| --- | --- | --- | --- |
+| Fly.io | [fly/](fly/) | [`workshop.toml`](fly/workshop.toml) | The Fang and Fox Lemma Office, from the `fang-and-fox` branch |
+
+Each real building's config lives on its own building branch, made from `colony`: `main` keeps only
+the templates and guides ([BRANCHES.md](../docs/BRANCHES.md)).
 
 ## What any provider must give a building
 
@@ -75,7 +78,7 @@ private as the building.
 ## Adding a provider
 
 1. Make `deploy/<provider>/`, with a `README.md` (account, first deploy, volume, shell, logs, updates)
-   and one config per building, named after it.
+   and a template config. Real buildings' configs go on their own branches.
 2. Meet every point above. Say plainly in its README which the provider cannot meet.
 3. Add it to the table here.
 4. Check that the building answers at its public address (`/api/summary` shows its kind and name),

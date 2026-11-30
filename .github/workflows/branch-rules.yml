@@ -4,7 +4,7 @@ name: Branch rules
 
 on:
   pull_request:
-    branches: [main, dev, prod, colony]
+    branches: [main, dev, prod, colony, fang-and-fox]
 
 permissions:
   contents: read

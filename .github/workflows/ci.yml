@@ -3,7 +3,7 @@ name: CI
 
 on:
   push:
-    branches: [main, dev, prod, colony]
+    branches: [main, dev, prod, colony, fang-and-fox]
   pull_request:
 
 permissions:

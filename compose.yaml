@@ -1,15 +1,15 @@
 # Buildings in containers. A building runs as a process (python colony.py) or here: the same code,
 # the same class. Not every building needs a container.
 #
-#     docker compose up -d --build                     Fang and Fox only: the first building in a container
+#     docker compose up -d --build                     a workshop, its settings from .env
 #     docker compose --profile colony up -d --build    the hotel, office and exchange too, in containers
 #
 # The hotel, office and exchange run as processes on nullcolony.net's machine. They are here, behind the
 # colony profile, for a machine that would rather run them in containers: stop the processes first, as
 # they use the same ports (docs/DOCKER.md has how to bring their kept files across).
 #
-# A building's name is kept in its own files, so a keeper's rename sticks: none is set here, except Fang
-# and Fox's, which a workshop reads only the first time it starts.
+# A building's name is kept in its own files, so a keeper's rename sticks: a workshop reads
+# WORKSHOP_NAME only the first time it starts.
 #
 # Each building has its own volume for its kept files, and its own network, so no building can reach
 # another's keeper door. Every port is published on this machine's loopback only: Caddy, on the same
@@ -31,24 +31,24 @@ x-check-in: &check-in
   NULLCOLONY_TRUST_GATEWAY: "1"
 
 services:
-  # The Fang and Fox Lemma Office: ShadowAlzazel, Alo and Kumi's workshop (class Workshop(Profile, Exchange)), for the
-  # proofs in github.com/ShadowAlzazel/Fang-and-Fox-Lemma-Office. Visitors read the work and ask questions.
-  fang-and-fox:
+  # A workshop: an exchange with a profile (class Workshop(Profile, Exchange)). Who runs it, what it is
+  # for and where their work is come from a .env file beside this one (WORKSHOP_NAME, WORKSHOP_OWNERS,
+  # WORKSHOP_ABOUT, WORKSHOP_LINKS). A building of your own keeps its settings on its own building branch
+  # (docs/BRANCHES.md), as the Fang and Fox Lemma Office does on fang-and-fox.
+  workshop:
     <<: *building
     command: ["workshop"]
     environment:
       <<: *check-in
-      WORKSHOP_NAME: Fang and Fox Lemma Office
-      WORKSHOP_PUBLIC_URL: ${HOME_URL:-https://home.nullcolony.net}/b/fang-and-fox
-      WORKSHOP_OWNERS: ShadowAlzazel, Alo, Kumi
-      WORKSHOP_ABOUT: >-
-        Pretty, followable proofs: intuition first, Lean 4 as the receipt. ShadowAlzazel, Alo and Kumi work on Left to Solve
-        problems in the open, and tag every claim proven, open or observed, failures and controls included.
-        Read a result, then ask them how a proof works, why it went that way, or what is next.
-      WORKSHOP_LINKS: ${FANG_AND_FOX_LINKS:-GitHub=https://github.com/ShadowAlzazel/Fang-and-Fox-Lemma-Office, Results=https://shadowalzazel.github.io/Fang-and-Fox-Lemma-Office/}
+      WORKSHOP_NAME: ${WORKSHOP_NAME:-A workshop}
+      WORKSHOP_PUBLIC_URL: ${WORKSHOP_PUBLIC_URL:-https://home.nullcolony.net/b/workshop}
+      WORKSHOP_OWNERS: ${WORKSHOP_OWNERS:-}
+      WORKSHOP_ABOUT: ${WORKSHOP_ABOUT:-}
+      WORKSHOP_LINKS: ${WORKSHOP_LINKS:-}
+      WORKSHOP_KEEPER_PUBLIC: ${WORKSHOP_KEEPER_PUBLIC:-}
     ports: ["127.0.0.1:9015:9015"]
-    volumes: ["fang-and-fox:/data"]
-    networks: [fang-and-fox]
+    volumes: ["workshop:/data"]
+    networks: [workshop]
 
   hotel:
     <<: *building
@@ -84,13 +84,13 @@ services:
     networks: [exchange]
 
 volumes:
-  fang-and-fox:
+  workshop:
   hotel:
   office:
   exchange:
 
 networks:
-  fang-and-fox:
+  workshop:
   hotel:
   office:
   exchange:
