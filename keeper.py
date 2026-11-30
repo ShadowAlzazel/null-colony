@@ -4,10 +4,12 @@
     python keeper.py public                the public half of a key you have (paste it when asked)
 
     python keeper.py https://fang-and-fox.fly.dev GET /api/keeper/state
-    python keeper.py https://fang-and-fox.fly.dev POST /api/keeper/reviewers '{"name": "Alo"}'
-    python keeper.py https://fang-and-fox.fly.dev POST /api/keeper/policy '{"post": "reviewers"}'
+    python keeper.py https://fang-and-fox.fly.dev POST /api/keeper/reviewers name=Alo
+    python keeper.py https://fang-and-fox.fly.dev POST /api/keeper/policy post=reviewers
     python keeper.py https://fang-and-fox.fly.dev POST /api/keeper/items/i_3fa9c1/withdraw
     python keeper.py https://fang-and-fox.fly.dev DELETE /api/keeper/reviewers/r_6291eac6
+
+A body is name=value pairs (any shell keeps them whole), or one JSON object: '{"name": "Alo"}'.
 
 Paste the key when asked (it is not shown), or set NULLCOLONY_KEEPER_KEY for one command. Each request
 is signed here with the key; the building checks it with the public half it was given. The key never
@@ -70,6 +72,21 @@ def read(url: str, headers: dict | None = None, method: str = "GET", body: bytes
         return exc.code, exc.read()
 
 
+def body_of(given: list[str]) -> str | None:
+    """The request body: one JSON object as written, or name=value pairs made into one."""
+    if not given:
+        return None
+    if len(given) == 1 and given[0].lstrip().startswith("{"):
+        return given[0]
+    pairs = {}
+    for part in given:
+        name, sep, value = part.partition("=")
+        if not sep or not name:
+            raise ValueError(f"Write the body as name=value: {part!r} is not.")
+        pairs[name] = value
+    return json.dumps(pairs)
+
+
 def keep(base: str, method: str, path: str, raw: str | None) -> int:
     base = base.rstrip("/")
     if not base.startswith("https://") and base.split("/")[2].split(":")[0] not in ("localhost", "127.0.0.1"):
@@ -107,8 +124,13 @@ def main(argv: list[str]) -> int:
         return new(argv[1] if len(argv) == 2 else "workshop")
     if argv == ["public"]:
         return public()
-    if len(argv) in (3, 4) and "://" in argv[0]:
-        return keep(argv[0], argv[1].upper(), argv[2], argv[3] if len(argv) == 4 else None)
+    if len(argv) >= 3 and "://" in argv[0]:
+        try:
+            raw = body_of(argv[3:])
+        except ValueError as exc:
+            print(exc, file=sys.stderr)
+            return 2
+        return keep(argv[0], argv[1].upper(), argv[2], raw)
     print(__doc__.strip(), file=sys.stderr)
     return 2
 

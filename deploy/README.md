@@ -49,14 +49,14 @@ The keeper's machine is not where the building is. So the keeper keeps a key at 
    is sent anywhere.
 2. **Save the key in your notes**: a password manager, or a saved document only you open. Whoever has
    it keeps the building.
-3. **Give the building only the public half**, as a setting (`WORKSHOP_KEEPER_PUBLIC`). It is not a
+3. **Give the building only the public half**, as a setting (`WORKSHOP_KEEPER_PUBLIC`; on Fly.io, `fly secrets set`). It is not a
    secret. A building given one checks it at start, and stops rather than run with a typo.
 4. **Keep the building from home** by pasting the key when asked:
 
    ```
    python keeper.py https://<building> GET /api/keeper/state
-   python keeper.py https://<building> POST /api/keeper/reviewers '{"name": "Alo"}'
-   python keeper.py https://<building> POST /api/keeper/policy '{"post": "reviewers"}'
+   python keeper.py https://<building> POST /api/keeper/reviewers name=Alo
+   python keeper.py https://<building> POST /api/keeper/policy post=reviewers
    ```
 
 Each request is signed on your machine with the key, and the building checks the signature with the
