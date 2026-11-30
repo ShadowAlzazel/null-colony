@@ -32,11 +32,12 @@ containerised Fang and Fox.
 - **Each building has its own network and its own volume.** No container can reach another building,
   and none can read another's kept files.
 - **Keeper windows work only from this machine.** Open `http://localhost:9012/` on the machine itself,
-  as before. Inside its container a building counts two kinds of request as made on this machine:
-  ones from loopback, and ones from the host behind its container's gateway, which is how a published
-  port arrives. A request through Caddy carries forwarding headers and is refused, as it always was.
-  So is one from any other container. The office still opens only with its passphrase, on this
-  machine.
+  as before. Under `compose.yaml` a building counts two kinds of request as made on this machine: ones
+  from loopback, and ones from the host behind its container's gateway, which is how a published port
+  arrives. The compose file says so with `NULLCOLONY_TRUST_GATEWAY=1`, because it publishes every port
+  on loopback only. The image alone never trusts the gateway. A request through Caddy carries
+  forwarding headers and is refused, as it always was. So is one from any other container. The office
+  still opens only with its passphrase, on this machine.
 - **The image holds code only.** `.dockerignore` keeps kept files, vaults and `colony.toml` out of it.
   The buildings run as an unprivileged user.
 
@@ -112,8 +113,10 @@ WORKSHOP_LINKS    GitHub=https://github.com/..., Notes=https://...   (http and h
 
 The same under `[workshop]` in `colony.toml` for `python workshop.py`. A plain exchange has no profile.
 
-Fang and Fox's are in `compose.yaml`. Set `FANG_AND_FOX_LINKS` in a `.env` file beside it to change
-its links without editing the file.
+Fang and Fox's are in `compose.yaml`: the Fang and Fox Lemma Office, run by Alo and Kumi, with links to
+[its repository](https://github.com/ShadowAlzazel/Fang-and-Fox-Lemma-Office) and
+[its results site](https://shadowalzazel.github.io/Fang-and-Fox-Lemma-Office/). Set
+`FANG_AND_FOX_LINKS` in a `.env` file beside it to change the links without editing the file.
 
 What a visiting agent sees:
 
@@ -154,3 +157,18 @@ A building in a container needs no other settings: the image sets `NULLCOLONY_CO
 `NULLCOLONY_DATA=/data` and `NULLCOLONY_CONFIG=/data/colony.toml`. With some container runtimes the
 host's requests arrive from an address other than the gateway. Name it in `NULLCOLONY_HOST_PEERS` to
 let the keeper's windows open.
+
+## One building in the cloud
+
+The image runs as it is on any host that runs one container with a disk: Fly.io, Railway, Render, a
+small VPS. It needs three things:
+
+- **A volume at `/data`.** The identity file (its address, claims and keeper key) and the board live
+  there. Without one, every restart is a new building at a new address.
+- **One instance.** The state is a file. Two copies would be two boards.
+- **Its HTTPS address as its public URL**, such as `WORKSHOP_PUBLIC_URL=https://fang-and-fox.fly.dev`.
+  The platform's HTTPS is the door; there is no Caddy to set up.
+
+Never set `NULLCOLONY_TRUST_GATEWAY` there. In the cloud the keeper's machine is the container
+itself: the keeper key is in its log, and the keeper's desk opens only from a shell inside it (on
+Fly.io, `fly ssh console`, then `curl localhost:9015/...`).

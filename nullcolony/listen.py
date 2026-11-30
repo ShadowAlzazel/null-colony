@@ -94,12 +94,16 @@ def container_gateway(route: str = "/proc/net/route") -> str | None:
 
 
 def this_machine() -> tuple[str, ...]:
-    """The peers that are this machine. Loopback; and, inside a container, its gateway, which is how the
-    host reaches a port the container publishes. The compose file publishes every port on the host's
-    loopback only, so through the gateway comes only the host itself. NULLCOLONY_HOST_PEERS adds more,
-    for a container runtime that brings host traffic from another address."""
+    """The peers that are this machine. Loopback; and, inside a container whose host says so, its
+    gateway, which is how the host reaches a port the container publishes.
+
+    Only compose.yaml says so (NULLCOLONY_TRUST_GATEWAY=1): it publishes every port on the host's
+    loopback only, so through the gateway comes only the host itself. The image does not: on a cloud
+    host the gateway may be the platform's router, carrying the internet. There the keeper's machine is
+    the container itself, reached by a shell inside it. NULLCOLONY_HOST_PEERS adds more, for a container
+    runtime that brings host traffic from another address."""
     peers = ["127.0.0.1", "::1"]
-    if in_container():
+    if in_container() and os.environ.get("NULLCOLONY_TRUST_GATEWAY") == "1":
         gateway = container_gateway()
         if gateway:
             peers.append(gateway)

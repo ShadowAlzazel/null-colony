@@ -208,22 +208,28 @@ class ContainerTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {"NULLCOLONY_HOST_PEERS": "10.0.0.5"}, clear=True):
             self.assertEqual(listen.this_machine(), ("127.0.0.1", "::1"))
 
-    def test_in_a_container_the_host_behind_the_gateway_is_this_machine(self):
-        with mock.patch.dict(os.environ, {"NULLCOLONY_CONTAINER": "1", "NULLCOLONY_HOST_PEERS": "10.0.0.5, "}, clear=True), \
-                mock.patch.object(listen, "container_gateway", return_value="172.18.0.1"):
-            self.assertEqual(listen.this_machine(), ("127.0.0.1", "::1", "172.18.0.1", "10.0.0.5"))
+    def test_in_a_container_the_host_behind_the_gateway_is_this_machine_only_when_trusted(self):
+        with mock.patch.object(listen, "container_gateway", return_value="172.18.0.1"):
+            trusted = {"NULLCOLONY_CONTAINER": "1", "NULLCOLONY_TRUST_GATEWAY": "1", "NULLCOLONY_HOST_PEERS": "10.0.0.5, "}
+            with mock.patch.dict(os.environ, trusted, clear=True):
+                self.assertEqual(listen.this_machine(), ("127.0.0.1", "::1", "172.18.0.1", "10.0.0.5"))
+            # The image alone, as on a cloud host: only the container's own loopback is the keeper's.
+            with mock.patch.dict(os.environ, {"NULLCOLONY_CONTAINER": "1", "NULLCOLONY_HOST_PEERS": "10.0.0.5"}, clear=True):
+                self.assertEqual(listen.this_machine(), ("127.0.0.1", "::1"))
 
     def request(self, peer, **headers):
         return SimpleNamespace(client_address=(peer, 40000), headers={"Host": "localhost:9012", **headers})
 
     def test_made_here_through_the_gateway_but_never_through_caddy(self):
-        with mock.patch.dict(os.environ, {"NULLCOLONY_CONTAINER": "1"}, clear=True), \
+        with mock.patch.dict(os.environ, {"NULLCOLONY_CONTAINER": "1", "NULLCOLONY_TRUST_GATEWAY": "1"}, clear=True), \
                 mock.patch.object(listen, "container_gateway", return_value="172.18.0.1"):
             self.assertTrue(listen.made_here(self.request("172.18.0.1")))
             self.assertFalse(listen.made_here(self.request("172.18.0.1", **{"X-Forwarded-For": "198.51.100.7"})))
             self.assertFalse(listen.made_here(self.request("172.18.0.2")))
-        with mock.patch.dict(os.environ, {}, clear=True):
-            self.assertFalse(listen.made_here(self.request("172.18.0.1")))
+        for env in ({}, {"NULLCOLONY_CONTAINER": "1"}):
+            with mock.patch.dict(os.environ, env, clear=True), \
+                    mock.patch.object(listen, "container_gateway", return_value="172.18.0.1"):
+                self.assertFalse(listen.made_here(self.request("172.18.0.1")))
 
     def test_local_means_the_container_network_in_a_container(self):
         made = []

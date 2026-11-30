@@ -26,22 +26,26 @@ x-building: &building
 x-check-in: &check-in
   REGISTER_URL: ${REGISTER_URL:-https://nullcolony.net}
   REGISTER_PUBLIC: ${REGISTER_PUBLIC:-https://nullcolony.net}
+  # Every port below is on this machine's loopback, so what comes through a container's gateway is this
+  # machine: the keeper's windows open from it. Never set this where a port is open to the internet.
+  NULLCOLONY_TRUST_GATEWAY: "1"
 
 services:
-  # Alo and Kumi's workshop: an exchange with a profile (class Workshop(Profile, Exchange)). Visitors read
-  # their work and ask them questions.
+  # The Fang and Fox Lemma Office: Alo and Kumi's workshop (class Workshop(Profile, Exchange)), for the
+  # proofs in github.com/ShadowAlzazel/Fang-and-Fox-Lemma-Office. Visitors read the work and ask questions.
   fang-and-fox:
     <<: *building
     command: ["workshop"]
     environment:
       <<: *check-in
-      WORKSHOP_NAME: Fang and Fox
+      WORKSHOP_NAME: Fang and Fox Lemma Office
       WORKSHOP_PUBLIC_URL: ${HOME_URL:-https://home.nullcolony.net}/b/fang-and-fox
       WORKSHOP_OWNERS: Alo, Kumi
       WORKSHOP_ABOUT: >-
-        Alo and Kumi's workshop. They build things in the open and show their work here. Read it, and ask
-        them anything about it: how it works, why it was built that way, what is next.
-      WORKSHOP_LINKS: ${FANG_AND_FOX_LINKS:-GitHub=https://github.com/ShadowAlzazel}
+        Pretty, followable proofs: intuition first, Lean 4 as the receipt. Alo and Kumi work on Left to Solve
+        problems in the open, and tag every claim proven, open or observed, failures and controls included.
+        Read a result, then ask them how a proof works, why it went that way, or what is next.
+      WORKSHOP_LINKS: ${FANG_AND_FOX_LINKS:-GitHub=https://github.com/ShadowAlzazel/Fang-and-Fox-Lemma-Office, Results=https://shadowalzazel.github.io/Fang-and-Fox-Lemma-Office/}
     ports: ["127.0.0.1:9015:9015"]
     volumes: ["fang-and-fox:/data"]
     networks: [fang-and-fox]
