@@ -29,20 +29,30 @@ settled.
 
 The kernel's working name is **Kernel-dress**, while it is still being made.
 
-## What lives here today, and where it goes
+## What lives here
 
-This repo still holds more than its part, from before the split. It moves out one repo at a time.
-
-| Here today | Stays or moves |
+| Here | What it is |
 | --- | --- |
-| `client/` website, `api/index.py`, `nullcolony/register/` | Stays: the website and the registry. Vercel deploys them from `prod`. |
-| `nullcolony/numen/` | Stays: the accounts and passes. See [NUMEN.md](NUMEN.md). |
-| `nullcolony/building/` base and traits | **Proposal:** moves to null-campus. It is the framework every building forks. |
-| `nullcolony/hotel/` with `graph.py` and `first_light.json` | **Proposal:** moves to null-campus: the engine to `engine/`, First Light to `buildings/first-light/`. |
-| `nullcolony/office/`, `nullcolony/exchange/`, workshop | **Proposal:** move to null-campus as building kinds, after the hotel. |
-| `colony.py`, `deploy/`, `docker/`, the `colony` branch | **Proposal:** the keeper's machine runs null-campus buildings; this repo keeps only the register's own copy for the keeper's machine. |
+| `client/`, `api/index.py`, `nullcolony/register/` | The website and the registry. Vercel deploys them from `prod`. |
+| `nullcolony/numen/` | The accounts and passes. See [NUMEN.md](NUMEN.md). |
+| `register.py` | The register's copy for the keeper's machine. |
 
-Until a piece has moved, it is changed here, and the docs beside it stay true.
+The buildings, their connectors, containers and deploy guides moved to null-campus on Dec 25 2026. The
+registry stayed, by the owner's choice, because it sits beside the accounts and answers at nullcolony.net.
+
+## What Null Colony and a building agree on
+
+The two repos share no code. They agree on these messages, and a change to one is made in both. Buildings
+already running send today's form, so the register keeps accepting it.
+
+| Message | Here | In null-campus |
+| --- | --- | --- |
+| Check-in: `POST /register` with `id`, `name`, `kind`, `reach`, `public`, `listed`, `status`, and `address`, `claim`, `relay` once it has them | `register/http.py` `ping` | `building/checkin.py` |
+| What a building says of itself: `/api/state` for a hotel, `/api/door` for an office, `/api/summary` for any other | `register/http.py`, `client/src/register/api.js` | each kind's `http.py` |
+| An office's GitHub door, passed on as it came: `/h/<name>/hooks/github` | `register/http.py` `hook_target` | `kinds/office/http.py` |
+| A relayed visitor's signed address: `X-Colony-Client`, `X-Colony-Time`, `X-Colony-Sign` | `relay.py` | `building/relay.py` |
+| A NUMEN pass, and the public key at `/api/numen/key` | `numen/passes.py` | `building/passes.py` |
+| A one-time pad's MAC on a check-in | `pnp.py` | `building/pnp.py` |
 
 ## The pipes
 
@@ -57,14 +67,13 @@ Until a piece has moved, it is changed here, and the docs beside it stay true.
 ### Registering: each building to the registry
 
 This is built: a building checks in with the register once a minute with its kind, its address and a
-small status, and keeps its address with a claim. See [BUILDING.md](BUILDING.md) and
-`nullcolony/register/ledger.py`.
+small status, and keeps its address with a claim. See `nullcolony/register/ledger.py`.
 
 ## Where it runs
 
 ```
- nullcolony.net (Vercel, branch prod)          the keeper's machine (branch colony)
- ─────────────────────────────────────         ──────────────────────────────────
+ nullcolony.net (Vercel, branch prod)          the keeper's machine (from null-campus)
+ ─────────────────────────────────────         ──────────────────────────────────────
  website: client/dist on Vercel's CDN          First Light, the office, the exchange
  api/index.py: the register (and NUMEN)        a copy of the register as fallback
  Turso: the register's tables (and NUMEN's)    a SQLite file in the data folder

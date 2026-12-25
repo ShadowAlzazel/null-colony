@@ -1,6 +1,6 @@
 """colony.toml: the colony's settings in one file, instead of environment variables.
 
-The file sits beside colony.py (or wherever NULLCOLONY_CONFIG points). Every setting in it stands for
+The file sits beside register.py (or wherever NULLCOLONY_CONFIG points). Every setting in it stands for
 one environment variable, listed below. An environment variable that is set wins over the file, so a
 one-off change needs no edit. Only settings go here, never secrets: the file may be committed.
 """
@@ -22,30 +22,10 @@ KEYS = {
     ("register", "public"): "REGISTER_PUBLIC",
     ("register", "port"): "REGISTER_PORT",
     ("register", "gateway"): "REGISTER_GATEWAY",
-    ("hotel", "name"): "HOTEL_NAME",
-    ("hotel", "port"): "HOTEL_PORT",
-    ("hotel", "public_url"): "HOTEL_PUBLIC_URL",
-    ("hotel", "listed"): "HOTEL_LISTED",
-    ("hotel", "idle_minutes"): "HOTEL_IDLE_MINUTES",
-    ("hotel", "seats_per_address"): "HOTEL_SEATS_PER_ADDRESS",
-    ("office", "name"): "OFFICE_NAME",
-    ("office", "port"): "OFFICE_PORT",
-    ("office", "public_url"): "OFFICE_PUBLIC_URL",
-    ("office", "listed"): "OFFICE_LISTED",
-    ("exchange", "name"): "EXCHANGE_NAME",
-    ("exchange", "port"): "EXCHANGE_PORT",
-    ("exchange", "public_url"): "EXCHANGE_PUBLIC_URL",
-    ("exchange", "listed"): "EXCHANGE_LISTED",
-    ("exchange", "checker"): "EXCHANGE_CHECKER",
-    ("workshop", "name"): "WORKSHOP_NAME",
-    ("workshop", "port"): "WORKSHOP_PORT",
-    ("workshop", "public_url"): "WORKSHOP_PUBLIC_URL",
-    ("workshop", "listed"): "WORKSHOP_LISTED",
-    ("workshop", "checker"): "WORKSHOP_CHECKER",
-    ("workshop", "about"): "WORKSHOP_ABOUT",
-    ("workshop", "owners"): "WORKSHOP_OWNERS",
-    ("workshop", "links"): "WORKSHOP_LINKS",
 }
+
+# A building's settings, read by null-campus. One file may hold both.
+BUILDINGS = ("hotel", "office", "exchange", "workshop")
 
 
 class ConfigError(ValueError):
@@ -103,6 +83,8 @@ def settings(path: Path | None = None) -> dict[str, str]:
     found = read(path)
     known = {section for section, _key in KEYS}
     for section, values in found.items():
+        if section in BUILDINGS:
+            continue
         if section not in known or not isinstance(values, dict):
             raise ConfigError(f"colony.toml: [{section}] is not a section here. Known: {', '.join(sorted(known))}.")
         for key in values:
@@ -122,14 +104,6 @@ def settings(path: Path | None = None) -> dict[str, str]:
     if "NULLCOLONY_DATA" in chosen and not Path(chosen["NULLCOLONY_DATA"]).expanduser().is_absolute():
         chosen["NULLCOLONY_DATA"] = str(((path or where()).resolve().parent / chosen["NULLCOLONY_DATA"]).resolve())
     return chosen
-
-
-def only(path: Path | None = None) -> list[str]:
-    """Which buildings `python colony.py` starts, when --only is not given."""
-    value = (read(path).get("colony") or {}).get("only")
-    if isinstance(value, str):
-        value = value.split(",")
-    return [str(item).strip() for item in value or [] if str(item).strip()]
 
 
 def apply(path: Path | None = None) -> list[str]:

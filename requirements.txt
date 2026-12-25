@@ -1,4 +1,2 @@
-# The hotel, the register and its Turso client use the Python standard library. The office
-# needs cryptography. Add third-party packages here, then reinstall:
-#   pip install -r requirements.txt
+# NUMEN signs its passes with cryptography. Everything else is the Python standard library.
 cryptography>=42

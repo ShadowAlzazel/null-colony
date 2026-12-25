@@ -2,18 +2,15 @@ __pycache__/
 *.py[cod]
 .venv/
 venv/
-nullcolony/state.json
-nullcolony/state.json.tmp
-nullcolony/hotel.json
-nullcolony/register.json
-nullcolony/*.tmp
 client/node_modules/
 client/dist/
-nullcolony/office.json
-nullcolony/office.vault
-nullcolony/hotels/
-nullcolony/exchange.json
-nullcolony/exchange_state.json
-nullcolony/register.db
-nullcolony/register.db-journal
 .vercel/
+
+# Kept files, never committed. The buildings' are listed too: an older checkout may still hold them.
+nullcolony/*.json
+nullcolony/*.db
+nullcolony/*.db-journal
+nullcolony/*.tmp
+nullcolony/*.vault
+nullcolony/hotels/
+pads/

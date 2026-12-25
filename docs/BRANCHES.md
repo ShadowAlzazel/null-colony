@@ -1,54 +1,39 @@
 # Branches
 
-`main` is the root: everything comes from it. Four long-lived branches, and one building branch for
-each building deployed on its own; anything else is short-lived, merged and deleted.
+`main` is the root: everything comes from it. Three long-lived branches; anything else is short-lived,
+merged and deleted.
 
 ```
- a short-lived branch ─┐
-                       ▼
-        dev ──────▶ main ──┬──▶ prod     deployed: the website and the register, on Vercel
-                           └──▶ colony   deployed: the buildings on the keeper's machine
-                                  └──▶ fang-and-fox   a building branch: the Fang and Fox Lemma Office, on Fly.io
+ a short-lived branch ──▶ dev ──▶ main ──▶ prod     deployed: the website and the register, on Vercel
 ```
 
 | Branch | What it is | Responsible |
 | --- | --- | --- |
-| `main` | The root. What is here is ready, and everything else comes from it. GitHub's default branch. | Merged from `dev` by pull request, once the tests pass. |
+| `main` | The root. What is here is ready. GitHub's default branch. | Merged from `dev` by pull request, once the tests pass. |
 | `dev` | Where work happens: by you, and by agents working on the code. | Anyone working on the project. |
 | `prod` | Deployed: nullcolony.net's website and register. Vercel deploys this branch and no other. | The keeper releases it from `main`. |
-| `colony` | Deployed: the buildings. First Light, the office and the exchange on the keeper's machine, and the shared code every building branch takes. Never the website: that is `prod`. | The keeper releases it from `main`, then restarts the buildings. A release also carries it into every building branch. |
+
+## Frozen branches
+
+Buildings are worked on, released and deployed from [null-campus](https://github.com/ShadowAlzazel/null-campus). Two branches
+from before that stay here as they were, so an old copy can still be run:
+
+- `colony`: the buildings as they ran on the keeper's machine.
+- `fang-and-fox`: the Fang and Fox Lemma Office, with its Fly.io config.
+
+Nothing goes into them and nothing comes out. They must not take `main` again: `main` no longer has the
+building code, and a release would empty them.
 
 ## The rules
 
 - Work starts on `dev` (or a short-lived branch from it) and goes into `main` by pull request.
-- `prod` and `colony` take only `main`, and nothing is ever merged out of them.
-- `prod` and `colony` are always a past or present `main`: a release moves them to `main`'s commit
-  exactly, and makes no commit of its own.
+- `prod` takes only `main`, and nothing is ever merged out of it. It is always a past or present `main`:
+  a release moves it to `main`'s commit exactly, and makes no commit of its own.
+- `colony` and `fang-and-fox` are frozen.
 
 The **Branch rules** check marks a pull request failed when it breaks these. To make that binding, in
-GitHub's Settings → Branches, protect `main`, `prod` and `colony`, and require the checks "Branch rules"
-and "CI" to pass.
-
-## Building branches
-
-A building deployed on its own, such as in the cloud, keeps its own files on its own branch, so `main`
-stays general: templates and guides there, one building's config and profile here.
-
-- **Made from `colony`**: `git checkout -b my-building origin/colony`, then add only that building's
-  files (its config under `deploy/<provider>/`, a page about it).
-- **Takes `colony`**: a release to `colony` merges `colony` into every building branch listed in
-  `BUILDINGS` in `scripts/branches.py`. One that would conflict is left as it was, and the run says
-  so: then `git checkout my-building && git merge colony` by hand.
-- **Nothing is merged out of it.** Shared code changes on `dev` and reaches every building through
-  `main` and `colony`. Its own files change only on it.
-- **It deploys from itself.** Its provider's guide says how ([deploy/](../deploy/)).
-
-| Building branch | Building | Where |
-| --- | --- | --- |
-| `fang-and-fox` | The Fang and Fox Lemma Office | Fly.io: `deploy/fly/fang-and-fox.toml`, and `FANG-AND-FOX.md` |
-
-To add one: make the branch, then list it in `BUILDINGS` in `scripts/branches.py` and in the
-`branches:` of the workflows' triggers (on `dev`, by pull request).
+GitHub's Settings → Branches, protect `main` and `prod`, require the checks "Branch rules" and "CI" to
+pass, and lock `colony` and `fang-and-fox`.
 
 ## Day to day
 
@@ -61,32 +46,23 @@ When `dev` is ready, open a pull request from `dev` into `main`, and merge it on
 
 ## Releasing
 
-In GitHub: **Actions → Release → Run workflow**, and choose `prod` or `colony`. It moves the target to
-`main`'s latest commit. If the target already matches `main`, it says so and does nothing. If the
-target holds anything `main` does not, it stops and says what.
+In GitHub: **Actions → Release → Run workflow**, on `main`. It moves `prod` to `main`'s latest commit, and
+Vercel deploys within a minute. If `prod` already matches `main`, it says so and does nothing. If `prod`
+holds anything `main` does not, it stops and says what. Vercel skips the build when nothing the website or
+register is made of changed.
 
-- `prod`: Vercel deploys within a minute. It skips the build when nothing the website or register is
-  made of changed.
-- `colony`: on the keeper's machine, stop the colony, then `git pull` and `python colony.py`. The
-  release also merges `colony` into every building branch; each then deploys from its own branch.
-
-The same by hand: `git push origin main:prod` (or `main:colony`).
+The same by hand: `git push origin main:prod`.
 
 ## The tracker
 
 The **Branch tracker** issue, pinned in the repository's Issues, is rewritten by GitHub Actions after
-every push to the four branches and after every release. It shows each branch's role, who is
-responsible, its latest commit, what is waiting to go from `dev` to `main` and from `main` to each
-deployed branch, and anything on `prod` or `colony` that did not come from `main`. The same, locally:
+every push to these branches and after every release. It shows each branch's role, who is responsible,
+its latest commit, and what is waiting to go from `dev` to `main` and from `main` to `prod`. The same,
+locally:
 
 ```
 git fetch && python scripts/branches.py status
 ```
-
-## On the keeper's machine
-
-The machine stays on `colony`: `git checkout colony` once, then `git pull` after each release.
-`colony.toml` says which buildings `python colony.py` starts.
 
 ## Cleaning up
 

@@ -37,7 +37,6 @@ from urllib.parse import parse_qsl, urlencode, urlparse
 
 from nullcolony import data, pnp, relay
 from nullcolony.listen import BodyHandler, open_to_all, serve as listen
-from nullcolony.hotel.model import clip
 from nullcolony.numen.http import Numen
 from nullcolony.register.ledger import FileLedger, Ledger, chosen, cloud_url, hashed
 
@@ -110,6 +109,10 @@ def public_reach(url: str, resolve=None) -> None:
                 f"{host} points at a private address. A building checking in from another machine must be "
                 "reachable from the internet."
             )
+
+
+def clip(value: str, limit: int) -> str:
+    return " ".join(value.split())[:limit].strip()
 
 
 def http_url(value: str) -> str:
@@ -590,7 +593,7 @@ EXCHANGE_COUNTS = ("items", "open", "held", "split", "review", "solved", "workin
 ID = re.compile(r"[A-Za-z0-9_.:-]{4,40}")
 
 # The guidelines each kind the register knows follows. A building is a class with traits (see
-# nullcolony/building); a kind not here is listed plainly, and says what it follows at /api/summary.
+# building/ in null-campus); a kind not here is listed plainly, and says what it follows at /api/summary.
 GUIDELINES = {"hotel": ("hotel",), "office": ("office",), "exchange": ("exchange",), "workshop": ("exchange", "profile")}
 FIRST_KINDS = ("hotel", "office", "exchange")
 KIND = re.compile(r"[a-z][a-z0-9-]{1,23}")

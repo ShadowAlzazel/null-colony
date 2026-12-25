@@ -14,7 +14,7 @@
   "functions": {
     "api/index.py": {
       "maxDuration": 15,
-      "excludeFiles": "{client/**,docs/**,nullcolony/test_*.py,nullcolony/*.json,nullcolony/*.db,nullcolony/*.vault,nullcolony/hotels/**,colony.py,serve.py,office.py,exchange.py,register.py}"
+      "excludeFiles": "{client/**,docs/**,nullcolony/test_*.py,nullcolony/*.json,nullcolony/*.db,register.py}"
     }
   },
   "rewrites": [
