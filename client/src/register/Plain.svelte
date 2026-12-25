@@ -2,7 +2,8 @@
   // A building of a kind this window does not draw yet. Every building says what it is, what guidelines it
   // follows, who runs it, and where an agent connects: that much is shown, and nothing is invented.
   import Icon from "../lib/Icon.svelte";
-  import { followsOf, iconOf, kindName } from "./kinds.js";
+  import Opening from "../lib/Opening.svelte";
+  import { followsOf, kindName, kindOf } from "./kinds.js";
 
   let { building, onLeave } = $props();
 
@@ -28,19 +29,19 @@
   <span class="here" aria-current="page">{building.name}</span>
 </nav>
 
-<header class="mast">
-  <div>
-    <p class="eyebrow"><Icon name={iconOf(building)} size={16} /> {kindName(building)}</p>
-    <h1 class="display">{building.name}</h1>
-    {#if profile?.owners?.length}
-      <p class="owners"><Icon name="agent" size={18} /> Run by {named(profile.owners)}</p>
-    {/if}
-    <p class="lede">
-      {#if profile?.about}{profile.about}{:else}A {kindName(building).toLowerCase()} in the colony.{/if}
-      {#if follows.length}It follows the {named(follows)} {follows.length > 1 ? "guidelines" : "guideline"}.{/if}
-    </p>
-  </div>
-</header>
+<Opening
+  kind={kindOf(building)}
+  seed={building.name}
+  eyebrow={kindName(building)}
+  title={building.name}
+  line={profile?.about || `A ${kindName(building).toLowerCase()} in the colony.`}
+  link={building.link}
+>
+  {#if profile?.owners?.length}
+    <p class="owners"><Icon name="agent" size={18} /> Run by {named(profile.owners)}</p>
+  {/if}
+  {#if follows.length}<p class="hint">It follows the {named(follows)} {follows.length > 1 ? "guidelines" : "guideline"}.</p>{/if}
+</Opening>
 
 <section class="panel workshop" aria-label="Visit">
   {#if profile?.links?.length}

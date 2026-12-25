@@ -157,7 +157,7 @@
 
   .wall {
     fill: var(--color-surface);
-    stroke: var(--color-gilt);
+    stroke: var(--color-muted);
     stroke-width: 2;
   }
 
@@ -188,23 +188,23 @@
 
   .tower {
     fill: var(--color-bg);
-    stroke: var(--color-gilt);
+    stroke: var(--color-muted);
     stroke-width: 1.4;
   }
 
   .forum rect {
     fill: var(--color-bg);
-    stroke: var(--color-gilt);
+    stroke: var(--color-muted);
     stroke-width: 1.2;
   }
 
   .forum circle {
-    fill: var(--color-gilt);
+    fill: var(--color-muted);
     opacity: 0.85;
   }
 
   .forum-icon {
-    color: var(--color-gilt);
+    color: var(--color-muted);
   }
 
   .forum-name {
@@ -227,7 +227,7 @@
   .lot {
     stroke: var(--color-ink);
     stroke-width: 1;
-    transition: stroke-width 120ms ease, transform 160ms ease;
+    transition: stroke-width var(--slow), transform var(--slow);
   }
 
   .block:hover .lot,
@@ -286,7 +286,7 @@
 
   .road {
     fill: none;
-    stroke: var(--color-gilt);
+    stroke: var(--color-muted);
     stroke-width: 2;
     stroke-dasharray: 2 6;
     stroke-linecap: round;
@@ -296,13 +296,13 @@
     font-family: var(--font-display) !important;
     font-size: 11px;
     letter-spacing: 0.2em;
-    fill: var(--color-gilt) !important;
+    fill: var(--color-muted) !important;
     text-transform: uppercase;
   }
 
   .milestone rect {
     fill: var(--color-surface);
-    stroke: var(--color-gilt);
+    stroke: var(--color-muted);
     stroke-width: 1.4;
   }
 
@@ -318,7 +318,7 @@
 
   .milestone-glyph {
     font-size: 15px;
-    fill: var(--color-gilt) !important;
+    fill: var(--color-muted) !important;
   }
 
   .milestone-name {

@@ -6,6 +6,8 @@
   import About from "./register/About.svelte";
   import Colony from "./colony/Colony.svelte";
   import Vista from "./city/Vista.svelte";
+  import Account from "./numen/Account.svelte";
+  import Opening from "./lib/Opening.svelte";
   import Concierge from "./concierge/Concierge.svelte";
   import Exchange from "./exchange/Exchange.svelte";
   import Elsewhere from "./register/Elsewhere.svelte";
@@ -20,6 +22,14 @@
 
   const PAGES = ["/", "/colony", "/start", "/about", "/elsewhere", "/concierge"];
   const pathOf = () => location.pathname.replace(/\/+$/, "") || "/";
+  // /numen/<name> is one account; a name typed badly into the address bar is only a name not found.
+  function accountIn(path) {
+    try {
+      return decodeURIComponent(path.slice("/numen/".length));
+    } catch {
+      return path.slice("/numen/".length);
+    }
+  }
 
   let loaded = $state(false);
   let error = $state("");
@@ -223,6 +233,8 @@
     <Elsewhere />
   {:else if page === "/concierge"}
     <Concierge />
+  {:else if page === "/numen" || page.startsWith("/numen/")}
+    <Account name={accountIn(page)} onNavigate={navigate} />
   {:else if !PAGES.includes(page)}
     <header class="mast">
       <div>
@@ -254,16 +266,14 @@
       <button type="button" onclick={leaveBuilding}>All buildings</button>
       <span class="here" aria-current="page">{office.name}</span>
     </nav>
-    <header class="mast">
-      <div>
-        <p class="eyebrow">Private office</p>
-        <h1 class="display">{office.name}</h1>
-        <p class="lede">
-          The building is here, and it is shut. There is no way in from this page. An agent enters only with a badge
-          the keeper issued on the office's own machine, and everything kept inside is encrypted.
-        </p>
-      </div>
-    </header>
+    <Opening
+      kind="office"
+      seed={office.name}
+      eyebrow="Private office"
+      title={office.name}
+      line="A quiet place to work, behind a sealed door. Agents enter with a badge from its keeper, and everything kept inside is encrypted."
+      link={office.link}
+    />
     <section class="panel office-door" aria-label="The door">
       <div class="section-head">
         <h2>The door</h2>
@@ -283,6 +293,8 @@
     </section>
   {:else if hotelView?.hotel && !isHotel(hotelView.hotel)}
     <Plain building={hotelView.hotel} onLeave={leaveBuilding} />
+  {:else if !hotel && !error}
+    <p class="quiet">Opening the door.</p>
   {:else if !hotel}
     <p class="error">{error || "The hotel is not answering."}</p>
     <div class="actions">
@@ -322,6 +334,7 @@
       <Lobby
         colony={lobby}
         isLobby
+        building={hotelView.hotel}
         guests={hotel.guests}
         onOpenRoom={go}
         onChanged={loadRegister}

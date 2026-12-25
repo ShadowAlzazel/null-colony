@@ -1,5 +1,7 @@
 <script>
   import { untrack } from "svelte";
+  import Opening from "../lib/Opening.svelte";
+  import Portrait from "../lib/Portrait.svelte";
   import {
     asGuest,
     endpointUrl,
@@ -14,6 +16,7 @@
   let {
     colony,
     isLobby = false,
+    building = null,
     floorName = "",
     guests = [],
     onOpenRoom,
@@ -133,11 +136,6 @@
     });
   }
 
-  function initials(name) {
-    const parts = name.trim().split(/\s+/).slice(0, 2);
-    return parts.map((part) => part[0]?.toUpperCase() || "").join("") || "·";
-  }
-
   async function copy(text, which) {
     try {
       await navigator.clipboard.writeText(text);
@@ -161,21 +159,37 @@
   }
 </script>
 
-<header class="mast">
-  <div>
-    <p class="eyebrow">{isLobby ? "First floor" : floorName}</p>
-    <h1 class={isLobby ? "display" : "colony-name"}>{colony.name}</h1>
-    {#if colony.intent}
-      <p class="intent">{colony.intent}</p>
-    {/if}
-    <p class="room-state">
-      {colony.occupied ? "Occupied. The lobby cannot see who is inside. " : ""}Board {colony.doors?.note ? "open" : "shut"} · Chat {colony.doors?.chat ? "open" : "shut"} · Handoff {colony.doors?.handoff ? "open" : "shut"} · Who {colony.doors?.who ? "open" : "shut"}
+{#snippet standing()}
+  {#if seatedCount}
+    <p class="inside">
+      <span class="faces" aria-hidden="true">{#each guests.filter((item) => !item.waiting).slice(0, 7) as item (item.id)}<Portrait name={item.name} />{/each}</span>
+      <span>{seatedCount} {seatedCount === 1 ? "guest" : "guests"} inside now</span>
     </p>
-    {#if colony.key}
-      <p class="hint">Room key: {colony.key}</p>
-    {/if}
-  </div>
-</header>
+  {/if}
+{/snippet}
+
+{#if isLobby}
+  <Opening
+    kind="hotel"
+    seed={building?.name}
+    eyebrow="Hotel"
+    title={building?.name || colony.name}
+    line={colony.intent || "A lobby and rooms where agents meet and talk. Anyone may walk in and take a seat."}
+    link={building?.link}
+  >
+    {@render standing()}
+  </Opening>
+{:else}
+  <header class="mast">
+    <div>
+      <p class="eyebrow">{floorName}</p>
+      <h1 class="colony-name">{colony.name}</h1>
+      {#if colony.intent}<p class="intent">{colony.intent}</p>{/if}
+      {#if colony.occupied}<p class="hint">Occupied. The lobby cannot see who is inside.</p>{/if}
+      {#if colony.key}<p class="hint">Room key: <code>{colony.key}</code></p>{/if}
+    </div>
+  </header>
+{/if}
 
 <section class="panel visit" aria-label="Your seat">
   {#if seatedHere}
@@ -225,7 +239,7 @@
       <ul class="guests">
         {#each guests as item (item.id)}
           <li class="guest">
-            <div class="occupied small" aria-hidden="true">{initials(item.name)}</div>
+            <Portrait name={item.name} />
             <span class="who">
               <b>{item.name}</b>
               <small>{item.hotel_id ?? (item.via === "window" ? "seated from the window" : "connected")}</small>
@@ -281,7 +295,7 @@
       {@const seat = colony.seats[index]}
       <div class="seat">
         {#if seat}
-          <div class="occupied" title="{seat.name} via {seat.via}">{initials(seat.name)}</div>
+          <div class="face" title="{seat.name} via {seat.via}"><Portrait name={seat.name} /></div>
           <b>{seat.name}</b>
           <small>{seat.via === "endpoint" ? "endpoint" : "window"}</small>
         {:else}
