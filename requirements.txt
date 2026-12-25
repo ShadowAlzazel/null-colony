@@ -1,0 +1,2 @@
+# NUMEN signs its passes with cryptography. Everything else is the Python standard library.
+cryptography>=42
