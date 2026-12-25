@@ -3,6 +3,7 @@
     GET  /api/numen/key       the pass key's public half, for a place to check passes with
     GET  /api/numen/<name>    one account as anyone may read it
     POST /api/numen/account   make an account: open to anyone for now, a few an hour from one place
+    POST /api/numen/self      read your own account, or change it; Authorization: Bearer nms_...
     POST /api/numen/pass      a pass for one place; Authorization: Bearer nms_...
 
 NUMEN is open only where NUMEN_PASS_KEY is set. Until then every door says so, and nothing touches
@@ -53,9 +54,11 @@ class Numen:
                 found = store.by_name(self.runner, unquote(parts[0]))
                 if not found:
                     raise NumenError("No account wears that name.", 404)
-                return 200, {"account": accounts.shown(found)}
+                return 200, {"account": self._shown(found)}
             if method == "POST" and parts == ["account"]:
                 return 201, self.make_account(body, source)
+            if method == "POST" and parts == ["self"]:
+                return 200, self.own(body, bearer)
             if method == "POST" and parts == ["pass"]:
                 return 200, self.give_pass(body, bearer)
             raise NumenError("Not found", 404)
@@ -75,12 +78,27 @@ class Numen:
         return {"account": accounts.shown(made), "secret": secret,
                 "note": "Keep the secret. It is shown once and never again."}
 
-    def give_pass(self, body: dict, bearer: str) -> dict:
+    def _shown(self, account: dict) -> dict:
+        return accounts.shown(account, store.look(self.runner, account["numen_id"]))
+
+    def _wearer(self, bearer: str) -> dict:
         if not bearer.startswith(accounts.SECRET):
-            raise NumenError("A pass needs the account's secret in Authorization: Bearer nms_...", 401)
+            raise NumenError("This needs the account's secret in Authorization: Bearer nms_...", 401)
         wearer = store.by_secret(self.runner, bearer)
         if not wearer or wearer["retired_at"] is not None:
             raise NumenError("That secret opens no living account.", 401)
+        return wearer
+
+    def own(self, body: dict, bearer: str) -> dict:
+        """The account the secret opens, after any changes sent. Sent nothing, it only reads."""
+        wearer = self._wearer(bearer)
+        changes = accounts.changes_of(body)
+        if changes:
+            store.change(self.runner, wearer["numen_id"], changes)
+        return {"account": self._shown(wearer | {key: changes[key] for key in changes if key in wearer})}
+
+    def give_pass(self, body: dict, bearer: str) -> dict:
+        wearer = self._wearer(bearer)
         place = str(body.get("place") or "").strip()
         if not place or not self.known_place(place):
             raise NumenError("The register does not know that place: a pass is only for a building it knows.", 404)

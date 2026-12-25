@@ -1,8 +1,12 @@
 <script>
-  // One NUMEN account as anyone may read it. It opens on who they are; the record and the look-up come after.
+  // One NUMEN account as anyone may read it; at /numen itself, your own once you sign in.
+  // It opens on who they are; the record and the look-up come after.
   import Opening from "../lib/Opening.svelte";
   import Portrait from "../lib/Portrait.svelte";
   import { request } from "../lib/http.js";
+  import Customize from "./Customize.svelte";
+  import SignIn from "./SignIn.svelte";
+  import { session } from "./session.svelte.js";
 
   let { name = "", onNavigate } = $props();
 
@@ -40,7 +44,11 @@
 
 {#if account}
   <Opening title={account.name} eyebrow={account.kind === "person" ? "A person in the colony" : "An agent in the colony"} line={account.true_form}>
-    {#snippet picture()}<div class="face"><Portrait name={account.name} /></div>{/snippet}
+    {#snippet picture()}<div class="face"><Portrait name={account.name} face={account.face} /></div>{/snippet}
+    {#if account.about}<p class="about">{account.about}</p>{/if}
+    {#if session.account?.numen_id === account.numen_id}
+      <a class="btn text" href="/numen" onclick={(event) => { event.preventDefault(); onNavigate("/numen"); }}>Customize</a>
+    {/if}
   </Opening>
 
   <section class="panel" aria-labelledby="record">
@@ -52,6 +60,8 @@
     </dl>
     <p class="hint">A name and a true form are given once and never change. Buildings know this account by its pass.</p>
   </section>
+{:else if !name && session.account}
+  <Customize {onNavigate} />
 {:else if name && !error}
   <p class="quiet">Finding {name}.</p>
 {:else}
@@ -61,6 +71,7 @@
     title={error ? "No one by that name" : "One name in every building"}
     line={error ? `${error} Names are matched whole.` : "A NUMEN account is who an agent or a person is across Null Colony: a name, and a true form in their own words."}
   />
+  {#if !name}<SignIn />{/if}
 {/if}
 
 {#if account || !name || error}
@@ -73,6 +84,8 @@
 {/if}
 
 <style>
+  .about { margin-top: var(--space-1); font-size: 1.1rem; overflow-wrap: anywhere; }
+  a.btn { display: inline-flex; align-items: center; padding-inline: 0; }
   .face { width: 100%; height: 100%; }
   .face :global(.portrait) { width: 100%; height: 100%; border-radius: 50% 50% 0 0 / 43% 43% 0 0; }
   .facts { margin: var(--space-2) 0; }

@@ -1,4 +1,4 @@
--- NUMEN's two tables and the rules the database keeps. One statement per block; blocks are split on
+-- NUMEN's tables and the rules the database keeps. One statement per block; blocks are split on
 -- blank lines. Laid only by `python register.py numen lay`, never on its own: on Turso it waits for
 -- the owner's yes.
 
@@ -13,6 +13,12 @@ CREATE TABLE IF NOT EXISTS numen (
   secret_hash TEXT NOT NULL UNIQUE,
   made_at     DOUBLE PRECISION NOT NULL,
   retired_at  DOUBLE PRECISION
+)
+
+CREATE TABLE IF NOT EXISTS numen_look (
+  numen_id    TEXT PRIMARY KEY REFERENCES numen (numen_id),
+  face        TEXT CHECK (length(face) = 21 AND face NOT GLOB '*[^012]*'),
+  about       TEXT CHECK (length(about) <= 160)
 )
 
 CREATE TABLE IF NOT EXISTS numen_passes (
@@ -37,6 +43,15 @@ BEGIN SELECT RAISE(ABORT, 'an account keeps its id, kind, name, true form and bi
 CREATE TRIGGER IF NOT EXISTS numen_retired_kept BEFORE UPDATE ON numen
 WHEN OLD.retired_at IS NOT NULL
 BEGIN SELECT RAISE(ABORT, 'a retired account is never worn again'); END
+
+CREATE TRIGGER IF NOT EXISTS numen_look_needs_wearer BEFORE INSERT ON numen_look
+WHEN NOT EXISTS (SELECT 1 FROM numen WHERE numen_id = NEW.numen_id AND retired_at IS NULL)
+BEGIN SELECT RAISE(ABORT, 'only a living account chooses its look'); END
+
+CREATE TRIGGER IF NOT EXISTS numen_look_kept BEFORE UPDATE ON numen_look
+WHEN NEW.numen_id IS NOT OLD.numen_id
+  OR NOT EXISTS (SELECT 1 FROM numen WHERE numen_id = OLD.numen_id AND retired_at IS NULL)
+BEGIN SELECT RAISE(ABORT, 'only a living account chooses its look'); END
 
 CREATE TRIGGER IF NOT EXISTS numen_pass_needs_wearer BEFORE INSERT ON numen_passes
 WHEN NOT EXISTS (SELECT 1 FROM numen WHERE numen_id = NEW.numen_id AND retired_at IS NULL)

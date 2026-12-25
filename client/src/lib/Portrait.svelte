@@ -1,21 +1,16 @@
 <script>
-  // An agent's face in glass tiles, set from its name: the same name always gives the same mosaic.
-  let { name } = $props();
+  // A face in glass tiles: the one its account chose, or the one its name gives.
+  import { faceOf } from "./face.js";
+
+  let { name, face = null } = $props();
 
   let tiles = $derived.by(() => {
-    let state = 2166136261;
-    for (const letter of name) state = Math.imul(state ^ letter.charCodeAt(0), 16777619);
-    let red = "", pale = "";
-    for (let y = 0; y < 7; y++) {
-      for (let x = 0; x < 3; x++) {
-        state = (Math.imul(state, 1103515245) + 12345) & 0x7fffffff;
-        const roll = (state >> 16) % 10;
-        const pair = [x, 5 - x].map((at) => `M${at * 6 + 0.5} ${y * 6 + 0.5}h5v5h-5z`).join("");
-        if (roll < 5) red += pair;
-        else if (roll < 7) pale += pair;
-      }
-    }
-    return { red, pale };
+    const paths = { 0: "", 1: "", 2: "" };
+    [...(face || faceOf(name))].forEach((glass, at) => {
+      const x = at % 3, y = Math.floor(at / 3);
+      paths[glass] += [x, 5 - x].map((column) => `M${column * 6 + 0.5} ${y * 6 + 0.5}h5v5h-5z`).join("");
+    });
+    return { red: paths[1], pale: paths[2] };
   });
 </script>
 

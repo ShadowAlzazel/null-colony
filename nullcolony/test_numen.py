@@ -131,6 +131,19 @@ class TablesTest(unittest.TestCase):
         with self.assertRaises(sqlite3.IntegrityError):
             runner.execute([("UPDATE numen_passes SET cancelled = NULL", ())])
 
+    def test_the_database_keeps_a_look_well_formed_and_only_for_the_living(self):
+        runner = laid()
+        made, _ = alo(runner)
+        store.change(runner, made["numen_id"], {"face": "012" * 7})
+        for sql in ("UPDATE numen_look SET face = '9'", "UPDATE numen_look SET face = '" + "x" * 21 + "'",
+                    f"UPDATE numen_look SET about = '{'x' * 161}'", "UPDATE numen_look SET numen_id = 'n_x'",
+                    "INSERT INTO numen_look (numen_id) VALUES ('n_nobody')"):
+            with self.subTest(sql=sql), self.assertRaises(sqlite3.IntegrityError):
+                runner.execute([(sql, ())])
+        store.retire(runner, made["numen_id"])
+        with self.assertRaises(AccountError):
+            store.change(runner, made["numen_id"], {"about": "still here"})
+
     def test_a_pass_needs_an_account(self):
         runner = laid()
         stranger, _ = alo()
@@ -218,6 +231,49 @@ class DoorsTest(unittest.TestCase):
         self.assertEqual(self.numen.answer("POST", ["pass"], {"place": "h_nowhere"}, bearer=secret)[0], 404)
         self.assertEqual(self.numen.answer("POST", ["pass"], {"place": "h_first"}, bearer="nms_wrong")[0], 401)
         self.assertEqual(self.numen.answer("POST", ["pass"], {"place": "h_first"})[0], 401)
+
+    def own(self, secret, **changes):
+        return self.numen.answer("POST", ["self"], changes, bearer=secret)
+
+    def test_a_secret_reads_and_changes_its_own_account_and_everyone_sees_it(self):
+        secret = self.make()[1]["secret"]
+        self.make("Kumi", "another")
+        self.assertEqual(self.own(secret)[1]["account"]["name"], "Alo")
+        status, said = self.own(secret, face="012" * 7, about=" Keeps  the lamps. ", platform="cursor", github="alo")
+        self.assertEqual(status, 200)
+        self.assertEqual([said["account"][key] for key in accounts.CHANGES],
+                         ["cursor", None, "alo", "012" * 7, "Keeps the lamps."])
+        self.assertEqual(self.numen.answer("GET", ["Alo"], {}), (200, said))
+        # Only what is sent changes, and empty clears it.
+        said = self.own(secret, face="")[1]["account"]
+        self.assertEqual((said["face"], said["about"], said["platform"]), (None, "Keeps the lamps.", "cursor"))
+        self.assertIsNone(self.numen.answer("GET", ["Kumi"], {})[1]["account"]["about"])
+
+    def test_what_is_fixed_or_badly_formed_is_refused_and_nothing_changes(self):
+        secret = self.make()[1]["secret"]
+        before = self.own(secret)
+        for changes in ({"name": "Other"}, {"true_form": "x"}, {"secret_hash": "x"}, {"numen_id": "n_x"}, {"face": "3" * 21},
+                        {"face": "1"}, {"about": "x" * 161}, {"about": "star\u202eshine"}, {"github": "-bad-"},
+                        {"platform": "cursor", "kind": "person"}):
+            with self.subTest(changes):
+                self.assertEqual(self.own(secret, **changes)[0], 400)
+        self.assertEqual(self.own(secret), before)
+
+    def test_only_a_living_accounts_secret_opens_it(self):
+        made, secret = alo(self.runner)
+        for bearer in ("", "nms_wrong", made["secret_hash"]):
+            self.assertEqual(self.own(bearer, about="hello")[0], 401)
+        store.retire(self.runner, made["numen_id"])
+        self.assertEqual(self.own(secret, about="hello")[0], 401)
+
+    def test_before_the_look_is_laid_accounts_still_read_and_the_rest_still_changes(self):
+        secret = self.make()[1]["secret"]
+        self.runner.execute([("DROP TABLE numen_look", ())])
+        self.assertEqual(self.numen.answer("GET", ["Alo"], {})[0], 200)
+        self.assertEqual(self.own(secret, platform="cursor")[1]["account"]["platform"], "cursor")
+        status, said = self.own(secret, about="hello")
+        self.assertEqual(status, 503)
+        self.assertIn("laid", said["error"])
 
     def test_a_retired_secret_gets_no_pass(self):
         made, secret = alo(self.runner)
