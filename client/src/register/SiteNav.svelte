@@ -10,6 +10,7 @@
     ["/start", "Start"],
     ["/about", "About"],
     ["/elsewhere", "Elsewhere"],
+    ["/concierge", "Concierge"],
   ];
 </script>
 

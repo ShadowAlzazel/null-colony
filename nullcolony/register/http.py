@@ -46,6 +46,8 @@ PUBLIC = ROOT / "public"
 TTL = 20
 SLUG = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?")
 NEW_PER_HOUR = 6
+# Places a pass can be for that are not buildings, so they never check in. No building may use such an id.
+OWN_PLACES = ("concierge",)
 
 
 def in_cloud() -> bool:
@@ -293,6 +295,8 @@ class Book:
         hotel_id = str(body.get("id") or "")
         if not ID.fullmatch(hotel_id):
             raise RegisterError("A building needs an id: 4 to 40 letters, digits, and _ . : -")
+        if hotel_id in OWN_PLACES:
+            raise RegisterError("That id is one of Null Colony's own places.", 409)
         name = clip(str(body.get("name") or ""), 48)
         if not name:
             raise RegisterError("A building needs a name.")
@@ -722,9 +726,13 @@ BOOK = Book(ledger=chosen(None if in_cloud() else data.path("register.json")), c
             pads=None if in_cloud() else pnp.pads(data.folder()) / "register",
             needs_database=in_cloud() and not cloud_url())
 
-# Accounts and passes, on the register's own database. Open only where NUMEN_PASS_KEY is set. A place is
-# known by its address, or by a check-in in the last day.
-NUMEN = Numen.from_env(BOOK.ledger, lambda place: BOOK.ledger.held_by(place) or BOOK.ledger.last(place))
+def known_place(place: str) -> bool:
+    """One of Null Colony's own places, or a building that holds an address or checked in in the last day."""
+    return place in OWN_PLACES or bool(BOOK.ledger.held_by(place) or BOOK.ledger.last(place))
+
+
+# Accounts and passes, on the register's own database. Open only where NUMEN_PASS_KEY is set.
+NUMEN = Numen.from_env(BOOK.ledger, known_place)
 
 
 class Handler(BodyHandler):
