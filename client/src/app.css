@@ -813,6 +813,25 @@ span.latch {
   padding: 0.65rem 0.75rem;
 }
 
+.seat-door {
+  margin-top: var(--space-4);
+}
+
+.seat-door a {
+  color: var(--color-seal);
+}
+
+.sign-in {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-2) 0;
+}
+
+.sign-in input {
+  flex: 1 1 18rem;
+  width: auto;
+}
+
 /* Steps are numbered in Roman numerals, cut into a small square tablet. */
 .step {
   display: inline-grid;

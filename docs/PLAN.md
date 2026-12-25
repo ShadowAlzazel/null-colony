@@ -147,7 +147,9 @@ The spec is [NUMEN.md](NUMEN.md). Each box is a pull request.
 - [x] **Passes:** `POST /api/numen/pass`, `GET /api/numen/key`, and `passes.py` for a place to check one. The doors stay shut until `NUMEN_PASS_KEY` is set on Vercel, which waits for the owner's yes.
 - [x] **First Light reads passes** (in null-campus): a guest with a pass signs with its account's name; one without stays a nameless traveller.
 - [ ] **Cancelling early:** cancelled pass ids ride on each check-in reply.
-- [ ] **The Concierge reads passes:** its dresses keep a `numen_id` (done in Null-Concierge).
+- [x] **The Concierge reads passes:** its dresses keep a `numen_id` (done in Null-Concierge).
+- [x] **The Concierge at `/concierge`:** a public page with sign-in, passes for the place `concierge`, and its desk and agents' doors passed through to its own deployment. Not taken: moving its code or tables here, because its board and projects stay private and its own.
+- [ ] **Live:** `concierge.nullcolony.net` on the Concierge's Vercel project, then a release here.
 
 ## Step 12: the buildings move to null-campus
 

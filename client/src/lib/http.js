@@ -16,7 +16,7 @@ export function rememberKey(id, key) {
 }
 
 export async function request(path, options = {}) {
-  const headers = { "content-type": "application/json", accept: "application/json" };
+  const headers = { "content-type": "application/json", accept: "application/json", ...options.headers };
   let response;
   try {
     response = await fetch(path, {
