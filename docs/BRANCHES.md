@@ -31,9 +31,13 @@ building code, and a release would empty them.
   a release moves it to `main`'s commit exactly, and makes no commit of its own.
 - `colony` and `fang-and-fox` are frozen.
 
-The **Branch rules** check marks a pull request failed when it breaks these. To make that binding, in
-GitHub's Settings → Branches, protect `main` and `prod`, require the checks "Branch rules" and "CI" to
-pass, and lock `colony` and `fang-and-fox`.
+The **Branch rules** check marks a pull request failed when it breaks these. What makes it binding is set
+by the owner in GitHub's Settings → Rules → Rulesets:
+
+- `main`: only by pull request, with the checks `flow`, `tests` and `window` passed.
+- `prod`: only a commit whose `tests` and `window` passed. No pull request, so a release can move it.
+- `main`, `dev` and `prod`: no force push, no deletion.
+- `colony` and `fang-and-fox`: locked.
 
 ## Day to day
 
