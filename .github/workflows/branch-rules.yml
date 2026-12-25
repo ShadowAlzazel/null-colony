@@ -1,5 +1,5 @@
-# Every pull request: does it follow the flow? main is the root; dev goes into main; prod and colony
-# are released from main only, and nothing is merged out of them. See docs/BRANCHES.md.
+# Every pull request: does it follow the flow? main is the root; dev goes into main; prod is
+# released from main only; colony and fang-and-fox are frozen. See docs/BRANCHES.md.
 name: Branch rules
 
 on:

@@ -1,5 +1,8 @@
 # Buildings in containers
 
+> Buildings are now deployed from [null-campus](https://github.com/ShadowAlzazel/null-campus), which has the current guide. This copy
+> stays until the building code leaves this repository. Releases no longer reach `colony` or a building branch.
+
 A building runs as a process (`python colony.py`) or in a container: the same class, the same code
 ([BUILDING.md](BUILDING.md)). Not every building needs a container. First Light, the Office and the
 Exchange run as processes on nullcolony.net's machine. A workshop runs in a container, here or on a

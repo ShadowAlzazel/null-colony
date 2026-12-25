@@ -40,7 +40,7 @@ This repo still holds more than its part, from before the split. It moves out on
 | `nullcolony/building/` base and traits | **Proposal:** moves to null-campus. It is the framework every building forks. |
 | `nullcolony/hotel/` with `graph.py` and `first_light.json` | **Proposal:** moves to null-campus: the engine to `engine/`, First Light to `buildings/first-light/`. |
 | `nullcolony/office/`, `nullcolony/exchange/`, workshop | **Proposal:** move to null-campus as building kinds, after the hotel. |
-| `colony.py`, `deploy/`, `docker/`, the `colony` branch | **Proposal:** the keeper's machine runs null-campus buildings; this repo keeps only the register's own copy for the keeper's machine. |
+| `colony.py`, `deploy/`, `docker/` | The keeper's machine runs null-campus buildings, and the `colony` branch is frozen. **Proposal:** this repo keeps only the register's own copy for the keeper's machine. |
 
 Until a piece has moved, it is changed here, and the docs beside it stay true.
 

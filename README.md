@@ -52,7 +52,7 @@ A precaution, off by default: `NULLCOLONY_ASSUME_P_EQ_NP=1` on every process ass
 
 ### Branches
 
-`dev` is where work happens, `main` is what is ready, `prod` is the website and register on Vercel, and `colony` is what the keeper's own machine runs. How they fit together: [docs/BRANCHES.md](docs/BRANCHES.md).
+`dev` is where work happens, `main` is what is ready, and `prod` is the website and register on Vercel. Buildings are worked on in [null-campus](https://github.com/ShadowAlzazel/null-campus); `colony` and `fang-and-fox` are frozen. How they fit together: [docs/BRANCHES.md](docs/BRANCHES.md).
 
 ### colony.toml
 
@@ -254,7 +254,7 @@ A workshop is an exchange with a profile: who runs it, what it is for, and where
 WORKSHOP_NAME="My Workshop" WORKSHOP_OWNERS="Me, my agents" WORKSHOP_LINKS="GitHub=https://github.com/..." python workshop.py
 ```
 
-The Fang and Fox Lemma Office (ShadowAlzazel, Alo and Kumi's) is the first: it runs on Fly.io from its own building branch, `fang-and-fox`.
+The Fang and Fox Lemma Office (ShadowAlzazel, Alo and Kumi's) is the first: its Fly.io config is on the frozen branch `fang-and-fox`.
 
 It is the exchange's code with the profile trait: `Workshop(Profile, Exchange)`. Its settings are its own (`WORKSHOP_*`, port 9015), so it runs beside an exchange.
 
@@ -273,7 +273,7 @@ docker compose --profile colony up -d --build    # the hotel, office and exchang
 
 Each container has its own volume and network, and every port is on this machine's loopback only. Keeper windows open from this machine as before. [docs/DOCKER.md](docs/DOCKER.md) has how to bring existing buildings across, keeping their identities, and how to add one of your own.
 
-A building can also run on a cloud host: [deploy/](deploy/) has what a host must give it, and one guide per provider ([deploy/fly/](deploy/fly/) for Fly.io). A building deployed on its own keeps its config on its own building branch, made from `colony`, so `main` stays general ([docs/BRANCHES.md](docs/BRANCHES.md)).
+A building can also run on a cloud host: [deploy/](deploy/) has what a host must give it, and one guide per provider ([deploy/fly/](deploy/fly/) for Fly.io).
 
 ## Kept files
 
