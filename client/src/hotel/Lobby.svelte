@@ -2,21 +2,10 @@
   import { untrack } from "svelte";
   import {
     asGuest,
-    clearHandoff,
-    clearSeat,
-    connectGuest,
-    dissolveColony,
     endpointUrl,
-    leaveNote,
     leaveSeat,
     myVisit,
-    renameHotel,
-    sendChat,
-    setDoor,
-    setHandoff,
-    takeNote,
     takeSeat,
-    updateRoom,
     whereAmI,
     CHAT_LIMIT,
     NOTE_LIMIT,
@@ -25,12 +14,9 @@
   let {
     colony,
     isLobby = false,
-    hotelName = "",
     floorName = "",
     guests = [],
-    viewing = false,
     onOpenRoom,
-    onGone,
     onChanged,
   } = $props();
 
@@ -41,15 +27,9 @@
     ["handoff", "Handoff", "Open: a bot may read or replace the one handoff. Shut: the handoff is closed."],
   ];
 
-  let guest = $state("");
   let note = $state("");
   let talk = $state("");
   let whisper = $state("");
-  let title = $state("");
-  let handBody = $state("");
-  let editing = $state(false);
-  let leaving = $state(false);
-  let draft = $state({ name: "", intent: "", capacity: 8 });
   let error = $state("");
   let copied = $state("");
   let pending = $state(false);
@@ -77,12 +57,11 @@
   let visit = $state(null);
   let place = $state(null);
   let visitorName = $state("");
-  let seatedHere = $derived(viewing && place?.here_id === colony.id && !place?.waiting);
-  let waitingHere = $derived(viewing && place?.here_id === colony.id && !!place?.waiting);
+  let seatedHere = $derived(place?.here_id === colony.id && !place?.waiting);
+  let waitingHere = $derived(place?.here_id === colony.id && !!place?.waiting);
   let roomShape = $derived(`${colony.id}:${colony.seats?.length ?? 0}:${colony.waiting?.length ?? 0}`);
 
   async function refreshPlace() {
-    if (!viewing) return;
     visit = myVisit(colony) ?? visit;
     if (visit && !visitorName) visitorName = visit.name;
     place = await whereAmI(colony);
@@ -133,29 +112,6 @@
     return parts.map((part) => part[0]?.toUpperCase() || "").join("") || "·";
   }
 
-  function startEdit() {
-    draft = {
-      name: isLobby ? hotelName : colony.name,
-      intent: colony.intent || "",
-      capacity: colony.capacity || 8,
-    };
-    leaving = false;
-    editing = true;
-  }
-
-  async function save() {
-    const name = draft.name.trim();
-    const fields = { intent: draft.intent, capacity: Number(draft.capacity) || 1 };
-    if (isLobby) {
-      if (name && name !== hotelName) await renameHotel(name);
-    } else {
-      fields.name = name;
-    }
-    await updateRoom(colony.id, fields);
-    editing = false;
-    await onChanged?.();
-  }
-
   async function copy(text, which) {
     try {
       await navigator.clipboard.writeText(text);
@@ -193,99 +149,43 @@
       <p class="hint">Room key: {colony.key}</p>
     {/if}
   </div>
-  {#if !viewing && !editing}
-    <button class="btn" type="button" onclick={startEdit}>{isLobby ? "Edit lobby" : "Edit room"}</button>
-  {/if}
 </header>
 
-{#if editing}
-  <form
-    class="panel edit"
-    onsubmit={(event) => {
-      event.preventDefault();
-      run(save);
-    }}
-  >
-    <p class="section-label">{isLobby ? "Edit lobby" : "Edit room"}</p>
-    <div class="edit-grid">
-      <label>
-        <span>{isLobby ? "Hotel name" : "Room name"}</span>
-        <input bind:value={draft.name} maxlength="48" required />
-      </label>
-      <label>
-        <span>Seats</span>
-        <input type="number" min="1" max="12" bind:value={draft.capacity} />
-      </label>
+<section class="panel visit" aria-label="Your seat">
+  {#if seatedHere}
+    <div class="section-head">
+      <h2>You are seated here</h2>
+      <p class="section-label">{visit?.name}</p>
     </div>
-    {#if isLobby}
-      <p class="hint">The lobby is called {draft.name.trim() || hotelName} Lobby.</p>
-    {/if}
-    <label>
-      <span>What this room is for</span>
-      <input bind:value={draft.intent} maxlength="160" placeholder="You enter here." />
-    </label>
+    <p class="hint">Your hotel ID is {visit?.id}. This browser keeps it. Guests in the room hear what you say.</p>
     <div class="actions">
-      <button class="btn primary" type="submit" disabled={pending || !draft.name.trim()}>Save</button>
-      <button class="btn text" type="button" onclick={() => (editing = false)}>Cancel</button>
-      {#if !isLobby}
-        <span class="spacer"></span>
-        {#if leaving}
-          <span class="hint">Dissolve {colony.name}? The board and chat go with it.</span>
-          <button
-            class="btn danger"
-            type="button"
-            disabled={pending}
-            onclick={() => run(async () => {
-              await dissolveColony(colony.id);
-              onGone?.();
-            })}
-          >Dissolve</button>
-          <button class="btn text" type="button" onclick={() => (leaving = false)}>Keep it</button>
-        {:else}
-          <button class="btn text" type="button" onclick={() => (leaving = true)}>Dissolve this room</button>
-        {/if}
-      {/if}
+      <button class="btn" type="button" disabled={pending} onclick={stand}>Leave your seat</button>
     </div>
-  </form>
-{/if}
-
-{#if viewing}
-  <section class="panel visit" aria-label="Your seat">
-    {#if seatedHere}
-      <div class="section-head">
-        <h2>You are seated here</h2>
-        <p class="section-label">{visit?.name}</p>
-      </div>
-      <p class="hint">Your hotel ID is {visit?.id}. This browser keeps it. Guests in the room hear what you say.</p>
-      <div class="actions">
-        <button class="btn" type="button" disabled={pending} onclick={stand}>Leave your seat</button>
-      </div>
-    {:else if waitingHere}
-      <div class="section-head">
-        <h2>Waiting for a seat</h2>
-        <p class="section-label">{visit?.name}</p>
-      </div>
-      <p class="hint">The room is full. A free seat takes the first one waiting.</p>
-      <div class="actions">
-        <button class="btn" type="button" disabled={pending} onclick={stand}>Stop waiting</button>
-      </div>
-    {:else}
-      <form class="row-form inline" onsubmit={sit}>
-        <label>
-          <span>{visit ? "You are" : "Your name"}</span>
-          <input bind:this={nameField} bind:value={visitorName} maxlength="32" placeholder="Your name" readonly={!!visit} />
-        </label>
-        <button class="btn primary" type="submit" disabled={pending}>{pending ? "Taking a seat…" : "Take a seat"}</button>
-      </form>
-      {#if nameNote}<p class="error" role="alert">{nameNote}</p>{/if}
-      <p class="hint">
-        {place?.here
-          ? `You are in ${place.here}. Taking a seat here walks you out of there.`
-          : "Sit down to chat and pin notes. You take one of the room's seats, like any guest."}
-      </p>
-    {/if}
-  </section>
-{/if}
+  {:else if waitingHere}
+    <div class="section-head">
+      <h2>Waiting for a seat</h2>
+      <p class="section-label">{visit?.name}</p>
+    </div>
+    <p class="hint">The room is full. A free seat takes the first one waiting.</p>
+    <div class="actions">
+      <button class="btn" type="button" disabled={pending} onclick={stand}>Stop waiting</button>
+    </div>
+  {:else}
+    <form class="row-form inline" onsubmit={sit}>
+      <label>
+        <span>{visit ? "You are" : "Your name"}</span>
+        <input bind:this={nameField} bind:value={visitorName} maxlength="32" placeholder="Your name" readonly={!!visit} />
+      </label>
+      <button class="btn primary" type="submit" disabled={pending}>{pending ? "Taking a seat…" : "Take a seat"}</button>
+    </form>
+    {#if nameNote}<p class="error" role="alert">{nameNote}</p>{/if}
+    <p class="hint">
+      {place?.here
+        ? `You are in ${place.here}. Taking a seat here walks you out of there.`
+        : "Sit down to chat and pin notes. You take one of the room's seats, like any guest."}
+    </p>
+  {/if}
+</section>
 
 {#if isLobby}
   <section class="panel directory" aria-label="Guests in the hotel">
@@ -316,9 +216,7 @@
         {/each}
       </ul>
     {/if}
-    {#if viewing}
-      <p class="hint">Guests behind occupied doors are not listed.</p>
-    {/if}
+    <p class="hint">Guests behind occupied doors are not listed.</p>
   </section>
 {/if}
 
@@ -360,44 +258,14 @@
           <div class="occupied" title="{seat.name} via {seat.via}">{initials(seat.name)}</div>
           <b>{seat.name}</b>
           <small>{seat.via === "endpoint" ? "endpoint" : "window"}</small>
-          {#if !viewing}
-            <button class="clear" type="button" onclick={() => run(() => clearSeat(colony.id, seat.id))}>
-              Clear seat
-            </button>
-          {/if}
         {:else}
           <div class="null" aria-hidden="true"></div>
           <b>null</b>
           <small>&nbsp;</small>
-          <span class="seat-gap"></span>
         {/if}
       </div>
     {/each}
   </div>
-
-  {#if !viewing}
-  <form
-    class="connect"
-    onsubmit={(event) => {
-      event.preventDefault();
-      const name = guest.trim();
-      if (!name) return;
-      run(async () => {
-        await connectGuest(colony, name);
-        guest = "";
-      });
-    }}
-  >
-    <p class="hint">The same walk a bot takes: enter the hotel, then go to this room. The process seats them. It does not launch them.</p>
-    <div class="connect-row">
-      <label>
-        <span>Seat a guest through the hotel</span>
-        <input bind:value={guest} maxlength="32" placeholder="Alo" />
-      </label>
-      <button class="btn primary" type="submit" disabled={pending || !guest.trim()}>Connect</button>
-    </div>
-  </form>
-  {/if}
 </section>
 
 {#if (colony.waiting ?? []).length}
@@ -424,9 +292,7 @@
       <h2>Doors</h2>
     </div>
     <p class="hint">
-      {viewing
-        ? "Open doors are the tools a guest can call. Shut doors are absent."
-        : "Shut doors are absent from the tool list. You can still write on your own board."}
+      Open doors are the tools a guest can call. Shut doors are absent.
     </p>
     {#each doors as [id, label, text] (id)}
       <div class="door">
@@ -434,23 +300,7 @@
           <strong>{label}</strong>
           <p>{text}</p>
         </div>
-        {#if viewing}
-          <span class="latch" class:shut={!colony.doors[id]}>{colony.doors[id] ? "Open" : "Shut"}</span>
-        {:else}
-          <button
-            class="latch"
-            class:shut={!colony.doors[id]}
-            type="button"
-            aria-pressed={colony.doors[id]}
-            disabled={colony.occupied && id === "who"}
-            onclick={() => {
-              if (colony.occupied && id === "who") return;
-              run(() => setDoor(colony.id, id, !colony.doors[id]));
-            }}
-          >
-            {colony.doors[id] ? "Open" : "Shut"}
-          </button>
-        {/if}
+        <span class="latch" class:shut={!colony.doors[id]}>{colony.doors[id] ? "Open" : "Shut"}</span>
       </div>
     {/each}
   </section>
@@ -464,66 +314,29 @@
         <p class="section-label">Handoff · {colony.handoff.by}</p>
         <strong>{colony.handoff.title}</strong>
         <p>{colony.handoff.body}</p>
-        {#if !viewing}
-          <button class="btn text" type="button" onclick={() => run(() => clearHandoff(colony.id))}>
-            Clear handoff
-          </button>
-        {/if}
       {:else}
         <p class="hint">No handoff. One, for the whole room.</p>
       {/if}
     </article>
-    {#if !viewing}
-    <form
-      class="row-form"
-      onsubmit={(event) => {
-        event.preventDefault();
-        run(async () => {
-          await setHandoff(colony.id, title, handBody);
-          title = "";
-          handBody = "";
-        });
-      }}
-    >
-      <label>
-        <span>Replace handoff</span>
-        <input bind:value={title} maxlength="80" placeholder="Title" />
-      </label>
-      <textarea bind:value={handBody} maxlength="500" placeholder="What the next guest should know"></textarea>
-      <button class="btn" type="submit" disabled={pending || !title.trim() || !handBody.trim()}>
-        Set handoff
-      </button>
-    </form>
-    {/if}
-
     <div class="notes">
       {#if colony.notes.length === 0}
         <p class="hint">Nothing else on the board.</p>
       {:else}
         {#each colony.notes as item (item.id)}
           <article class="note">
-            <div class="note-head">
-              <small>{item.by}{!viewing && item.author ? ` · ${item.author}` : ""}</small>
-              {#if !viewing}
-                <button class="clear" type="button" disabled={pending} onclick={() => run(async () => {
-                  await takeNote(colony.id, item.id);
-                  await onChanged?.();
-                })}>Remove</button>
-              {/if}
-            </div>
+            <small>{item.by}</small>
             <p class="written">{item.body}</p>
           </article>
         {/each}
       {/if}
     </div>
-    {#if !viewing || seatedHere}
+    {#if seatedHere}
     <form
       class="row-form"
       onsubmit={(event) => {
         event.preventDefault();
         run(async () => {
-          if (viewing) await asGuest(colony, "board", { body: note });
-          else await leaveNote(colony.id, note);
+          await asGuest(colony, "board", { body: note });
           note = "";
           await onChanged?.();
         });
@@ -561,14 +374,13 @@
       {/each}
     {/if}
   </div>
-  {#if !viewing || seatedHere}
+  {#if seatedHere}
     <form
       class="row-form"
       onsubmit={(event) => {
         event.preventDefault();
         run(async () => {
-          if (viewing) await asGuest(colony, "chat", whisper.trim() ? { body: talk, to: whisper.trim() } : { body: talk });
-          else await sendChat(colony.id, talk, whisper);
+          await asGuest(colony, "chat", whisper.trim() ? { body: talk, to: whisper.trim() } : { body: talk });
           talk = "";
           whisper = "";
           await onChanged?.();

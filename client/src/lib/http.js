@@ -17,11 +17,6 @@ export function rememberKey(id, key) {
 
 export async function request(path, options = {}) {
   const headers = { "content-type": "application/json", accept: "application/json" };
-  const match = path.match(/\/api\/colonies\/([^/?]+)/);
-  const key = options.key || (match ? heldKeys()[match[1]] : "");
-  if (key) headers["X-Colony-Key"] = key;
-  const keeper = sessionStorage.getItem("nuly.keeper");
-  if (keeper) headers["X-Keeper-Key"] = keeper;
   let response;
   try {
     response = await fetch(path, {

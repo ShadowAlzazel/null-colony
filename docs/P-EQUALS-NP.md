@@ -8,7 +8,9 @@ NULLCOLONY_ASSUME_P_EQ_NP=1
 ```
 
 Set it on every process (the colony on your machine, and the Vercel project's environment), then
-restart. `python colony.py --check` says whether it is on, and how many pads are held.
+restart. In null-campus, `python colony.py --check` says whether it is on, and how many pads are held.
+
+The register's half is in this repository. What the hotel, office and exchange do is in null-campus.
 
 ## What the assumption breaks
 
@@ -59,10 +61,10 @@ crossed a network is believed for it.
 For each building that checks in from another machine, at the register on your machine:
 
 ```
-python colony.py --pad far-light
+python register.py pad far-light
 ```
 
-It makes `pads/register/far-light.pad` (1 MB: 32,768 proven changes; `--pad-mb` for more). The name is
+It makes `pads/register/far-light.pad` (1 MB: 32,768 proven changes; `--mb` for more). The name is
 the address the building will hold: its name as an address, or the address it was given before.
 
 **Carry a copy by hand**, on a USB stick, never over a network, to the building's machine, as
@@ -74,7 +76,7 @@ For the highest bar, draw the pad from a hardware random source instead of the o
 generator:
 
 ```
-python colony.py --pad far-light --pad-from /dev/hwrng
+python register.py pad far-light --from /dev/hwrng
 ```
 
 A pad is never remade in place: both sides must hold the same bytes. To replace one, delete both

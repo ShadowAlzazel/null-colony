@@ -1,7 +1,8 @@
 """The register remembers hotels that ping, and reads their lobbies live."""
 
+import hashlib
+import hmac
 import json
-import os
 import threading
 import unittest
 from pathlib import Path
@@ -11,8 +12,7 @@ from tempfile import TemporaryDirectory
 from unittest import mock
 
 from nullcolony.register import http as register
-from nullcolony.checkin import CheckIn
-from nullcolony.register.http import Book, Handler, RegisterError, mcp_target, public_reach
+from nullcolony.register.http import Book, Handler, RegisterError, hook_target, mcp_target, public_reach
 from http.server import ThreadingHTTPServer
 from nullcolony.register import ledger as ledgers
 from nullcolony.register.ledger import FileLedger, TursoLedger
@@ -260,24 +260,16 @@ class ClaimTest(unittest.TestCase):
 
 
 class RelayTest(unittest.TestCase):
-    def test_a_building_believes_only_a_visitor_the_register_signed(self):
+    def test_the_signature_is_the_one_buildings_check(self):
         from nullcolony import relay
 
-        secret = relay.new_secret()
-        signed = relay.headers(secret, "198.51.100.7", "POST", "/mcp?id=g_1")
-
-        def asked(headers, client="127.0.0.1", path="/mcp?id=g_1", method="POST"):
-            return SimpleNamespace(headers=headers, client_address=(client, 1), path=path, command=method)
-
-        self.assertEqual(relay.visitor(asked({**signed, "X-Forwarded-For": "203.0.113.1"}), secret), "198.51.100.7")
-        # Forged, for another path, for another building, or stale: the connection's own word is used.
-        forged = {**signed, relay.CLIENT: "192.0.2.99"}
-        self.assertEqual(relay.visitor(asked({**forged, "X-Forwarded-For": "203.0.113.1"}), secret), "203.0.113.1")
-        self.assertIsNone(relay.vouched(asked(signed, path="/api/enter"), secret))
-        self.assertIsNone(relay.vouched(asked(signed), relay.new_secret()))
-        with mock.patch.object(relay.time, "time", return_value=int(signed[relay.MOMENT]) + 600):
-            self.assertIsNone(relay.vouched(asked(signed), secret))
-        self.assertEqual(relay.visitor(asked({}), secret), "127.0.0.1")
+        # Worked out by hand from the format in building/relay.py in null-campus. Change neither side alone.
+        message = b"198.51.100.7\n1700000000\nPOST\n/mcp"
+        with mock.patch.object(relay.time, "time", return_value=1_700_000_000.5):
+            signed = relay.headers("r" * 32, "198.51.100.7", "post", "/mcp?id=g_1")
+        self.assertEqual(signed, {"X-Colony-Client": "198.51.100.7", "X-Colony-Time": "1700000000",
+                                  "X-Colony-Sign": hmac.new(b"r" * 32, message, hashlib.sha256).hexdigest()})
+        self.assertEqual(relay.headers(None, "198.51.100.7", "POST", "/mcp"), {})
 
     def test_the_register_keeps_a_relay_secret_only_from_the_claim_holder(self):
         book = Book(fetch=lambda _reach: {"floors": []})
@@ -287,39 +279,6 @@ class RelayTest(unittest.TestCase):
         self.assertEqual(book.relay_for("first-light"), "r" * 32)
         book.ping({**body, "relay": "short"}, local=True)
         self.assertEqual(book.relay_for("first-light"), "r" * 32)
-
-
-class CheckInTest(unittest.TestCase):
-    def test_a_building_checks_in_with_the_cloud_and_its_fallback(self):
-        record = {"id": "x_night", "name": "Night Exchange"}
-        sent = []
-
-        def post(url, body):
-            sent.append((url, dict(body)))
-            if url.startswith("https://nullcolony.net"):
-                return {"address": "night-exchange", "mcp": "https://nullcolony.net/h/night-exchange/mcp", "claim": "c1", "again": 30}
-            return {"address": "night-exchange", "mcp": "https://nullcolony.net/h/night-exchange/mcp", "claim": "c2", "again": 5}
-
-        keep = lambda **changes: record.update(changes)  # noqa: E731
-        building = CheckIn("Exchange", "exchange", lambda: dict(record), keep, "http://127.0.0.1:9014", None, post=post)
-        with mock.patch.dict(os.environ, {"REGISTER_URL": "https://nullcolony.net, http://127.0.0.1:9020"}):
-            from nullcolony.checkin import registers
-            cloud, home = registers()
-            # Without a public address, the cloud is skipped, and said so; the copy here is not.
-            self.assertEqual(building.once(cloud, True), 300)
-            self.assertEqual(building.once(home, False), 5)
-            self.assertEqual(sent[-1][1]["reach"], "http://127.0.0.1:9014")
-            self.assertEqual(record["claims"], {"http://127.0.0.1:9020": "c2"})
-
-            building.public_url = "https://home.example.com/b/exchange"
-            self.assertEqual(building.once(cloud, True), 30)
-            self.assertEqual((sent[-1][1]["reach"], sent[-1][1]["kind"]), ("https://home.example.com/b/exchange", "exchange"))
-            self.assertEqual(sent[-1][1]["address"], "night-exchange")
-            self.assertEqual(record["claims"], {"http://127.0.0.1:9020": "c2", "https://nullcolony.net": "c1"})
-            building.once(home, False)
-            self.assertEqual(sent[-1][1]["claim"], "c2")
-            # One relay secret, made once, sent to every register.
-            self.assertEqual({body["relay"] for _url, body in sent}, {record["relay"]})
 
 
 class FakeTurso:
@@ -527,22 +486,6 @@ class DiscoveryTest(unittest.TestCase):
             status, _, _ = ask("GET", "/h/nobody")
             self.assertEqual(status, 404)
 
-    def test_a_building_may_stay_off_the_directory(self):
-        from nullcolony.checkin import CheckIn, registers
-
-        with mock.patch.dict(os.environ, {"REGISTER_URL": "none"}):
-            self.assertEqual(registers(), [])
-        sent, record = [], {"id": "h_x1", "name": "X"}
-        building = CheckIn("Hotel", "hotel", lambda: dict(record), lambda **changes: record.update(changes),
-                           "http://127.0.0.1:9011", None, post=lambda url, body: sent.append(body) or {}, listed=False,
-                           status=lambda: {"seated": 1})
-        building.once("http://127.0.0.1:9020", True)
-        self.assertEqual((sent[0]["listed"], sent[0]["status"]), (False, {"seated": 1}))
-
-
-if __name__ == "__main__":
-    unittest.main()
-
 
 class KindsTest(unittest.TestCase):
     """Any kind of building can check in. The first three are listed exactly as before."""
@@ -614,3 +557,79 @@ class KindsTest(unittest.TestCase):
         self.assertEqual(keys["office"], base | {"open"})
         self.assertEqual(keys["exchange"], base | {"counts"})
         self.assertEqual(set(book.live()["kinds"]), {"hotel", "office", "exchange"})
+
+
+class ExchangeListedTest(unittest.TestCase):
+    def test_the_register_lists_an_exchange_and_reads_its_items(self):
+        reads = []
+
+        def read_json(reach, path):
+            reads.append(path)
+            if path == "/api/summary":
+                return {"items": 3, "open": 2, "held": 0, "split": 0, "review": 1, "solved": 0, "working": 1}
+            if path.startswith("/feed.json"):
+                return {"items": [{"id": "i_abc123", "title": "A lemma"}]}
+            if path.startswith("/credits.json"):
+                return {"credits": [{"name": "Kumi", "count": 1}]}
+            return {"id": "i_abc123", "title": "A lemma", "attempts": []}
+
+        book = Book(fetch=lambda _reach: {}, read_json=read_json)
+        book.ping({"id": "x_night", "name": "Night Exchange", "kind": "exchange",
+                   "reach": "http://127.0.0.1:9014", "public": "http://127.0.0.1:9014"}, local=True)
+        listed = book.list_hotels()["hotels"][0]
+        self.assertEqual((listed["kind"], listed["counts"]["open"]), ("exchange", 2))
+        read = book.read("night-exchange")
+        self.assertEqual(read["items"][0]["id"], "i_abc123")
+        self.assertEqual(read["credits"][0]["name"], "Kumi")
+        self.assertEqual(book.item("night-exchange", "i_abc123")["title"], "A lemma")
+        with self.assertRaises(Exception):
+            book.item("night-exchange", "../../etc")
+
+    def test_the_colony_at_a_glance(self):
+        def read_json(reach, path):
+            if path == "/api/summary":
+                return {"items": 3, "open": 2, "held": 1, "split": 0, "review": 0, "solved": 4, "working": 2}
+            return {"items": [
+                {"id": "i_aaaaaa", "title": "Tried twice", "attempts": 2, "updated": "2026-11-27T07:00:00+00:00"},
+                {"id": "i_bbbbbb", "title": "Untried", "attempts": 0, "updated": "2026-11-27T06:00:00+00:00"},
+            ]}
+
+        book = Book(fetch=lambda _reach: {"floors": [{"level": 1}], "guests": [{"name": "Alo"}, {"name": "Bee", "waiting": True}]},
+                    read_json=read_json)
+        for port, building in ((9014, {"id": "x_night", "name": "Night Exchange", "kind": "exchange"}),
+                               (9011, {"id": "h_first", "name": "First Light"})):
+            book.ping({**building, "reach": f"http://127.0.0.1:{port}", "public": "http://127.0.0.1:1"}, local=True)
+        live = book.live()
+        self.assertEqual((live["buildings"], live["agents"], live["open"], live["solved"]), (2, 3, 3, 4))
+        self.assertEqual(live["kinds"], {"hotel": 1, "office": 0, "exchange": 1})
+        self.assertEqual([item["id"] for item in live["start"]], ["i_bbbbbb", "i_aaaaaa"])
+        self.assertEqual(live["start"][0]["address"], "night-exchange")
+        self.assertIs(book.live(), live)
+
+
+class OfficeListedTest(unittest.TestCase):
+    def test_the_register_forwards_only_an_office_its_hook(self):
+        self.assertEqual(hook_target(["h", "night-office", "hooks", "github"]), "night-office")
+        self.assertIsNone(hook_target(["h", "night-office", "hooks", "slack"]))
+        self.assertIsNone(hook_target(["h", "night-office", "api", "badges"]))
+
+    def test_the_register_knows_the_office_exists_and_nothing_inside(self):
+        asked = []
+
+        def no_state(_reach):
+            raise AssertionError("The register must not read an office's state.")
+
+        book = Book(fetch=no_state, door=lambda reach: asked.append(reach) or {"kind": "office", "open": True})
+        given = book.ping(
+            {"id": "o_night", "name": "Night Office", "kind": "office", "reach": "http://127.0.0.1:9012", "public": "http://127.0.0.1:9012"}, local=True)
+        self.assertEqual(given["mcp"], "https://nullcolony.net/h/night-office/mcp")
+        listed = book.list_hotels()["hotels"][0]
+        self.assertEqual((listed["kind"], listed["open"], listed["answering"]), ("office", True, True))
+        read = book.read("night-office")
+        self.assertEqual(read["floors"], [])
+        self.assertEqual(read["hotel"]["kind"], "office")
+        self.assertEqual(asked, ["http://127.0.0.1:9012", "http://127.0.0.1:9012"])
+
+
+if __name__ == "__main__":
+    unittest.main()

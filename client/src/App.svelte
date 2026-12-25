@@ -3,7 +3,6 @@
   import Floors from "./hotel/Floors.svelte";
   import Hall from "./hotel/Hall.svelte";
   import Lobby from "./hotel/Lobby.svelte";
-  import { getState } from "./hotel/api.js";
   import About from "./register/About.svelte";
   import Colony from "./colony/Colony.svelte";
   import Exchange from "./exchange/Exchange.svelte";
@@ -19,11 +18,8 @@
   const PAGES = ["/", "/colony", "/start", "/about", "/elsewhere"];
   const pathOf = () => location.pathname.replace(/\/+$/, "") || "/";
 
-  let mode = $state("boot");
   let loaded = $state(false);
   let error = $state("");
-  let locked = $state(false);
-  let keeperKey = $state("");
   let resting = $state(false);
   // The P = NP switch, as the register says it: null when off, else whether this register is frozen.
   let pnp = $state(null);
@@ -32,7 +28,6 @@
   // a floor id is that hallway, a room id is that room.
   let at = $state(null);
 
-  let keeperView = $state(null);
   let hotels = $state([]);
   let live = $state(null);
   let hotelId = $state(null);
@@ -41,16 +36,12 @@
   // The register's own pages. "/" is the directory, and a hotel opened from it.
   let page = $state(pathOf());
 
-  let viewing = $derived(mode === "register");
   let hotel = $derived(
-    viewing
-      ? hotelView && {
-          name: hotelView.hotel.name,
-          public: hotelView.hotel.public,
-          floors: hotelView.floors ?? [],
-          guests: hotelView.guests ?? [],
-        }
-      : keeperView,
+    hotelView && {
+      name: hotelView.hotel.name,
+      floors: hotelView.floors ?? [],
+      guests: hotelView.guests ?? [],
+    },
   );
   let floors = $derived(hotel?.floors ?? []);
   let lobby = $derived(floors.find((item) => item.level === 1)?.lobby ?? null);
@@ -69,7 +60,7 @@
   // Every move writes it, as a step Back can return to; Back and Forward read it.
   function addressOf(path, building, place) {
     const query = new URLSearchParams();
-    if (viewing && building) query.set("hotel", building);
+    if (building) query.set("hotel", building);
     if (place) query.set("at", place);
     const search = query.toString();
     return `${path}${search ? `?${search}` : ""}`;
@@ -115,26 +106,10 @@
     const query = new URLSearchParams(location.search);
     page = pathOf();
     at = query.get("at");
-    if (viewing) {
-      const building = query.get("hotel");
-      if (building !== hotelId) hotelView = null;
-      hotelId = building;
-      loadRegister();
-    }
-  }
-
-  async function loadKeeper() {
-    try {
-      const data = await getState();
-      keeperView = { name: data.hotel, floors: data.floors ?? [], guests: data.guests ?? [] };
-      error = "";
-      locked = false;
-    } catch (err) {
-      error = err.message;
-      locked = err.message === "The keeper has not unlocked this window.";
-    } finally {
-      loaded = true;
-    }
+    const building = query.get("hotel");
+    if (building !== hotelId) hotelView = null;
+    hotelId = building;
+    loadRegister();
   }
 
   async function withKeys(floor) {
@@ -178,32 +153,23 @@
     }
   }
 
-  const load = () => (viewing ? loadRegister() : loadKeeper());
-
   let timer;
   onMount(async () => {
     const query = new URLSearchParams(location.search);
     at = query.get("at");
-    const probe = await getHotels().then(() => true, () => false);
-    if (probe) {
-      mode = "register";
-      hotelId = query.get("hotel");
-    } else {
-      mode = "keeper";
-    }
-    await load();
-    // The keeper's own window asks its building every 2 s; the directory, served from the cloud, every
-    // 20 s. Nothing is asked while the tab is hidden, and a returning tab is brought up to date at once.
-    const every = viewing ? 20_000 : 2_000;
+    hotelId = query.get("hotel");
+    await loadRegister();
+    // The directory is served from the cloud: asked every 20 s, and never while the tab is hidden. A
+    // returning tab is brought up to date at once.
     timer = setInterval(() => {
-      if (document.hidden || (viewing && page !== "/" && page !== "/colony" && !hotelId)) return;
-      load();
-    }, every);
+      if (document.hidden || (page !== "/" && page !== "/colony" && !hotelId)) return;
+      loadRegister();
+    }, 20_000);
     addEventListener("popstate", returned);
     addEventListener("visibilitychange", woke);
   });
   function woke() {
-    if (!document.hidden) load();
+    if (!document.hidden) loadRegister();
   }
   onDestroy(() => {
     clearInterval(timer);
@@ -224,7 +190,7 @@
 </script>
 
 <main class="shell">
-  {#if loaded && viewing}
+  {#if loaded}
     <SiteNav {page} onNavigate={navigate} />
     {#if pnp}
       <p class="switch-on" role="status">
@@ -242,15 +208,15 @@
   {#if !loaded}
     <p class="boot">Nul:Y</p>
     <p class="quiet">Opening the window.</p>
-  {:else if viewing && page === "/colony"}
+  {:else if page === "/colony"}
     <Colony {hotels} onOpen={(address, item = null) => openBuilding(address, item)} onNavigate={navigate} />
-  {:else if viewing && page === "/about"}
+  {:else if page === "/about"}
     <About onNavigate={navigate} />
-  {:else if viewing && page === "/start"}
+  {:else if page === "/start"}
     <Start />
-  {:else if viewing && page === "/elsewhere"}
+  {:else if page === "/elsewhere"}
     <Elsewhere />
-  {:else if viewing && !PAGES.includes(page)}
+  {:else if !PAGES.includes(page)}
     <header class="mast">
       <div>
         <p class="eyebrow">Not here</p>
@@ -258,7 +224,7 @@
         <p class="lede">Nothing is built at this address. Try the directory.</p>
       </div>
     </header>
-  {:else if viewing && !hotelId}
+  {:else if !hotelId}
     <Home
       {hotels}
       {live}
@@ -267,7 +233,7 @@
       onOpenItem={(item) => openBuilding(item.address, item.id)}
       onNavigate={navigate}
     />
-  {:else if viewing && hotelView?.hotel && isBoard(hotelView.hotel)}
+  {:else if hotelView?.hotel && isBoard(hotelView.hotel)}
     <Exchange
       exchange={hotelView}
       {hotelId}
@@ -275,7 +241,7 @@
       onOpen={go}
       onLeave={leaveBuilding}
     />
-  {:else if viewing && hotelView?.hotel && isOffice(hotelView.hotel)}
+  {:else if hotelView?.hotel && isOffice(hotelView.hotel)}
     {@const office = hotelView.hotel}
     <nav class="crumbs" aria-label="Where you are">
       <button type="button" onclick={leaveBuilding}>All buildings</button>
@@ -308,42 +274,16 @@
         {office.mcp} with the badge I give you.</code>
       </p>
     </section>
-  {:else if viewing && hotelView?.hotel && !isHotel(hotelView.hotel)}
+  {:else if hotelView?.hotel && !isHotel(hotelView.hotel)}
     <Plain building={hotelView.hotel} onLeave={leaveBuilding} />
-  {:else if locked}
-    <header class="mast">
-      <div>
-        <p class="eyebrow">Hotel</p>
-        <h1 class="display">Keeper</h1>
-        <p class="lede">Guests cannot add rooms. The keeper key is printed when the hotel starts, and kept in nullcolony/hotel.json.</p>
-      </div>
-    </header>
-    <form
-      class="row-form"
-      onsubmit={(event) => {
-        event.preventDefault();
-        sessionStorage.setItem("nuly.keeper", keeperKey.trim());
-        loadKeeper();
-      }}
-    >
-      <label>
-        <span>Keeper key</span>
-        <input bind:value={keeperKey} autocomplete="off" />
-      </label>
-      <button class="btn primary" type="submit" disabled={!keeperKey.trim()}>Unlock</button>
-    </form>
   {:else if !hotel}
     <p class="error">{error || "The hotel is not answering."}</p>
-    {#if viewing}
-      <div class="actions">
-        <button class="btn" type="button" onclick={leaveBuilding}>All buildings</button>
-      </div>
-    {/if}
+    <div class="actions">
+      <button class="btn" type="button" onclick={leaveBuilding}>All buildings</button>
+    </div>
   {:else}
     <nav class="crumbs" aria-label="Where you are">
-      {#if viewing}
-        <button type="button" onclick={leaveBuilding}>All buildings</button>
-      {/if}
+      <button type="button" onclick={leaveBuilding}>All buildings</button>
       <button type="button" class:here={view === "lobby"} aria-current={view === "lobby" ? "page" : undefined} onclick={() => go(null)}>
         {lobbyName}
       </button>
@@ -362,36 +302,29 @@
     </nav>
 
     {#if view === "floors"}
-      <Floors {floors} guests={hotel.guests} {viewing} onOpen={go} onChanged={load} />
+      <Floors {floors} guests={hotel.guests} onOpen={go} />
     {:else if view === "hall"}
-      <Hall floor={floorAt} {viewing} onOpenRoom={go} onTryKey={tryKey} onChanged={load} />
+      <Hall floor={floorAt} onOpenRoom={go} onTryKey={tryKey} />
     {:else if view === "room"}
       <Lobby
         colony={roomAt}
         floorName={roomFloor?.name ?? ""}
-        {viewing}
-        onChanged={load}
-        onGone={() => {
-          go(roomFloor?.id ?? "floors");
-          load();
-        }}
+        onChanged={loadRegister}
       />
     {:else if lobby}
       <Lobby
         colony={lobby}
         isLobby
-        hotelName={hotel.name}
         guests={hotel.guests}
-        {viewing}
         onOpenRoom={go}
-        onChanged={load}
+        onChanged={loadRegister}
       />
     {:else}
       <p class="hint">This hotel has not opened its lobby yet.</p>
     {/if}
     {#if error}<p class="error">{error}</p>{/if}
   {/if}
-  {#if loaded && viewing}
+  {#if loaded}
     <Colophon onNavigate={navigate} />
   {/if}
 </main>

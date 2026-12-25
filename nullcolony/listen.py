@@ -6,7 +6,6 @@ import errno
 import os
 import socket
 import threading
-from urllib.parse import urlparse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 
@@ -65,70 +64,10 @@ class BodyHandler(BaseHTTPRequestHandler):
         return getattr(self, "_answered", False)
 
 
-LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
-FORWARDED = ("X-Forwarded-For", "X-Forwarded-Host", "Forwarded", "Via", "X-Real-IP")
-
-
 def open_to_all() -> bool:
-    """Every building listens on this machine only, unless NULLCOLONY_LISTEN=all. Caddy, on the same
+    """The register listens on this machine only, unless NULLCOLONY_LISTEN=all. Caddy, on the same
     machine, is the one door to the internet: a forwarded router port reaches nothing else."""
     return os.environ.get("NULLCOLONY_LISTEN", "").strip().lower() == "all"
-
-
-def in_container() -> bool:
-    """Running in the colony's container image, which says so."""
-    return os.environ.get("NULLCOLONY_CONTAINER") == "1"
-
-
-def container_gateway(route: str = "/proc/net/route") -> str | None:
-    """Inside a container, the address the host machine's requests arrive from: the default gateway."""
-    try:
-        with open(route, encoding="ascii") as table:
-            for line in table.readlines()[1:]:
-                fields = line.split()
-                if len(fields) > 2 and fields[1] == "00000000":
-                    return socket.inet_ntoa(bytes.fromhex(fields[2])[::-1])
-    except (OSError, ValueError):
-        return None
-    return None
-
-
-def this_machine() -> tuple[str, ...]:
-    """The peers that are this machine. Loopback; and, inside a container whose host says so, its
-    gateway, which is how the host reaches a port the container publishes.
-
-    Only compose.yaml says so (NULLCOLONY_TRUST_GATEWAY=1): it publishes every port on the host's
-    loopback only, so through the gateway comes only the host itself. The image does not: on a cloud
-    host the gateway may be the platform's router, carrying the internet. There the keeper's machine is
-    the container itself, reached by a shell inside it. NULLCOLONY_HOST_PEERS adds more, for a container
-    runtime that brings host traffic from another address."""
-    peers = ["127.0.0.1", "::1"]
-    if in_container() and os.environ.get("NULLCOLONY_TRUST_GATEWAY") == "1":
-        gateway = container_gateway()
-        if gateway:
-            peers.append(gateway)
-        peers += [peer.strip() for peer in os.environ.get("NULLCOLONY_HOST_PEERS", "").split(",") if peer.strip()]
-    return tuple(peers)
-
-
-def made_here(handler) -> bool:
-    """A request made on this machine, from the building's own page.
-
-    A loopback address (or, in a container, the host behind its gateway), nothing passed on by Caddy
-    or the register (no forwarding headers), a local Host (no DNS rebinding), and the same origin (no
-    other website in the keeper's browser).
-    """
-    if handler.client_address[0] not in this_machine():
-        return False
-    if any(handler.headers.get(name) for name in FORWARDED):
-        return False
-    host = handler.headers.get("Host") or ""
-    if urlparse(f"//{host}").hostname not in LOCAL_HOSTS:
-        return False
-    if (handler.headers.get("Sec-Fetch-Site") or "same-origin") not in ("same-origin", "none"):
-        return False
-    origin = handler.headers.get("Origin")
-    return not origin or origin == f"http://{host}"
 
 
 def claim(sock: socket.socket) -> None:
@@ -156,13 +95,8 @@ class _Server(ThreadingHTTPServer):
 
 
 def serve(port: int, handler, label: str, local: bool = False) -> None:
-    """Listen on every address, or with local only on this machine's own.
-
-    In the container image local means the container's own network, which is private to it: a
-    container's loopback cannot be reached through a published port. The compose file publishes each
-    port on the host's loopback only, so the building is still reachable from this machine alone.
-    """
-    if local and not in_container():
+    """Listen on every address, or with local only on this machine's own."""
+    if local:
         targets = [(socket.AF_INET, "127.0.0.1"), (socket.AF_INET6, "::1")]
     else:
         targets = [(socket.AF_INET, "0.0.0.0"), (socket.AF_INET6, "::")]
@@ -180,7 +114,7 @@ def serve(port: int, handler, label: str, local: bool = False) -> None:
         for server in servers:
             server.server_close()
         held = ", ".join(refused) or f"port {port}"
-        raise OSError(f"{label} could not take {held}. Another program holds it. Run: python colony.py --check")
+        raise OSError(f"{label} could not take {held}. Another program holds it.")
     names = ", ".join(server.server_address[0] for server in servers)
     print(f"{label} listening on port {port} ({names})", flush=True)
     for extra in servers[1:]:

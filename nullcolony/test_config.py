@@ -12,7 +12,7 @@ from nullcolony import config
 SAMPLE = '''
 # The colony's settings.
 [colony]
-only = ["hotel", "exchange"]   # what colony.py starts
+only = ["hotel", "exchange"]   # read by null-campus
 data = "kept"
 
 [register]
@@ -36,20 +36,19 @@ class ConfigTest(unittest.TestCase):
         found = config.settings(self.file)
         self.assertEqual(found["REGISTER_URL"], "https://nullcolony.net")
         self.assertEqual(found["REGISTER_PORT"], "9020")
-        self.assertEqual(found["HOTEL_PUBLIC_URL"], "https://home.example.net/b/hotel")
-        self.assertEqual(found["HOTEL_LISTED"], "0")
+        # A building's settings are null-campus's to read.
+        self.assertFalse([name for name in found if name.startswith("HOTEL")])
         # A relative data folder is beside the file.
         self.assertEqual(found["NULLCOLONY_DATA"], str((Path(self.tmp.name) / "kept").resolve()))
-        self.assertEqual(config.only(self.file), ["hotel", "exchange"])
 
     def test_the_environment_wins(self):
         with mock.patch.dict(os.environ, {"REGISTER_URL": "none"}, clear=False):
-            for name in ("HOTEL_PUBLIC_URL", "HOTEL_LISTED", "REGISTER_PORT", "NULLCOLONY_DATA"):
+            for name in ("REGISTER_PORT", "NULLCOLONY_DATA"):
                 os.environ.pop(name, None)
             taken = config.apply(self.file)
             self.assertEqual(os.environ["REGISTER_URL"], "none")
             self.assertNotIn("REGISTER_URL", taken)
-            self.assertEqual(os.environ["HOTEL_LISTED"], "0")
+            self.assertEqual(os.environ["REGISTER_PORT"], "9020")
 
     def test_python_3_10_reads_it_too(self):
         real = builtins.__import__
@@ -68,21 +67,16 @@ class ConfigTest(unittest.TestCase):
                                   "hotel": {"public_url": "https://home.example.net/b/hotel", "listed": False}})
 
     def test_a_mistake_is_named(self):
-        self.file.write_text("[hotel]\npublic_ulr = \"https://x\"\n", encoding="utf-8")
+        self.file.write_text("[register]\npubilc = \"https://x\"\n", encoding="utf-8")
         with self.assertRaises(config.ConfigError) as caught:
             config.settings(self.file)
-        self.assertIn("public_ulr", str(caught.exception))
+        self.assertIn("pubilc", str(caught.exception))
         self.file.write_text("[hotels]\n", encoding="utf-8")
         with self.assertRaises(config.ConfigError):
             config.settings(self.file)
 
     def test_no_file_changes_nothing(self):
         self.assertEqual(config.settings(Path(self.tmp.name) / "missing.toml"), {})
-
-    def test_the_repositorys_own_file_is_valid(self):
-        found = config.settings(config.ROOT / "colony.toml")
-        self.assertEqual(found["REGISTER_URL"], "https://nullcolony.net")
-        self.assertNotIn("HOTEL_NAME", found)
 
 
 if __name__ == "__main__":

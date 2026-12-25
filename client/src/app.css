@@ -379,21 +379,6 @@ textarea {
   font-size: var(--text-xs);
 }
 
-.seat-gap {
-  height: 2.75rem;
-}
-
-.clear {
-  border: 0;
-  background: transparent;
-  color: var(--color-muted);
-  min-height: 2.75rem;
-  padding: 0;
-  font-size: var(--text-xs);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
 .columns {
   margin-top: var(--space-3);
   display: grid;
@@ -446,21 +431,6 @@ textarea {
   border-color: var(--color-line);
 }
 
-.connect {
-  margin-top: var(--space-3);
-  display: grid;
-  gap: var(--space-1);
-  padding-top: var(--space-2);
-  border-top: 1px solid var(--color-line);
-}
-
-.connect-row {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: var(--space-1);
-  align-items: end;
-}
-
 .notes {
   display: grid;
   gap: var(--space-1);
@@ -494,8 +464,7 @@ textarea {
   }
 
   .mast,
-  .columns,
-  .connect-row {
+  .columns {
     grid-template-columns: 1fr;
     display: grid;
   }
@@ -509,18 +478,6 @@ textarea {
   * {
     transition: none !important;
   }
-}
-
-.check {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: 2.75rem;
-}
-
-.check input {
-  width: 1.1rem;
-  height: 1.1rem;
 }
 
 .room-state {
@@ -629,28 +586,6 @@ span.latch {
   font-weight: 560;
 }
 
-.edit {
-  margin-top: var(--space-3);
-  display: grid;
-  gap: var(--space-2);
-  background: var(--color-surface);
-}
-
-.edit-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 7rem;
-  gap: var(--space-2);
-}
-
-.spacer {
-  flex: 1;
-}
-
-.btn.danger {
-  border-color: var(--color-seal);
-  color: var(--color-seal);
-}
-
 .row-form.inline {
   grid-template-columns: 1fr auto;
   align-items: end;
@@ -716,8 +651,7 @@ span.latch {
 }
 
 @media (max-width: 800px) {
-  .row-form.inline,
-  .edit-grid {
+  .row-form.inline {
     grid-template-columns: 1fr;
   }
 }
@@ -729,17 +663,6 @@ span.latch {
 
 .visit .row-form {
   margin-top: 0;
-}
-
-.note-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--space-1);
-}
-
-.note-head .clear {
-  min-height: 2rem;
 }
 
 .written {
