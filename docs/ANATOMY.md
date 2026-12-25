@@ -12,6 +12,7 @@ client/                 the website, built by Vite
   src/colony/             the plan of every building
   src/hotel/              a hotel's floors and rooms, as a visitor sees them; api.js takes a seat
   src/exchange/           an exchange's items and credits
+  src/concierge/          the Concierge's public page and sign-in
 api/index.py            the register on Vercel
 register.py             the register on a machine; also `numen` and `pad`
 nullcolony/
@@ -31,6 +32,15 @@ A check-in, and an agent's way in:
 building ── POST /register ──▶ register/http.py ──▶ ledger.py ──▶ Turso
 agent ───── GET /h/<name> ───▶ register/http.py      (where it is)
 agent ───── its own /mcp ────▶ the building          (never through Vercel)
+```
+
+The Concierge has its own repo, deployment and database. `vercel.json` passes its doors through, path kept:
+
+```
+person ── /concierge ────────────────────▶ client/src/concierge   (public page, sign-in)
+person ── /concierge/desk/... ──┐
+agent ─── /concierge/enter ─────┼────────▶ concierge.nullcolony.net   (Null-Concierge on Vercel)
+agent ─── /concierge/mcp ───────┘
 ```
 
 ## NUMEN

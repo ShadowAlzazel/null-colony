@@ -38,6 +38,19 @@ class Building:
 
 
 class RegisterTest(unittest.TestCase):
+    def test_a_pass_can_be_for_the_concierge_and_no_building_can_pose_as_it(self):
+        with mock.patch.object(register, "BOOK", Book(fetch=lambda _reach: {})):
+            self.assertTrue(register.known_place("concierge"))
+            self.assertFalse(register.known_place("h_nowhere"))
+            with self.assertRaisesRegex(RegisterError, "own places"):
+                register.BOOK.ping({"id": "concierge", "name": "Concierge", "reach": "http://127.0.0.1:9011",
+                                    "public": "http://127.0.0.1:9011"}, local=True)
+
+    def test_vercel_passes_the_concierge_on_before_the_website_answers(self):
+        rules = json.loads((register.ROOT / "vercel.json").read_text())["rewrites"]
+        sources = [rule["source"] for rule in rules]
+        self.assertLess(sources.index("/concierge/:door(desk|desk/.*|mcp|enter)"), sources.index("/(.*)"))
+
     def test_ping_then_drop(self):
         book = Book(ttl=10, fetch=lambda _reach: {"colonies": []})
         book.ping(

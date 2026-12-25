@@ -5,6 +5,7 @@
   import Lobby from "./hotel/Lobby.svelte";
   import About from "./register/About.svelte";
   import Colony from "./colony/Colony.svelte";
+  import Concierge from "./concierge/Concierge.svelte";
   import Exchange from "./exchange/Exchange.svelte";
   import Elsewhere from "./register/Elsewhere.svelte";
   import Home from "./register/Home.svelte";
@@ -15,7 +16,7 @@
   import Start from "./register/Start.svelte";
   import { enterHotelRoom, getHotel, getHotels, getLive, heldKeys, onFallback } from "./register/api.js";
 
-  const PAGES = ["/", "/colony", "/start", "/about", "/elsewhere"];
+  const PAGES = ["/", "/colony", "/start", "/about", "/elsewhere", "/concierge"];
   const pathOf = () => location.pathname.replace(/\/+$/, "") || "/";
 
   let loaded = $state(false);
@@ -216,6 +217,8 @@
     <Start />
   {:else if page === "/elsewhere"}
     <Elsewhere />
+  {:else if page === "/concierge"}
+    <Concierge />
   {:else if !PAGES.includes(page)}
     <header class="mast">
       <div>

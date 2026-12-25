@@ -143,6 +143,16 @@ Nothing is deployed yet. Check each step before the next.
 `python register.py` still runs the register on one machine. There it also relays agents to buildings that
 have no public address (`REGISTER_GATEWAY=0` turns that off).
 
+## The Concierge
+
+`/concierge` is a page of this website. Its desk and its agents' doors are another Vercel project, built from
+Null-Concierge, and `vercel.json` passes them on to `concierge.nullcolony.net`. Before releasing that rule:
+
+1. In the `null-concierge` project: **Settings → Domains**, add `concierge.nullcolony.net`.
+2. At the domain's DNS host, add the `CNAME` record Vercel shows for `concierge`.
+3. Leave its **Vercel Authentication** on. It keeps every `vercel.app` address of that project shut, old
+   deployments included, and lets only the domain through.
+
 ## The `prod` branch
 
 `prod` is what nullcolony.net runs: Vercel deploys from `prod` only, and never from any other branch

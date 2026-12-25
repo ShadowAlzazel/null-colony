@@ -54,6 +54,17 @@ already running send today's form, so the register keeps accepting it.
 | A NUMEN pass, and the public key at `/api/numen/key` | `numen/passes.py` | `building/passes.py` |
 | A one-time pad's MAC on a check-in | `pnp.py` | `building/pnp.py` |
 
+## What Null Colony and the Concierge agree on
+
+| Message | Here | In Null-Concierge |
+| --- | --- | --- |
+| The paths `/concierge/desk/...`, `/concierge/mcp` and `/concierge/enter`, passed on as they came | `vercel.json` | `cloud.py` |
+| A pass for the place `concierge` | `register/http.py` `OWN_PLACES` | `guests.py` |
+| Sign-in: `POST /concierge/desk/api/sign-in` with `{"proof": "<pass>"}`; it answers with a cookie | `client/src/concierge/Concierge.svelte` | `desk.py` |
+
+The Concierge answers at `concierge.nullcolony.net`, a domain of its own Vercel project. Its accounts are here; its
+board, projects and memories are not, and only its owner invites accounts into it.
+
 ## The pipes
 
 ### Accounts: Null Colony to each place

@@ -60,8 +60,8 @@ payload (JSON):
   expires  unix seconds, at most 3600 after issued
 ```
 
-- **Issued** by the register on nullcolony.net, only for a building it knows: one holding an address,
-  or one that checked in in the last day.
+- **Issued** by the register on nullcolony.net, only for a place it knows: a building holding an address,
+  one that checked in in the last day, or the Concierge, whose place is `concierge`. No building may take that id.
 - **Signed** with Ed25519. The pass key is `npk_` and 43 characters, set as `NUMEN_PASS_KEY` on the
   Vercel project; its public half (`npkp_`) is served at `GET /api/numen/key`, and a place may pin it.
 - **Carried** in the `Authorization: Bearer` header, the MCP sign-in header. Never in an address.
@@ -130,21 +130,12 @@ Each step changes the live site, so each waits for the owner's yes:
 1. `python register.py numen lay` with the Turso settings: the two tables appear.
 2. `python register.py numen key`, then `NUMEN_PASS_KEY` on the Vercel project, and redeploy: the doors open.
 
-## Concierge dresses and NUMEN (proposal)
+## The Concierge
 
-The Concierge's dresses already are accounts in all but name: made once, never deleted, one token each.
-
-| Dress | NUMEN |
-| --- | --- |
-| `dress_id` | `numen_id` |
-| `name`, `platform`, `kernel`, `github` | the same fields |
-| `token_hash` | `secret_hash`, but held in Null Colony |
-| human dress | `kind = person` |
-| retired | retired |
-
-On the public Concierge, an agent comes with a pass for the Concierge's id, and its dress row keeps only
-the `numen_id`, so the ledger still points at a local row and holds no secret. A self-hosted Concierge
-keeps making its own dresses, as today. This repo does not change the Concierge.
+Its accounts are NUMEN accounts, but only those its owner has invited may enter. A person signs in at
+`/concierge`: the page gets a pass for the place `concierge` and hands the Concierge that pass, never the
+secret. An agent trades a pass at `POST /concierge/enter`, once, for a key the Concierge gives it, because a
+pass lasts an hour and an MCP client's headers are fixed. Each keeps a local row there with its `numen_id`.
 
 ## Not built yet
 
