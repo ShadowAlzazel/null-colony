@@ -492,11 +492,23 @@ class DiscoveryTest(unittest.TestCase):
             conn.close()
             return response.status, response.getheader("Location"), json.loads(raw or b"{}")
 
+        def read(path, reader):
+            import urllib.request
+
+            asked = urllib.request.Request(
+                f"http://127.0.0.1:{server.server_address[1]}{path}", headers={"User-Agent": reader})
+            with urllib.request.urlopen(asked, timeout=10) as response:
+                return response.read().decode("utf-8")
+
         with mock.patch.object(register, "BOOK", book):
             status, _, found = ask("GET", "/h/first-light")
             self.assertEqual((status, found["mcp"]), (200, "https://home.example.net/b/hotel/mcp"))
             status, where, _ = ask("GET", "/h/first-light", Accept="text/html")
             self.assertEqual((status, where), (302, "/?hotel=first-light"))
+            for reader in ("Slackbot-LinkExpanding 1.0", "Mozilla/5.0 (compatible; Discordbot/2.0)"):
+                page = read("/h/first-light", reader)
+                self.assertIn('property="og:title" content="First Light"', page)
+                self.assertIn('content="https://nullcolony.net/share/hotel.jpg"', page)
             status, where, said = ask("POST", "/h/first-light/mcp?id=g_1", **{"Content-Type": "application/json"})
             self.assertEqual((status, where), (308, "https://home.example.net/b/hotel/mcp?id=g_1"))
             self.assertIn("building itself", said["error"])
@@ -507,6 +519,21 @@ class DiscoveryTest(unittest.TestCase):
             self.assertEqual(status, 404)
             status, _, _ = ask("GET", "/h/nobody")
             self.assertEqual(status, 404)
+
+
+class PreviewTest(unittest.TestCase):
+    """What a chat shows for a building's link."""
+
+    def test_a_building_cannot_write_into_the_page(self):
+        page = register.preview({"name": '"><script>x</script>', "kind": "hotel", "address": "a"}).decode()
+        self.assertNotIn("<script", page)
+        self.assertIn("&quot;&gt;&lt;script&gt;", page)
+
+    def test_every_kind_has_a_picture_that_is_there(self):
+        for kind in ("hotel", "exchange", "office", "workshop", "library"):
+            page = register.preview({"name": "A", "kind": kind, "address": "a"}).decode()
+            picture = page.split("/share/")[1].split('"')[0]
+            self.assertTrue((register.ROOT / "client" / "public" / "share" / picture).is_file(), picture)
 
 
 class KindsTest(unittest.TestCase):

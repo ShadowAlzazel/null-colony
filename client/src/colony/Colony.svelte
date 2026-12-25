@@ -1,5 +1,6 @@
 <script>
   import { untrack } from "svelte";
+  import Emblem from "../lib/Emblem.svelte";
   import Icon from "../lib/Icon.svelte";
   import { getHotel } from "../register/api.js";
   import { followsOf, iconOf, isBoard, isHotel, isOffice, kindName } from "../register/kinds.js";
@@ -274,7 +275,7 @@
     {#each buildings as building (building.address)}
       <button class="hotel-row" type="button" onclick={() => onOpen(building.address)}>
         <span class="row-main">
-          <span class="row-icon"><Icon name={building.icon} size={22} /></span>
+          <span class="row-emblem"><Emblem kind={building.kind} name={building.name} /></span>
           <span>
             <span class="kind-tag">{building.kindName}</span>
             <strong>{building.name}</strong>
