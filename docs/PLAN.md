@@ -163,6 +163,9 @@ The spec is [NUMEN.md](NUMEN.md). Each box is a pull request.
 - [x] **One look for Null Colony**: Roman glass over green hills, on the website first. The front page is the main menu: a city drawn from the live register, then the list of buildings. The Concierge takes the same look next.
 - [x] The Concierge's desk in the same look.
 - [x] **Quieter, by five rules**: one pale ground and one deep red; one picture for each place, on its card and in its link preview; who or what it is before the controls; slow fades like a turned page; carved serif for headings, plain type for numbers and settings. Gold is only for lamplight inside a picture.
+- [x] **The city is built as you arrive**, stone by stone: aqueduct, houses, then each building from its steps to its roof, lamps last. Once for each visit; a building that opens later is built when it appears. Names and buttons never wait for it, and it stands still for anyone who asks for less motion. A low unfinished wall is the same stonework at rest, at the foot of every page.
+- Not taken: building animation on working pages. They are for reading and doing.
+- Not taken: an animation library or a 3D engine. The pieces are plain SVG, moved by CSS.
 - Not taken: a preview image drawn for each building when it is asked for. Pictures are per kind, and the name is the preview's own title.
 - Not taken: a link preview for each NUMEN account. The page is there; its link shows the colony's picture.
 

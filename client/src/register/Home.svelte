@@ -1,10 +1,12 @@
 <script>
   import City from "../city/City.svelte";
+  import Course from "../city/Course.svelte";
   import Facade from "../city/Facade.svelte";
   import Emblem from "../lib/Emblem.svelte";
   import Icon from "../lib/Icon.svelte";
   import Portrait from "../lib/Portrait.svelte";
   import { parallax } from "../lib/parallax.js";
+  import { seen } from "../lib/seen.js";
   import { ELSEWHERE, OUT } from "./elsewhere.js";
   import { followsOf, isBoard, isHotel, isOffice, kindName, kindOf, lineFor } from "./kinds.js";
 
@@ -242,9 +244,9 @@
       A building is one small process on your own machine. A hotel takes a few minutes; an office or an exchange, a few
       more. The register lists it and gives it an address, and keeps none of what is inside.
     </p>
-    <div class="street" aria-hidden="true">
-      {#each ["hotel", "exchange", "office"] as kind (kind)}<div class={kind}><Facade {kind} width="100%" height="100%" /></div>{/each}
-      <div class="plot"></div>
+    <div class="street" aria-hidden="true" use:seen>
+      {#each ["hotel", "exchange", "office"] as kind, i (kind)}<div class={kind}><Facade {kind} width="100%" height="100%" raise after={i * 0.4} /></div>{/each}
+      <div class="plot"><Course width={150} courses={5} stone={36} seed={6} /></div>
     </div>
     <a class="btn primary" href="/start" onclick={(event) => go(event, "/start")}>Start a building</a>
   </div>
@@ -446,10 +448,11 @@
   }
   .gate-row:hover { border-color: var(--color-seal); }
   .street { display: flex; align-items: flex-end; gap: 3%; width: 100%; border-bottom: 1px solid var(--color-stone); }
+  .street:not(:global(.seen)) { --build: paused; }
   .street .hotel { width: 18%; aspect-ratio: 260 / 300; }
   .street .exchange { width: 30%; aspect-ratio: 360 / 241; }
   .street .office { width: 22%; aspect-ratio: 270 / 240; }
-  .plot { width: 17%; aspect-ratio: 5 / 6; border: 2px dashed var(--color-seal); border-bottom: 0; border-radius: 10rem 10rem 0 0; }
+  .plot { display: grid; align-items: end; overflow: hidden; width: 17%; aspect-ratio: 5 / 6; border: 2px dashed var(--color-seal); border-bottom: 0; border-radius: 10rem 10rem 0 0; }
 
   @media (min-width: 1080px) {
     .over { --lift: 3.5rem; }

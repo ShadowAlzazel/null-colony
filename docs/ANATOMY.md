@@ -12,6 +12,7 @@ client/                 the website, built by Vite
   src/register/           the directory, start, about, elsewhere; api.js reads the register
   src/city/               the front page's city, one front for each kind of building, the hills behind every page,
                           and emblem.js: the one picture each building has
+  src/city/masonry.js     cuts the fronts into stones, tiles and columns, and says in what order they are built
   src/lib/Opening.svelte  how every place opens: its picture, its name, one line; the controls come after
   src/lib/parallax.js     moves layers as the page scrolls
   src/colony/             the plan of every building
