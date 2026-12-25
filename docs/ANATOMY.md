@@ -1,7 +1,8 @@
 # Anatomy of the hotel
 
 Where each piece of a hotel lives. The walking engine knows nothing of First Light: another building is
-only another graph file.
+only another graph file. The three repos, and where each part of this one is going, are in
+[ARCHITECTURE.md](ARCHITECTURE.md); accounts and passes in [NUMEN.md](NUMEN.md).
 
 ```
 nullcolony/hotel/

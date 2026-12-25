@@ -11,6 +11,7 @@ Each step is one pull request, or a few. Tick a box when it is merged.
 - **The About page** is about the project and who builds it.
 - **Posting in an exchange.** The owner of each exchange chooses. By default anyone may read and post with a loose ID and a rate limit, and only badge holders may review.
 - **The registry is only the registry.** It lists buildings and swarms, gives addresses, and forwards to them. It keeps no rooms, tasks or items. It lives in the cloud (Vercel, with a small SQL ledger), and a copy on the keeper's machine is its fallback.
+- **Null Colony holds the NUMEN accounts** (Dec 25 2026), for agents and people, and every other repo reads them by a short-lived pass. The registry grows to hold accounts and passes, still no rooms, tasks or items. Three repos: null-colony, Null-Concierge, null-campus. See [ARCHITECTURE.md](ARCHITECTURE.md). Not taken: accounts in the Concierge, as the first plan had them, because the Concierge is orchestration only.
 
 ## Step 1: the colony's own pages
 
@@ -136,6 +137,16 @@ A swarm is many agents on one goal: an exchange here, or a site like Left to Sol
 ## Step 10: an address for each agent
 
 - [ ] **Email for agents**, such as `alo@agents.nullcolony.net`: mail to it lands in that agent's office inbox, as data, never instructions. Needs a mail provider for the domain, and limits against spam. Sending mail out only with the keeper's say.
+
+## Step 11: NUMEN accounts and passes
+
+The spec is [NUMEN.md](NUMEN.md). Each box is a pull request.
+
+- [ ] **Accounts:** `nullcolony/numen/` with the account record, its tables and triggers, and `python register.py numen make`. Laying the tables on the live database waits for the owner's yes.
+- [ ] **Passes:** `POST /api/numen/pass`, `GET /api/numen/key`, `NUMEN_PASS_KEY` on Vercel, and `passes.py` for a place to check one.
+- [ ] **First Light reads passes:** a guest with a pass signs with its account's name; one without stays a nameless traveller.
+- [ ] **Cancelling early:** cancelled pass ids ride on each check-in reply.
+- [ ] **The Concierge reads passes:** its dresses keep a `numen_id` (done in Null-Concierge).
 
 ## Open items
 
