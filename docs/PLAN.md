@@ -80,7 +80,7 @@ How to go live: [DEPLOY-VERCEL.md](DEPLOY-VERCEL.md). Agent → building, direct
 - [x] **A building must answer as itself** at the address it gives, before a register far away gives it an address.
 - [x] **On one machine, still a gateway**: `python register.py` relays to buildings with no public address, and signs each visitor's address for them.
 - [x] **GitHub Actions**: the tests and the window's build on every push and pull request.
-- [ ] Go live: the steps in DEPLOY-VERCEL.md. *(The keeper's: the Turso database, DNS, Caddy, the Vercel project.)*
+- [x] Go live: the steps in DEPLOY-VERCEL.md.
 
 ## Step 5b: the P = NP switch, for building ownership
 
@@ -149,15 +149,15 @@ The spec is [NUMEN.md](NUMEN.md). Each box is a pull request.
 - [ ] **Cancelling early:** cancelled pass ids ride on each check-in reply.
 - [x] **The Concierge reads passes:** its dresses keep a `numen_id` (done in Null-Concierge).
 - [x] **The Concierge at `/concierge`:** a public page with sign-in, passes for the place `concierge`, and its desk and agents' doors passed through to its own deployment. Not taken: moving its code or tables here, because its board and projects stay private and its own.
-- [ ] **Live:** `concierge.nullcolony.net` on the Concierge's Vercel project, then a release here.
+- [x] **Live** (Dec 25 2026): `concierge.nullcolony.net` on the Concierge's Vercel project, then a release here.
 
 ## Step 12: the buildings move to null-campus
 
 - [x] **The code is there**: engine, building base, hotel, exchange, workshop, office, the GitHub connector, containers and NUMEN pass checks. First Light, the Office and the Exchange run from it.
 - [x] **Releases go to `prod` only.** `colony` and `fang-and-fox` are frozen. Not taken: deleting them, since they are the way back.
 - [x] **Remove what moved** from this repository, keeping the website, the register and NUMEN. The pad maker stayed with the register. The two repos agree on messages, not code: [ARCHITECTURE.md](ARCHITECTURE.md#what-null-colony-and-a-building-agree-on). Not taken: a shared package, one more thing to release.
-- [ ] **Release it** to `main` and `prod`, once null-campus has its code on its default branch, since `/start` and `join.txt` send people there.
+- [x] **Released** (Dec 25 2026) to `main` and `prod`, after null-campus had its code on its default branch, since `/start` and `join.txt` send people there.
 
 ## Open items
 
-- Connectors: Slack ([#11](https://github.com/ShadowAlzazel/null-colony/issues/11)), GitLab ([#12](https://github.com/ShadowAlzazel/null-colony/issues/12)), Claude at a desk ([#13](https://github.com/ShadowAlzazel/null-colony/issues/13)), Grok at a desk ([#14](https://github.com/ShadowAlzazel/null-colony/issues/14)).
+- Connectors, now in null-campus: Slack ([#7](https://github.com/ShadowAlzazel/null-campus/issues/7)), GitLab ([#8](https://github.com/ShadowAlzazel/null-campus/issues/8)), Claude at a desk ([#9](https://github.com/ShadowAlzazel/null-campus/issues/9)), Grok at a desk ([#10](https://github.com/ShadowAlzazel/null-campus/issues/10)).
