@@ -17,6 +17,7 @@ from urllib.parse import parse_qs, urlparse
 from nullcolony import data, pnp, relay
 from nullcolony.listen import BodyHandler, made_here
 from nullcolony.hotel.network import handle_hotel
+from nullcolony.hotel import graph
 from nullcolony.hotel.building import HOTEL, lobby_name
 from nullcolony.hotel.store import ColonyError, Store
 
@@ -44,6 +45,7 @@ STORE = Store(
     lobby_name=lobby_name(HOTEL.identity()["name"]),
     idle_seconds=float(os.environ.get("HOTEL_IDLE_MINUTES", "60")) * 60,
     seats_per_address=int(os.environ.get("HOTEL_SEATS_PER_ADDRESS", "3")),
+    plan=graph.load(data.path("graph.json")),
 )
 
 

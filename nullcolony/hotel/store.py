@@ -10,6 +10,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+from nullcolony.hotel.graph import ON, Graph
 from nullcolony.hotel.model import CLIENTS, DOORS, Colony, Floor, Handoff, Note, Seat, clip, now, slugify
 
 MAX_SEATS = 12
@@ -52,6 +53,16 @@ def _stamp(value) -> float:
         return 0.0
 
 
+def _progress(walk: dict, moment: float) -> tuple[int, float]:
+    """Which leg of a walk a guest is on, and how many seconds into it."""
+    spent = max(0.0, moment - walk["started"])
+    for index, leg in enumerate(walk["legs"]):
+        if spent < leg[2] or index == len(walk["legs"]) - 1:
+            return index, min(spent, leg[2])
+        spent -= leg[2]
+    return 0, 0.0
+
+
 class ColonyError(Exception):
     def __init__(self, message: str, status: int = 400):
         super().__init__(message)
@@ -65,8 +76,14 @@ class Store:
         lobby_name: str = "Lobby",
         idle_seconds: float = IDLE_SECONDS,
         seats_per_address: int = SEATS_PER_ADDRESS,
+        plan: dict | None = None,
+        clock=time.time,
+        sleep=time.sleep,
     ):
         self.path = path
+        # The graph file. Without one, rooms have no distance and go arrives at once.
+        self.plan = plan
+        self.clock, self.sleep = clock, sleep
         # A seat held by an ID that has called nothing for this long is freed. 0 keeps seats forever.
         self.idle_seconds = idle_seconds
         # One address holds at most this many seats. A newcomer past that frees the address's quietest.
@@ -81,6 +98,8 @@ class Store:
         self.ids: dict[str, dict] = {}
         self.sessions: dict[str, tuple[str, str]] = {}
         self.waiters: dict[str, tuple[str, str]] = {}
+        # walks: who is on their way, as {to, name, legs, started}. They hold no seat until they arrive.
+        self.walks: dict[str, dict] = {}
         if path and path.exists():
             self._load(path)
         if self._ensure():
@@ -128,6 +147,7 @@ class Store:
                 colony = self.colonies.get(colony_id)
                 if colony and any(seat.id == seat_id for seat in getattr(colony, held)):
                     table[key] = (colony_id, seat_id)
+        self.walks = {key: walk for key, walk in (kept.get("walking") or {}).items() if walk.get("to") in self.colonies}
 
     def _save(self) -> None:
         if not self.path:
@@ -139,6 +159,7 @@ class Store:
                 "ids": self.ids,
                 "seats": {key: list(value) for key, value in self.sessions.items()},
                 "waiting": {key: list(value) for key, value in self.waiters.items()},
+                "walking": self.walks,
             },
         }
         # public() is the on-disk shape too.
@@ -254,7 +275,7 @@ class Store:
 
     def snapshot(self) -> dict:
         with self._lock:
-            if self._ensure() | self._sweep():
+            if self._ensure() | self._settle() | self._sweep():
                 self._save()
             return {
                 "floors": self._tree(outside=True),
@@ -264,7 +285,7 @@ class Store:
 
     def keeper(self) -> dict:
         with self._lock:
-            if self._ensure() | self._sweep():
+            if self._ensure() | self._settle() | self._sweep():
                 self._save()
             return {"floors": self._tree(outside=False), "guests": self._guests(outside=False)}
 
@@ -456,38 +477,42 @@ class Store:
             raise ColonyError("A guest needs a name.")
         client = clip(client, 32) or "other"
         with self._lock:
-            colony = self.get(colony_id)
-            self._promote(colony)
-            issued = session_id or self.new_id()
-            record = self.ids.setdefault(issued, {"name": name, "since": now()})
-            record["active"] = time.time()
-            if address:
-                record["from"] = address
-            bound = self.sessions.get(issued)
-            if bound and bound[0] == colony_id:
-                seat = next((item for item in colony.seats if item.id == bound[1]), None)
-                if seat:
-                    return "seat", seat, issued
-            waited = self.waiters.get(issued)
-            if waited and waited[0] == colony_id:
-                for index, person in enumerate(colony.waiting):
-                    if person.id == waited[1]:
-                        return "wait", index + 1, issued
-            self._make_room_for(issued, record.get("from"))
-            limit = min(MAX_SEATS, colony.capacity)
-            if len(colony.seats) >= limit or colony.waiting:
-                if len(colony.waiting) >= 24:
-                    raise ColonyError("The lobby is full.")
-                person = Seat(id=self._id("s"), name=name, client=client, via="lobby", arrived_at=now())
-                colony.waiting.append(person)
-                self.waiters[issued] = (colony_id, person.id)
-                self._save()
-                return "wait", len(colony.waiting), issued
-            guest = Seat(id=self._id("s"), name=name, client=client, via="endpoint", arrived_at=now())
-            colony.seats.append(guest)
-            self.sessions[issued] = (colony_id, guest.id)
+            self.walks.pop(session_id or "", None)
+            return self._arrive(colony_id, name, client, session_id, address)
+
+    def _arrive(self, colony_id, name, client, session_id, address=None) -> tuple[str, Seat | int, str | None]:
+        colony = self.get(colony_id)
+        self._promote(colony)
+        issued = session_id or self.new_id()
+        record = self.ids.setdefault(issued, {"name": name, "since": now()})
+        record["active"] = time.time()
+        if address:
+            record["from"] = address
+        bound = self.sessions.get(issued)
+        if bound and bound[0] == colony_id:
+            seat = next((item for item in colony.seats if item.id == bound[1]), None)
+            if seat:
+                return "seat", seat, issued
+        waited = self.waiters.get(issued)
+        if waited and waited[0] == colony_id:
+            for index, person in enumerate(colony.waiting):
+                if person.id == waited[1]:
+                    return "wait", index + 1, issued
+        self._make_room_for(issued, record.get("from"))
+        limit = min(MAX_SEATS, colony.capacity)
+        if len(colony.seats) >= limit or colony.waiting:
+            if len(colony.waiting) >= 24:
+                raise ColonyError("The lobby is full.")
+            person = Seat(id=self._id("s"), name=name, client=client, via="lobby", arrived_at=now())
+            colony.waiting.append(person)
+            self.waiters[issued] = (colony_id, person.id)
             self._save()
-            return "seat", guest, issued
+            return "wait", len(colony.waiting), issued
+        guest = Seat(id=self._id("s"), name=name, client=client, via="endpoint", arrived_at=now())
+        colony.seats.append(guest)
+        self.sessions[issued] = (colony_id, guest.id)
+        self._save()
+        return "seat", guest, issued
 
     def clear_seat(self, colony_id: str, seat_id: str) -> Colony:
         with self._lock:
@@ -530,6 +555,7 @@ class Store:
             self._save()
 
     def _leave(self, session_id: str) -> None:
+        self.walks.pop(session_id, None)
         bound = self.sessions.pop(session_id, None)
         if bound and bound[0] in self.colonies:
             colony = self.colonies[bound[0]]
@@ -546,7 +572,7 @@ class Store:
             return
         held = [
             key
-            for key in {*self.sessions, *self.waiters}
+            for key in {*self.sessions, *self.waiters, *self.walks}
             if key != hotel_id and self.ids.get(key, {}).get("from") == address
         ]
         held.sort(key=lambda key: self.ids[key].get("active", 0))
@@ -577,7 +603,7 @@ class Store:
 
     def sweep(self, moment: float | None = None) -> None:
         with self._lock:
-            if self._sweep(moment):
+            if self._settle() | self._sweep(moment):
                 self._save()
 
     def _sweep(self, moment: float | None = None) -> bool:
@@ -616,16 +642,26 @@ class Store:
                 return []
             seen = record.setdefault("seen", {})
             ids = [line.id for line in colony.chat]
-            start = ids.index(seen[room_id]) + 1 if seen.get(room_id) in ids else 0
-            fresh = [
-                line
-                for line in colony.chat[start:]
-                if line.by != name and (not line.to or line.to == name)
-            ]
+            fresh = self._fresh(record, colony, name)
             if seen.get(room_id) != ids[-1]:
                 seen[room_id] = ids[-1]
                 self._save()
             return [line.shown() for line in fresh[-limit:]]
+
+    def _fresh(self, record: dict, colony: Colony, name: str) -> list[Note]:
+        seen = record.get("seen", {}).get(colony.id)
+        ids = [line.id for line in colony.chat]
+        start = ids.index(seen) + 1 if seen in ids else 0
+        return [line for line in colony.chat[start:] if line.by != name and (not line.to or line.to == name)]
+
+    def has_unread(self, hotel_id: str, room_id: str, name: str) -> bool:
+        """Is there chat this guest has not seen? Marks nothing."""
+        with self._lock:
+            record = self.ids.get(hotel_id)
+            colony = self.colonies.get(room_id)
+            if record is None or colony is None or not colony.doors.get("chat"):
+                return False
+            return bool(self._fresh(record, colony, name))
 
     def since(self, hotel_id: str, room_id: str, name: str) -> dict:
         """The notes and the handoff this guest has not seen in this room, then marked seen.
@@ -691,6 +727,95 @@ class Store:
         if matches:
             raise ColonyError("More than one room has that name. Use its id from floors.")
         raise ColonyError("No room by that name. Call floors to see the rooms.", 404)
+
+    def _graph(self) -> Graph:
+        lobby = self._lobby_colony()
+        rooms = [(colony.id, colony.name, colony.slug, self._level(colony), colony is lobby) for colony in self.colonies.values()]
+        return Graph(self.plan or {}, rooms)
+
+    def _level(self, colony: Colony) -> int:
+        floor = self.floors.get(colony.floor_id)
+        return floor.level if floor else 1
+
+    def level_of(self, room_id: str) -> int:
+        with self._lock:
+            return self._level(self.get(room_id))
+
+    def distances(self, room_id: str) -> dict[str, int]:
+        """Walk seconds from a room to every other room. All zero without a graph file."""
+        with self._lock:
+            graph = self._graph()
+            reached = graph.distances(graph.node_of[room_id])
+            return reached if self.plan is not None else {key: 0 for key in reached}
+
+    def walk_to(self, hotel_id: str, target_id: str) -> dict:
+        """Set off for a room along the shortest walk. Without a graph file, or with nowhere to walk, arrive at once."""
+        with self._lock:
+            target = self.get(target_id)
+            graph = self._graph()
+            moment = self.clock()
+            walk = self.walks.get(hotel_id)
+            if walk:
+                if walk["to"] == target_id:
+                    return {"arrived": False, **self._shown(walk, moment)}
+                index, into = _progress(walk, moment)
+                leg = walk["legs"][index]
+                legs, started, name = [leg, *graph.route(leg[1], graph.node_of[target_id])], moment - into, walk["name"]
+            else:
+                bound = self.sessions.get(hotel_id) or self.waiters.get(hotel_id)
+                if not bound:
+                    raise ColonyError("You have not entered the hotel. Call initialize first, or pass your hotel ID.")
+                colony = self.colonies[bound[0]]
+                seat = next(item for item in [*colony.seats, *colony.waiting] if item.id == bound[1])
+                legs, started, name = graph.route(graph.node_of[colony.id], graph.node_of[target_id]), moment, seat.name
+            self._leave(hotel_id)
+            if self.plan is None or not legs:
+                kind, held, _issued = self._arrive(target.id, name, name, hotel_id)
+                self._save()
+                return {"arrived": True, "kind": kind, "held": held}
+            walk = {"to": target.id, "name": name, "legs": legs, "started": started}
+            self.walks[hotel_id] = walk
+            self._save()
+            return {"arrived": False, **self._shown(walk, moment)}
+
+    def walking(self, hotel_id: str | None) -> dict | None:
+        """Where a guest on their way is, or None."""
+        with self._lock:
+            walk = self.walks.get(hotel_id or "")
+            return self._shown(walk, self.clock()) if walk else None
+
+    def _shown(self, walk: dict, moment: float) -> dict:
+        index, into = _progress(walk, moment)
+        leg = walk["legs"][index]
+        left = sum(item[2] for item in walk["legs"]) - (moment - walk["started"])
+        return {
+            "to": self.colonies[walk["to"]].name,
+            "to_id": walk["to"],
+            "seconds": max(1, round(left)),
+            "total": sum(item[2] for item in walk["legs"]),
+            "on": ON.get(leg[3], "on the way"),
+        }
+
+    def _settle(self) -> bool:
+        """Everyone whose walk is over arrives: a seat if there is one, the line if not."""
+        moment = self.clock()
+        done = [key for key, walk in self.walks.items() if walk["started"] + sum(leg[2] for leg in walk["legs"]) <= moment]
+        for key in done:
+            walk = self.walks.pop(key)
+            target = walk["to"] if walk["to"] in self.colonies else self._lobby_colony().id
+            kind, held, _issued = self._arrive(target, walk["name"], walk["name"], key)
+            self.ids[key]["arrived"] = {"room": self.colonies[target].name, "room_id": target,
+                                        "seated": kind == "seat", "place": held if kind == "wait" else None}
+        return bool(done)
+
+    def arrival(self, hotel_id: str | None) -> dict | None:
+        """The arrival this guest has not been told of yet, once."""
+        with self._lock:
+            record = self.ids.get(hotel_id or "")
+            news = record.pop("arrived", None) if record else None
+            if news:
+                self._save()
+            return news
 
     def is_waiting(self, session_id: str | None, colony_id: str) -> bool:
         if not session_id:
