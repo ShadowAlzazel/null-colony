@@ -1,4 +1,5 @@
 <script>
+  import Course from "../city/Course.svelte";
   import Icon from "../lib/Icon.svelte";
   import { roman } from "../lib/roman.js";
   import { REPO } from "./site.js";
@@ -13,6 +14,7 @@
   }
 </script>
 
+<div class="low-wall"><Course /></div>
 <footer class="colophon">
   <div class="colophon-inner">
   <div class="colophon-mark">
@@ -31,3 +33,8 @@
   </nav>
   </div>
 </footer>
+
+<style>
+  .low-wall { height: 3rem; overflow: hidden; display: grid; align-items: end; }
+  .low-wall :global(svg) { width: 100%; height: 3rem; }
+</style>

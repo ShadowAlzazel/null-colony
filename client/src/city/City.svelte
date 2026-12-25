@@ -1,6 +1,12 @@
+<script module>
+  // What has been built since the page was loaded: coming back to it, the city is already standing.
+  const built = new Set();
+</script>
+
 <script>
   // The front page's picture: the buildings standing in the colony right now, before an aqueduct and a low
   // sun, each under its own nameplate. One figure on the road for each agent here, up to seven.
+  import { onDestroy } from "svelte";
   import { kindName, kindOf } from "../register/kinds.js";
   import Facade from "./Facade.svelte";
   import { FACADES, facadeOf } from "./facades.js";
@@ -25,6 +31,11 @@
     });
   });
 
+  // The country is built first, then each building in turn; one that opens later is built when it appears.
+  const first = !built.has("city");
+  const raised = (entry) => !built.has(entry.id);
+  onDestroy(() => ["city", ...standing.map((item) => item.entry.id)].forEach((id) => built.add(id)));
+
   const far = houses({ count: 24, from: -20, to: 1420, ground: (x) => 548 - 46 * Math.exp(-(((x - 700) / 420) ** 2)), scale: 0.8, seed: 11 });
   const near = houses({ count: 13, from: -30, to: 530, ground: () => 606, scale: 1.05, seed: 5 });
   const cypresses = [[60, 430, 120], [96, 452, 96], [520, 410, 130], [572, 410, 208], [1408, 440, 176]];
@@ -32,26 +43,26 @@
   const wall = aqueduct(W, 352, 520);
 </script>
 
-{#snippet town(list, layer)}
+{#snippet town(list, layer, from)}
   {#each list as house, i (i)}
-    <g class="{layer} tone-{house.tone}">
-      <path class="wall" d={house.wall} />
-      <path class="side" d={house.side} />
-      <path class="roof" d={house.roof} />
-      <path class="eave" d={house.eave} />
-      <path class="window" class:lit={house.lit} d={house.windows} />
+    <g class="{layer} tone-{house.tone}" style:--at="{(from + house.x / 900).toFixed(2)}s">
+      <path class="wall rise" d={house.wall} />
+      <path class="side rise" d={house.side} />
+      <path class="roof set" d={house.roof} />
+      <path class="eave set" d={house.eave} />
+      <path class="window light" class:lit={house.lit} d={house.windows} />
     </g>
   {/each}
 {/snippet}
 
-<div class="city" use:parallax={{ from: "top", lean: 60 }}>
+<div class="city" class:raise={first} use:parallax={{ from: "top", lean: 60 }}>
   <svg class="layer deep" data-depth="0.42" viewBox="0 0 {W} {H}" aria-hidden="true" focusable="false">
     <defs>
       <linearGradient id="city-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fcf8ee" /><stop offset="0.6" stop-color="#f3e6cd" /><stop offset="1" stop-color="#e4d3b0" /></linearGradient>
       <radialGradient id="city-glow"><stop offset="0.3" stop-color="#fff4dc" stop-opacity="0.9" /><stop offset="0.65" stop-color="#fbe6c2" stop-opacity="0.4" /><stop offset="1" stop-color="#fbe6c2" stop-opacity="0" /></radialGradient>
       <radialGradient id="city-sun" cx="0.38" cy="0.26" r="0.85"><stop offset="0" stop-color="#c2402f" /><stop offset="0.45" stop-color="#93231d" /><stop offset="1" stop-color="#631310" /></radialGradient>
       <linearGradient id="city-gleam" x1="0" y1="0" x2="0.5" y2="1"><stop offset="0" stop-color="#fff1d6" stop-opacity="0.22" /><stop offset="0.6" stop-color="#fff1d6" stop-opacity="0" /></linearGradient>
-      <linearGradient id="city-aqueduct" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e9dcbd" /><stop offset="1" stop-color="#c9b48b" /></linearGradient>
+      <linearGradient id="city-aqueduct" gradientUnits="userSpaceOnUse" x1="0" y1="352" x2="0" y2="520"><stop offset="0" stop-color="#e9dcbd" /><stop offset="1" stop-color="#c9b48b" /></linearGradient>
       <linearGradient id="city-hill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d3c9a3" /><stop offset="1" stop-color="#a5a37a" /></linearGradient>
       <linearGradient id="city-green" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e0d6b8" /><stop offset="1" stop-color="#d8ccab" /></linearGradient>
       <linearGradient id="city-plain" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#bdb78a" /><stop offset="1" stop-color="#83865c" /></linearGradient>
@@ -74,27 +85,32 @@
   </svg>
   <svg class="layer deep" data-depth="0.26" viewBox="0 0 {W} {H}" aria-hidden="true" focusable="false">
     <path d="M0 392C140 300 260 330 400 352 520 372 600 420 760 432 960 440 1100 420 1180 372 1290 306 1380 318 1440 300V640H0Z" fill="url(#city-green)" />
-    <path d={wall} fill="url(#city-aqueduct)" fill-rule="evenodd" />
-    <path d="M-20 346H1460V354H-20ZM-20 406H1460V411H-20Z" fill="#fbf3df" />
+    {#each [wall.low, wall.high] as tier, t (t)}
+      {#each tier as bay, i (i)}
+        <path class="set" d={bay} fill="url(#city-aqueduct)" fill-rule="evenodd" style:--at="{(0.2 + t * 0.7 + i * 0.09).toFixed(2)}s" />
+      {/each}
+    {/each}
+    <path class="run" d="M-20 406H1460V411H-20Z" fill="#fbf3df" style:--at="0.9s" />
+    <path class="run" d="M-20 346H1460V354H-20Z" fill="#fbf3df" style:--at="1.5s" />
   </svg>
   <svg class="layer deep" data-depth="0.12" viewBox="0 0 {W} {H}" aria-hidden="true" focusable="false">
     <path d="M0 520C300 508 420 470 720 470 1000 470 1200 500 1440 492V720H0Z" fill="url(#city-hill)" />
-    {@render town(far, "far")}
+    {@render town(far, "far", 0.3)}
     <rect y="430" width={W} height="170" fill="url(#city-haze)" />
   </svg>
   <svg class="layer" viewBox="0 0 {W} {H}" aria-hidden="true" focusable="false">
-    {@render town(near, "near")}
+    {@render town(near, "near", 0.6)}
     <path d="M0 612C240 596 480 610 760 604 1040 598 1240 606 1440 600V720H0Z" fill="url(#city-plain)" />
     <path d="M640 616C900 612 1180 612 1400 616 1200 640 900 640 760 720H250C400 660 560 640 640 616Z" fill="url(#city-road)" />
     {#each cypresses as [x, y, h] (x)}
       <path transform="translate({x} {y}) scale({h / 160})" d="M20 0C32 40 38 90 32 132 30 142 24 143 23 143V160H18V143C12 143 9 140 8 132 2 90 8 40 20 0Z" fill="url(#city-leaf)" />
     {/each}
-    {#each standing as item (item.entry.id)}
-      <path d="M{item.x} {GROUND - 2}h{item.width}l-46 20H{item.x - 70}Z" fill="#5a3518" opacity="0.4" />
-      <Facade kind={item.kind} x={item.x} y={GROUND - item.height} width={item.width} height={item.height} />
+    {#each standing as item, i (item.entry.id)}
+      <path class="shadow" class:raised={raised(item.entry)} d="M{item.x} {GROUND - 2}h{item.width}l-46 20H{item.x - 70}Z" fill="#5a3518" />
+      <Facade kind={item.kind} x={item.x} y={GROUND - item.height} width={item.width} height={item.height} raise={raised(item.entry)} after={0.5 + i * 0.7} />
     {/each}
     {#each walkers.slice(0, Math.min(agents, walkers.length)) as [x, y, scale, robe], i (i)}
-      <g class="walker {robe}" transform="translate({x} {y}) scale({scale})">
+      <g class="walker {robe}" transform="translate({x} {y}) scale({scale})" style:--at="{(2.4 + i * 0.35).toFixed(2)}s">
         <ellipse cx="4" cy="1" rx="20" ry="4" />
         <path class="robe" d="M-9 0C-12-22-9-38-3-44-5-55 11-58 11-46 17-36 19-18 18 0Z" />
         <path class="fold" d="M6-46C12-44 20-22 18 0H6C10-16 10-34 6-46Z" />
@@ -164,6 +180,24 @@
   .ink .robe { fill: #4a3a30; }
   .fold { fill: #1d1611; opacity: 0.4; }
   .staff { fill: none; stroke: #5b4836; stroke-width: 2.4; }
+
+  .shadow { opacity: 0.4; }
+
+  /* The building of it. The pieces inside a front keep their own time. */
+  .raise :is(.rise, .run, .walker) { animation: 700ms cubic-bezier(0.22, 0.61, 0.36, 1) var(--at) backwards; }
+  .raise .rise { transform-box: fill-box; transform-origin: 50% 100%; animation-name: rise; }
+  .raise .run { transform-box: fill-box; transform-origin: 0 50%; animation-name: run; animation-duration: 1800ms; }
+  .raise .walker { animation-name: arrive; }
+  .raise .far, .raise .near { --later: 420ms; }
+  .shadow.raised { animation: arrive 3s ease 0.6s backwards; }
+
+  @keyframes rise { from { transform: scaleY(0); } }
+  @keyframes run { from { transform: scaleX(0); } }
+  @keyframes arrive { from { opacity: 0; } }
+
+  @media (prefers-reduced-motion: reduce) {
+    .raise :is(.rise, .run, .walker), .shadow.raised { animation: none; }
+  }
 
   .plate-at {
     position: absolute;
