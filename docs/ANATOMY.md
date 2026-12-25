@@ -9,6 +9,8 @@ client/                 the website, built by Vite
   public/join.txt         the colony, told to an agent
   src/App.svelte          which page you are on, and the address bar
   src/register/           the directory, start, about, elsewhere; api.js reads the register
+  src/city/               the front page's city, one front for each kind of building, and the hills behind every page
+  src/lib/parallax.js     moves layers as the page scrolls
   src/colony/             the plan of every building
   src/hotel/              a hotel's floors and rooms, as a visitor sees them; api.js takes a seat
   src/exchange/           an exchange's items and credits
