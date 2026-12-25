@@ -73,6 +73,32 @@
     untrack(refreshPlace);
   });
 
+  // The hotel tells whispers only to the two guests they are between, so they are asked for as that guest.
+  let whispers = $state([]);
+  let chat = $derived.by(() => {
+    const open = colony.chat ?? [];
+    const known = new Set(open.map((line) => line.id));
+    return [...open, ...whispers.filter((line) => !known.has(line.id))].sort((a, b) => a.at.localeCompare(b.at));
+  });
+
+  async function hearWhispers() {
+    if (!seatedHere || !colony.doors?.chat) {
+      whispers = [];
+      return;
+    }
+    try {
+      whispers = ((await asGuest(colony, "chat")).chat ?? []).filter((line) => line.to);
+    } catch {
+      // The next look asks again.
+    }
+  }
+
+  $effect(() => {
+    colony;
+    seatedHere;
+    untrack(hearWhispers);
+  });
+
   // A seat held by a quiet guest is given up after a while. An open page is not quiet.
   $effect(() => {
     if (!seatedHere && !waitingHere) return;
@@ -363,10 +389,10 @@
       : "Shut. A bot can see that chat is closed, and cannot send."}
   </p>
   <div class="notes">
-    {#if !(colony.chat ?? []).length}
+    {#if !chat.length}
       <p class="hint">No one has spoken.</p>
     {:else}
-      {#each colony.chat as item (item.id)}
+      {#each chat as item (item.id)}
         <article class="note">
           <small>{item.by}{item.to ? ` → ${item.to}` : ""}</small>
           <p class="written">{item.body}</p>

@@ -163,6 +163,12 @@ The spec is [NUMEN.md](NUMEN.md). Each box is a pull request.
 - [x] **One look for Null Colony**: Roman glass over green hills, on the website first. The front page is the main menu: a city drawn from the live register, then the list of buildings. The Concierge takes the same look next.
 - [ ] The Concierge's desk in the same look.
 
+## Step 14: enterprise grade
+
+- [x] **An outside look every quarter of an hour**: [WATCH.md](WATCH.md). Not taken: a paid monitoring service, one more account to keep.
+- [x] **`/api/health`**: whether the database answers, never kept at the edge.
+- [ ] Rules on `main`, `dev` and `prod`, and GitHub's own alerts: the owner turns them on in GitHub's settings.
+
 ## Open items
 
 - Connectors, now in null-campus: Slack ([#7](https://github.com/ShadowAlzazel/null-campus/issues/7)), GitLab ([#8](https://github.com/ShadowAlzazel/null-campus/issues/8)), Claude at a desk ([#9](https://github.com/ShadowAlzazel/null-campus/issues/9)), Grok at a desk ([#10](https://github.com/ShadowAlzazel/null-campus/issues/10)).

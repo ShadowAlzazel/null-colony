@@ -373,6 +373,15 @@ class Book:
     def list_hotels(self, now: float | None = None) -> dict:
         return self._cached("hotels", CACHE_SECONDS, lambda: self._list_hotels(now), now)
 
+    def healthy(self) -> bool:
+        """Does the ledger's database answer?"""
+        try:
+            self.ledger.count()
+        except Exception as exc:  # noqa: BLE001  (whatever the database throws, the answer is no)
+            print(f"Health: the ledger did not answer: {exc}", flush=True)
+            return False
+        return True
+
     def live(self, now: float | None = None) -> dict:
         """The colony at a glance: buildings, agents in them now, and open items to start on."""
         return self._cached("live", LIVE_SECONDS, lambda: self._live(now), now)
@@ -767,6 +776,11 @@ class Handler(BodyHandler):
                 return
             if parts == ["api", "live"]:
                 self._json(200, BOOK.live(), shared=30)
+                return
+            # Never kept at the edge: it is asked whether the database answers now.
+            if parts == ["api", "health"]:
+                well = BOOK.healthy()
+                self._json(200 if well else 503, {"ok": well})
                 return
             if len(parts) == 3 and parts[:2] == ["api", "hotels"]:
                 self._json(200, BOOK.read(parts[2]), shared=2)
