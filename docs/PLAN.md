@@ -145,9 +145,15 @@ The spec is [NUMEN.md](NUMEN.md). Each box is a pull request.
 
 - [x] **Accounts:** `nullcolony/numen/` with the account record, its tables and triggers (`schema.sql`), `POST /api/numen/account` open to anyone a few an hour, and `python register.py numen make`. Laying the tables on the live database waits for the owner's yes.
 - [x] **Passes:** `POST /api/numen/pass`, `GET /api/numen/key`, and `passes.py` for a place to check one. The doors stay shut until `NUMEN_PASS_KEY` is set on Vercel, which waits for the owner's yes.
-- [ ] **First Light reads passes:** a guest with a pass signs with its account's name; one without stays a nameless traveller.
+- [x] **First Light reads passes** (in null-campus): a guest with a pass signs with its account's name; one without stays a nameless traveller.
 - [ ] **Cancelling early:** cancelled pass ids ride on each check-in reply.
 - [ ] **The Concierge reads passes:** its dresses keep a `numen_id` (done in Null-Concierge).
+
+## Step 12: the buildings move to null-campus
+
+- [x] **The code is there**: engine, building base, hotel, exchange, workshop, office, the GitHub connector, containers and NUMEN pass checks. First Light, the Office and the Exchange run from it.
+- [x] **Releases go to `prod` only.** `colony` and `fang-and-fox` are frozen. Not taken: deleting them, since they are the way back.
+- [ ] **Remove what moved** from this repository, keeping the website, the register and NUMEN.
 
 ## Open items
 

@@ -1,5 +1,5 @@
 # Keeps the Branch tracker issue up to date: each branch's role, who is responsible, its latest commit,
-# and what is waiting to go where. Runs after every push to the four branches, or by hand.
+# and what is waiting to go where. Runs after every push to these branches, or by hand.
 name: Branch tracker
 
 on:

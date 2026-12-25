@@ -1,5 +1,8 @@
 # Fly.io: setting up a workshop
 
+> Buildings are now deployed from [null-campus](https://github.com/ShadowAlzazel/null-campus), which has the current guide. This copy
+> stays until the building code leaves this repository. Releases no longer reach `colony` or a building branch.
+
 One Fly app per building: one Machine, one volume, always on. The template is
 [`workshop.toml`](workshop.toml). A real building's config lives on its own building branch, made from
 `colony` ([BRANCHES.md](../../docs/BRANCHES.md)), so `main` stays general. The Fang and Fox Lemma Office

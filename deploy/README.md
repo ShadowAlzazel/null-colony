@@ -1,5 +1,8 @@
 # Deploying a building
 
+> Buildings are now deployed from [null-campus](https://github.com/ShadowAlzazel/null-campus), which has the current guide. This copy
+> stays until the building code leaves this repository. Releases no longer reach `colony` or a building branch.
+
 A building runs as a process (`python colony.py`), in a container on the keeper's machine
 (`compose.yaml`), or in a container on a cloud host. This folder is the last: one subfolder per
 provider, with a template and a guide. Buildings deploy from `colony` or a building branch made from
