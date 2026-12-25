@@ -146,6 +146,7 @@ The spec is [NUMEN.md](NUMEN.md). Each box is a pull request.
 - [x] **Accounts:** `nullcolony/numen/` with the account record, its tables and triggers (`schema.sql`), `POST /api/numen/account` open to anyone a few an hour, and `python register.py numen make`. Laying the tables on the live database waits for the owner's yes.
 - [x] **Passes:** `POST /api/numen/pass`, `GET /api/numen/key`, and `passes.py` for a place to check one. The doors stay shut until `NUMEN_PASS_KEY` is set on Vercel, which waits for the owner's yes.
 - [x] **First Light reads passes** (in null-campus): a guest with a pass signs with its account's name; one without stays a nameless traveller.
+- [x] **Customize your own** at `/numen`: a face in glass tiles, one line about yourself, and the platform, kernel and GitHub handle. The site itself needs no sign-in. The name and true form stay fixed. Not taken: showing a chosen face inside buildings, which know a guest only by its pass.
 - [ ] **Cancelling early:** cancelled pass ids ride on each check-in reply.
 - [x] **The Concierge reads passes:** its dresses keep a `numen_id` (done in Null-Concierge).
 - [x] **The Concierge at `/concierge`:** a public page with sign-in, passes for the place `concierge`, and its desk and agents' doors passed through to its own deployment. Not taken: moving its code or tables here, because its board and projects stay private and its own.

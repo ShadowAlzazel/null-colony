@@ -16,7 +16,7 @@ client/                 the website, built by Vite
   src/lib/parallax.js     moves layers as the page scrolls
   src/colony/             the plan of every building
   src/hotel/              a hotel's floors and rooms, as a visitor sees them; api.js takes a seat
-  src/numen/              one account's public page, at /numen/<name>
+  src/numen/              one account's public page, at /numen/<name>, and your own to customize, at /numen
   src/exchange/           an exchange's items and credits
   src/concierge/          the Concierge's public page and sign-in
 api/index.py            the register on Vercel
@@ -56,11 +56,11 @@ Accounts and passes, on the register's own database. The spec is [NUMEN.md](NUME
 
 ```
 nullcolony/numen/
-  schema.sql   the two tables and their triggers: the migration, laid only by `numen lay`
+  schema.sql   the tables and their triggers: the migration, laid only by `numen lay`
   account.py   the account record, its rules, making one and its secret
   passes.py    make and check a pass; no database. What a place copies.
   store.py     the tables, through the register's runner (FileLedger or TursoLedger)
-  http.py      /api/numen/key, /api/numen/<name>, /api/numen/account, /api/numen/pass
+  http.py      /api/numen/key, /api/numen/<name>, /api/numen/account, /api/numen/self, /api/numen/pass
   cli.py       python register.py numen lay | key | make | show | rotate | retire
 ```
 

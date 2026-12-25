@@ -756,6 +756,14 @@ span.latch {
   font: 500 1.05rem/1 var(--font-ui);
 }
 
+.nav-self span {
+  max-width: 10rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.4;
+}
+
 .site-links a:hover {
   color: var(--color-ink);
 }
