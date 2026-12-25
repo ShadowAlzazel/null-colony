@@ -165,6 +165,23 @@ main > * {
   }
 }
 
+/* Anything built of pieces, each let down into its place. A piece says when, in --at. */
+.raise :is(.set, .light) {
+  animation: set 620ms cubic-bezier(0.22, 0.61, 0.36, 1) calc(var(--at, 0s) + var(--later, 0s)) backwards;
+  animation-play-state: var(--build, running);
+}
+
+.raise .light { animation-name: light; animation-duration: 1100ms; }
+
+@keyframes set {
+  from {
+    opacity: 0;
+    transform: translateY(-26px);
+  }
+}
+
+@keyframes light { from { opacity: 0; } }
+
 .mark {
   font-family: var(--font-black);
   font-size: 1.7rem;
@@ -513,7 +530,8 @@ textarea {
     transition: none !important;
   }
 
-  main > * {
+  main > *,
+  .raise :is(.set, .light) {
     animation: none;
   }
 }
