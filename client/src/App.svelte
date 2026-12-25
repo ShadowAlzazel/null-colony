@@ -5,6 +5,7 @@
   import Lobby from "./hotel/Lobby.svelte";
   import About from "./register/About.svelte";
   import Colony from "./colony/Colony.svelte";
+  import Vista from "./city/Vista.svelte";
   import Concierge from "./concierge/Concierge.svelte";
   import Exchange from "./exchange/Exchange.svelte";
   import Elsewhere from "./register/Elsewhere.svelte";
@@ -14,6 +15,7 @@
   import Colophon from "./register/Colophon.svelte";
   import SiteNav from "./register/SiteNav.svelte";
   import Start from "./register/Start.svelte";
+  import { parallax } from "./lib/parallax.js";
   import { enterHotelRoom, getHotel, getHotels, getLive, heldKeys, onFallback } from "./register/api.js";
 
   const PAGES = ["/", "/colony", "/start", "/about", "/elsewhere", "/concierge"];
@@ -36,6 +38,7 @@
 
   // The register's own pages. "/" is the directory, and a hotel opened from it.
   let page = $state(pathOf());
+  let front = $derived(loaded && page === "/" && !hotelId);
 
   let hotel = $derived(
     hotelView && {
@@ -190,21 +193,22 @@
   }
 </script>
 
-<main class="shell">
-  {#if loaded}
-    <SiteNav {page} onNavigate={navigate} />
-    {#if pnp}
-      <p class="switch-on" role="status">
-        <strong>The P = NP switch is on.</strong>
-        Ownership of every building is decided only at its own machine, or with a one-time pad carried there by hand.
-        {pnp.frozen ? "This register is in the cloud, so its listings are frozen: they still lead to every building, and change only at the keeper's machine." : ""}
-      </p>
-    {/if}
-    {#if resting}
-      <p class="resting" role="status">
-        The cloud register is resting. You are reading its copy on the keeper's own machine; the buildings are the same.
-      </p>
-    {/if}
+<div class="outdoors" class:front use:parallax={{ from: "top" }}><div data-depth="-0.02"><Vista /></div></div>
+{#if loaded}
+  <SiteNav {page} onNavigate={navigate} />
+{/if}
+<main class={front ? "front-page" : "shell"}>
+  {#if pnp}
+    <p class="switch-on" role="status">
+      <strong>The P = NP switch is on.</strong>
+      Ownership of every building is decided only at its own machine, or with a one-time pad carried there by hand.
+      {pnp.frozen ? "This register is in the cloud, so its listings are frozen: they still lead to every building, and change only at the keeper's machine." : ""}
+    </p>
+  {/if}
+  {#if resting}
+    <p class="resting" role="status">
+      The cloud register is resting. You are reading its copy on the keeper's own machine; the buildings are the same.
+    </p>
   {/if}
   {#if !loaded}
     <p class="boot">Nul:Y</p>
@@ -327,10 +331,10 @@
     {/if}
     {#if error}<p class="error">{error}</p>{/if}
   {/if}
-  {#if loaded}
-    <Colophon onNavigate={navigate} />
-  {/if}
 </main>
+{#if loaded}
+  <Colophon onNavigate={navigate} />
+{/if}
 
 <style>
   h1 span {

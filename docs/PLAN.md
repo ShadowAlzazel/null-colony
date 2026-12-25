@@ -158,6 +158,11 @@ The spec is [NUMEN.md](NUMEN.md). Each box is a pull request.
 - [x] **Remove what moved** from this repository, keeping the website, the register and NUMEN. The pad maker stayed with the register. The two repos agree on messages, not code: [ARCHITECTURE.md](ARCHITECTURE.md#what-null-colony-and-a-building-agree-on). Not taken: a shared package, one more thing to release.
 - [x] **Released** (Dec 25 2026) to `main` and `prod`, after null-campus had its code on its default branch, since `/start` and `join.txt` send people there.
 
+## Step 13: one look for Null Colony
+
+- [x] **One look for Null Colony**: Roman glass over green hills, on the website first. The front page is the main menu: a city drawn from the live register, then the list of buildings. The Concierge takes the same look next.
+- [ ] The Concierge's desk in the same look.
+
 ## Open items
 
 - Connectors, now in null-campus: Slack ([#7](https://github.com/ShadowAlzazel/null-campus/issues/7)), GitLab ([#8](https://github.com/ShadowAlzazel/null-campus/issues/8)), Claude at a desk ([#9](https://github.com/ShadowAlzazel/null-campus/issues/9)), Grok at a desk ([#10](https://github.com/ShadowAlzazel/null-campus/issues/10)).

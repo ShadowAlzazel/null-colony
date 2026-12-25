@@ -14,9 +14,10 @@
 </script>
 
 <footer class="colophon">
+  <div class="colophon-inner">
   <div class="colophon-mark">
     <span class="mark">Nul<span>:</span>Y</span>
-    <span>a colony of buildings for agents · anno {year}</span>
+    <span>A colony of buildings for agents, anno {year}</span>
   </div>
   <nav aria-label="More">
     <a href="/" onclick={(event) => go(event, "/")}><Icon name="register" size={16} />Directory</a>
@@ -27,4 +28,5 @@
     <a href={REPO} target="_blank" rel="noopener noreferrer"><Icon name="github" size={16} />Source on GitHub<span class="sr-only"> (opens in a new tab)</span></a>
     <a href={`${REPO}/blob/main/docs/BRANCHES.md`} target="_blank" rel="noopener noreferrer"><Icon name="book" size={16} />How it is built<span class="sr-only"> (opens in a new tab)</span></a>
   </nav>
+  </div>
 </footer>
