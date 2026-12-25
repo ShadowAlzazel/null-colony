@@ -1,0 +1,214 @@
+<script>
+  // The front page's picture: the buildings standing in the colony right now, before an aqueduct and a low
+  // sun, each under its own nameplate. One figure on the road for each agent here, up to seven.
+  import { kindName, kindOf } from "../register/kinds.js";
+  import Facade from "./Facade.svelte";
+  import { FACADES, facadeOf } from "./facades.js";
+  import { parallax } from "../lib/parallax.js";
+  import { aqueduct, houses } from "./shapes.js";
+
+  let { buildings = [], agents = 0, stateOf, onOpen } = $props();
+
+  const W = 1440, H = 720, GROUND = 618;
+  // The buildings share this stretch of road, and shrink together when they would not fit.
+  const FROM = 628, TO = 1412, MOST = 4, GAP = 12;
+
+  let standing = $derived.by(() => {
+    const shown = buildings.slice(0, MOST).map((entry) => ({ entry, kind: kindOf(entry), ...FACADES[facadeOf(kindOf(entry))] }));
+    const wide = shown.reduce((sum, item) => sum + item.width, 0), room = TO - FROM - GAP * (shown.length - 1);
+    const scale = Math.min(0.94, room / Math.max(wide, 1));
+    let x = FROM + (room - wide * scale) / 2;
+    return shown.map((item) => {
+      const placed = { ...item, x, width: item.width * scale, height: item.height * scale };
+      x += placed.width + GAP;
+      return placed;
+    });
+  });
+
+  const far = houses({ count: 24, from: -20, to: 1420, ground: (x) => 548 - 46 * Math.exp(-(((x - 700) / 420) ** 2)), scale: 0.8, seed: 11 });
+  const near = houses({ count: 13, from: -30, to: 530, ground: () => 606, scale: 1.05, seed: 5 });
+  const cypresses = [[60, 430, 120], [96, 452, 96], [520, 410, 130], [572, 410, 208], [1408, 440, 176]];
+  const walkers = [[560, 668, 1, "ox"], [640, 652, 0.82, "sea"], [706, 642, 0.7, "ink"], [500, 688, 1.08, "sea"], [770, 650, 0.74, "ox"], [612, 690, 1.05, "ink"], [846, 640, 0.66, "sea"]];
+  const wall = aqueduct(W, 352, 520);
+</script>
+
+{#snippet town(list, layer)}
+  {#each list as house, i (i)}
+    <g class="{layer} tone-{house.tone}">
+      <path class="wall" d={house.wall} />
+      <path class="side" d={house.side} />
+      <path class="roof" d={house.roof} />
+      <path class="eave" d={house.eave} />
+      <path class="window" class:lit={house.lit} d={house.windows} />
+    </g>
+  {/each}
+{/snippet}
+
+<div class="city" use:parallax={{ from: "top", lean: 60 }}>
+  <svg class="layer deep" data-depth="0.42" viewBox="0 0 {W} {H}" aria-hidden="true" focusable="false">
+    <defs>
+      <linearGradient id="city-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f8f0dc" /><stop offset="0.42" stop-color="#f6dca4" /><stop offset="0.72" stop-color="#e59c62" /></linearGradient>
+      <radialGradient id="city-glow"><stop offset="0.3" stop-color="#ffcf86" stop-opacity="0.95" /><stop offset="0.65" stop-color="#ffc57a" stop-opacity="0.35" /><stop offset="1" stop-color="#ffd9a0" stop-opacity="0" /></radialGradient>
+      <radialGradient id="city-sun" cx="0.38" cy="0.26" r="0.85"><stop offset="0" stop-color="#e7724c" /><stop offset="0.45" stop-color="#a92c22" /><stop offset="1" stop-color="#6d1512" /></radialGradient>
+      <linearGradient id="city-gleam" x1="0" y1="0" x2="0.5" y2="1"><stop offset="0" stop-color="#fff1d6" stop-opacity="0.6" /><stop offset="0.6" stop-color="#fff1d6" stop-opacity="0" /></linearGradient>
+      <linearGradient id="city-aqueduct" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d9ae6c" /><stop offset="1" stop-color="#b57a45" /></linearGradient>
+      <linearGradient id="city-hill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c3bd6c" /><stop offset="1" stop-color="#73803c" /></linearGradient>
+      <linearGradient id="city-green" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a9b878" /><stop offset="1" stop-color="#dcc98a" /></linearGradient>
+      <linearGradient id="city-plain" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#cdbb62" /><stop offset="1" stop-color="#747436" /></linearGradient>
+      <linearGradient id="city-road" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffeab8" /><stop offset="1" stop-color="#d9a760" /></linearGradient>
+      <linearGradient id="city-near" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4b5230" /><stop offset="0.3" stop-color="#2f3520" /></linearGradient>
+      <linearGradient id="city-leaf" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#77743f" /><stop offset="0.5" stop-color="#46452a" /><stop offset="1" stop-color="#26261a" /></linearGradient>
+      <linearGradient id="city-wall" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fbe9bf" /><stop offset="1" stop-color="#d9b578" /></linearGradient>
+      <linearGradient id="city-side" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#cba468" /><stop offset="1" stop-color="#986a3a" /></linearGradient>
+      <linearGradient id="city-roof" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c25f43" /><stop offset="1" stop-color="#7c2b1f" /></linearGradient>
+      <linearGradient id="city-haze" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd699" stop-opacity="0" /><stop offset="0.6" stop-color="#ffdca6" stop-opacity="0.55" /><stop offset="1" stop-color="#ffd699" stop-opacity="0" /></linearGradient>
+    </defs>
+    <rect width={W} height={H} fill="url(#city-sky)" />
+        <circle cx="968" cy="300" r="430" fill="url(#city-glow)" />
+    <circle cx="968" cy="300" r="214" fill="url(#city-sun)" />
+    <path d="M790 262A184 184 0 0 1 1120 192 250 250 0 0 0 790 262Z" fill="url(#city-gleam)" />
+    <g class="dial">
+      <circle cx="968" cy="300" r="240" />
+      {#each { length: 19 } as _, i (i)}<path d="M968 48v{i % 3 ? -18 : -34}" class:hour={i % 3 === 0} transform="rotate({i * 10 - 90} 968 300)" />{/each}
+    </g>
+  </svg>
+  <svg class="layer deep" data-depth="0.26" viewBox="0 0 {W} {H}" aria-hidden="true" focusable="false">
+    <path d="M0 392C140 300 260 330 400 352 520 372 600 420 760 432 960 440 1100 420 1180 372 1290 306 1380 318 1440 300V640H0Z" fill="url(#city-green)" />
+    <path d={wall} fill="url(#city-aqueduct)" fill-rule="evenodd" />
+    <path d="M-20 346H1460V354H-20ZM-20 406H1460V411H-20Z" fill="#fbe3b0" />
+  </svg>
+  <svg class="layer deep" data-depth="0.12" viewBox="0 0 {W} {H}" aria-hidden="true" focusable="false">
+    <path d="M0 520C300 508 420 470 720 470 1000 470 1200 500 1440 492V720H0Z" fill="url(#city-hill)" />
+    {@render town(far, "far")}
+    <rect y="430" width={W} height="170" fill="url(#city-haze)" />
+  </svg>
+  <svg class="layer" viewBox="0 0 {W} {H}" aria-hidden="true" focusable="false">
+    {@render town(near, "near")}
+    <path d="M0 612C240 596 480 610 760 604 1040 598 1240 606 1440 600V720H0Z" fill="url(#city-plain)" />
+    <path d="M640 616C900 612 1180 612 1400 616 1200 640 900 640 760 720H250C400 660 560 640 640 616Z" fill="url(#city-road)" />
+    {#each cypresses as [x, y, h] (x)}
+      <path transform="translate({x} {y}) scale({h / 160})" d="M20 0C32 40 38 90 32 132 30 142 24 143 23 143V160H18V143C12 143 9 140 8 132 2 90 8 40 20 0Z" fill="url(#city-leaf)" />
+    {/each}
+    {#each standing as item (item.entry.id)}
+      <path d="M{item.x} {GROUND - 2}h{item.width}l-46 20H{item.x - 70}Z" fill="#5a3518" opacity="0.4" />
+      <Facade kind={item.kind} x={item.x} y={GROUND - item.height} width={item.width} height={item.height} />
+    {/each}
+    {#each walkers.slice(0, Math.min(agents, walkers.length)) as [x, y, scale, robe], i (i)}
+      <g class="walker {robe}" transform="translate({x} {y}) scale({scale})">
+        <ellipse cx="4" cy="1" rx="20" ry="4" />
+        <path class="robe" d="M-9 0C-12-22-9-38-3-44-5-55 11-58 11-46 17-36 19-18 18 0Z" />
+        <path class="fold" d="M6-46C12-44 20-22 18 0H6C10-16 10-34 6-46Z" />
+        <path class="staff" d="M24-55V0" /><circle class="staff" cx="24" cy="-60" r="5" />
+      </g>
+    {/each}
+  </svg>
+  <svg class="layer front" data-depth="-0.1" viewBox="0 0 {W} {H}" aria-hidden="true" focusable="false">
+    <path d="M-40 684C120 650 210 662 330 690 520 726 760 700 980 692 1160 686 1300 672 1480 634V900H-40Z" fill="url(#city-near)" />
+  </svg>
+  {#each standing as item, i (item.entry.id)}
+    <div class="plate-at" class:high={i % 2 === 1 && standing.length > 3} style="left: {(100 * (item.x + item.width / 2)) / W}%; top: {(100 * (GROUND - item.height - 6)) / H}%; --slot: {(100 * item.width) / W}cqw">
+      <button class="plate" type="button" onclick={() => onOpen(item.entry)}>
+        <strong>{item.entry.name}</strong>
+        <small>{kindName(item.entry)}, {stateOf(item.entry)}</small>
+      </button>
+    </div>
+  {/each}
+</div>
+
+<style>
+  .city {
+    position: absolute;
+    right: 0;
+    bottom: -1px;
+    width: max(100%, 860px);
+    aspect-ratio: 2 / 1;
+    container-type: inline-size;
+  }
+
+  .layer {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+
+  /* Drawn a little wide, so leaning never shows an edge. */
+  .deep {
+    scale: 1.05;
+    transform-origin: 50% 100%;
+    will-change: translate;
+  }
+
+  .front {
+    will-change: translate;
+    pointer-events: none;
+  }
+
+  .dial { fill: none; stroke: #8f6d24; stroke-width: 1.5; }
+  .hour { stroke-width: 3; }
+
+  .wall { fill: url(#city-wall); }
+  .side { fill: url(#city-side); }
+  .roof { fill: url(#city-roof); }
+  .eave { fill: #4e150f; opacity: 0.4; }
+  .window { fill: #54382a; }
+  .window.lit { fill: #ffcf6b; }
+  .far { opacity: 0.8; }
+  .tone-1 .wall { opacity: 0.86; }
+  .tone-2 .roof { opacity: 0.86; }
+
+  .walker ellipse { fill: #1d1611; opacity: 0.35; }
+  .robe { fill: #a12d24; }
+  .sea .robe { fill: #3b7a6b; }
+  .ink .robe { fill: #4a3a30; }
+  .fold { fill: #1d1611; opacity: 0.4; }
+  .staff { fill: none; stroke: #ffe19a; stroke-width: 2.4; }
+
+  .plate-at {
+    position: absolute;
+    width: max-content;
+    transform: translate(-50%, -100%);
+    filter: drop-shadow(0 10px 12px rgba(60, 26, 12, 0.45));
+  }
+
+  .plate {
+    display: grid;
+    gap: 0.1rem;
+    max-width: max(var(--slot), 11rem);
+    min-height: 2.75rem;
+    align-content: center;
+    padding: 0.45rem 1.6rem 0.55rem;
+    border: 0;
+    text-align: center;
+    color: #fff6e0;
+    background: var(--glass-stone);
+    clip-path: var(--tablet);
+    text-shadow: 0 1px 2px rgba(20, 10, 6, 0.7);
+  }
+
+  .plate:hover { background: var(--glass-seal); }
+  .plate:focus-visible { outline: 2px solid #fff6e0; outline-offset: -6px; }
+
+  .plate strong,
+  .plate small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .plate strong { font: 700 1rem/1.25 var(--font-display); }
+  .plate small { font: 500 0.9rem/1.25 var(--font-ui); color: #f8dfa8; }
+
+  @media (max-width: 1080px) {
+    .plate { max-width: max(var(--slot), 9.5rem); }
+  }
+
+  @media (max-width: 600px) {
+    .city { width: 690px; }
+    .plate { max-width: max(calc(var(--slot) + 0.5rem), 7.2rem); padding-inline: 0.95rem; }
+    .plate-at.high { margin-top: -2.9rem; }
+    .plate strong { font-size: 0.85rem; }
+    .plate small { display: none; }
+  }
+</style>
