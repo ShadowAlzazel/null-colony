@@ -85,7 +85,9 @@ export async function takeSeat(colony, name) {
 }
 
 export async function whereAmI(colony) {
-  if (!(myVisit(colony) ?? held)) return null;
+  const visit = myVisit(colony) ?? held;
+  // Any call seats a guest who has none, so one who left is not asked about.
+  if (!visit || visit.left) return null;
   try {
     return await asGuest(colony, "floors");
   } catch {
@@ -97,4 +99,6 @@ export async function leaveSeat(colony) {
   const visit = myVisit(colony) ?? held;
   if (!visit) return;
   await fetch(visitAddress(colony, visit.id), { method: "DELETE", headers: { "Mcp-Session-Id": visit.id } });
+  held = { ...visit, left: true };
+  keepVisit(colony, held);
 }
