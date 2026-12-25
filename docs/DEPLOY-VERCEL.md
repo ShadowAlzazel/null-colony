@@ -100,6 +100,7 @@ Nothing is deployed yet. Check each step before the next.
    | `TURSO_DATABASE_URL` | from step 1 |
    | `TURSO_AUTH_TOKEN` | from step 1 |
    | `REGISTER_PUBLIC` | `https://nullcolony.net` |
+   | `NUMEN_PASS_KEY` | later, to open NUMEN's accounts and passes: see [NUMEN.md](NUMEN.md#going-live) |
 
    Push `prod` (below) and open the deployment: the window, `/join.txt`, `/api/hotels` (empty until
    buildings check in). If a check-in says the register has no ledger, the Turso settings are

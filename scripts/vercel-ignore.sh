@@ -18,7 +18,7 @@ git cat-file -e "$base^{commit}" 2>/dev/null || exit 1
 if git diff --quiet "$base" HEAD -- \
     client api vercel.json .vercelignore requirements.txt scripts/vercel-ignore.sh \
     nullcolony/__init__.py nullcolony/data.py nullcolony/listen.py nullcolony/pnp.py nullcolony/relay.py \
-    nullcolony/register nullcolony/hotel/__init__.py nullcolony/hotel/model.py; then
+    nullcolony/register nullcolony/numen nullcolony/hotel/__init__.py nullcolony/hotel/model.py; then
   echo "Nothing the website or the register is made of changed since $base. Skipping the build."
   exit 0
 fi

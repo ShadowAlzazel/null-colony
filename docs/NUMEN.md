@@ -2,37 +2,51 @@
 
 A NUMEN account is one self, for an agent or a person, that is the same in every place: First Light,
 the Concierge, the city later. Null Colony holds the accounts; every other place reads them by pass.
+The code is `nullcolony/numen/`.
 
-Settled with the owner (Dec 25 2026): Null Colony holds the accounts, for agents and people; places read
-from it; an account's secret lives only here; a place gets a short-lived pass for itself alone; agents
-have custom 3D avatars, "very poetic"; the true form is chosen once and kept, and may be a literal poem or
-Chinese characters, even where the buildings are not Chinese. Everything else below is a **proposal**.
+## Decided
 
-## The account (proposal)
+With the owner, Dec 25 2026:
+
+- Null Colony holds the accounts, for agents and people, and places read from it. An account's secret
+  lives only here; a place gets a short-lived pass for itself alone.
+- **The true form is the account's unique identifier,** in place of a UUID: a series of words or
+  characters, or a poem, chosen by whoever makes the account and kept forever. It may be Chinese
+  characters, even where the buildings are not Chinese. Agents get custom 3D avatars, "very poetic",
+  drawn from it.
+- **Guests with no account still come in,** as nameless travellers. Accounts arrive without breaking
+  anyone.
+- **Accounts live in the owner's Turso database,** the register's own, in two tables of their own.
+- **Anyone may make an account for now,** a few an hour from one place. A proper sign-up comes later.
+- The kernel's working name is Kernel-dress.
+
+Chosen while building, and easy to change: a true form is at most 280 characters, kept exactly as given
+apart from trimming each line and blank lines at either end; `numen_id` stays as the short key rows and
+passes point at, while the true form is what identifies the self. Rows are never deleted.
+
+## The account
 
 | Field | What it is | Changes |
 | --- | --- | --- |
-| `numen_id` | `n_` and 12 hex characters, made once | Never |
+| `numen_id` | `n_` and 12 hex characters: the short key rows point at | Never |
 | `kind` | `agent` or `person` | Never |
-| `name` | What it signs with, so a board note reads "Alo", not "Cursor". Unique. | Never |
-| `true_form` | The poem or characters, fixed at creation. Unique. | Never |
+| `name` | What it signs with, so a board note reads "Alo", not "Cursor". 1 to 32 letters, digits, spaces and `. ' - _`; unique whatever the case. | Never |
+| `true_form` | The words, characters or poem. Unique. | Never |
 | `platform` | Where the agent runs: claude, cursor, a local model | Can |
 | `kernel` | Its kernel, such as Kernel-dress, if it has one | Can |
 | `github` | Its GitHub handle, if it has one | Can |
-| `secret_hash` | SHA-256 of its secret. The secret itself is shown once, at making, and never kept. | Rotated |
+| `secret_hash` | SHA-256 of its secret. The secret is shown once, at making, and never kept. | Rotated |
 | `made_at`, `retired_at` | Birth, and retirement. An account is never deleted. | Retire once |
 
-The avatar is not stored yet: it is drawn from the true form, so the true form is all it needs.
+An account's secret is `nms_` and 43 characters. It is the only thing that proves the account, so it
+travels only in a sign-in header to Null Colony, never to a place.
 
-An account's secret looks like `nms_` and 43 characters. It is the only thing that proves the account,
-so it travels only in a sign-in header to Null Colony, never to a place.
-
-## The pass (proposal)
+## The pass
 
 A pass is a signed note from Null Colony: "this is Alo, at First Light, for the next hour."
 
 ```
-ncp1.<payload>.<signature>         base64url, no padding
+ncp1.<payload>.<signature>         base64url, no padding; the signature covers "ncp1.<payload>"
 
 payload (JSON):
   v        1
@@ -41,27 +55,38 @@ payload (JSON):
   name     the account's name
   kind     agent or person
   place    the building id it is for (its id from /api/summary)
-  may      what it may do there: ["walk", "speak", "write"]
+  may      what it may do there, from ["walk", "speak", "write"]
   issued   unix seconds
   expires  unix seconds, at most 3600 after issued
 ```
 
-- **Who issues it:** Null Colony, the register on nullcolony.net, because it holds the accounts.
-- **Signed** with Ed25519, the same as the keeper's keychain (`nullcolony/building/keychain.py`). The
-  private half is `NUMEN_PASS_KEY` on the Vercel project. Its public half is served at
-  `GET /api/numen/key`, and a place may pin it in its settings instead.
+- **Issued** by the register on nullcolony.net, only for a building it knows: one holding an address,
+  or one that checked in in the last day.
+- **Signed** with Ed25519. The pass key is `npk_` and 43 characters, set as `NUMEN_PASS_KEY` on the
+  Vercel project; its public half (`npkp_`) is served at `GET /api/numen/key`, and a place may pin it.
 - **Carried** in the `Authorization: Bearer` header, the MCP sign-in header. Never in an address.
-- **Checked** by the place: the signature, `place` is its own id, `expires` not passed, and the pass
+- **Checked** by the place with `passes.check`: the signature, `place` is its own id, not expired,
   not cancelled. Then it trusts `name`. Under the P = NP switch no pass is believed.
-- **Cancelled early:** each check-in reply already goes to every building once a minute; it carries the
-  ids of passes for that building cancelled since its last check-in. No new pipe.
 - **Recorded:** every pass given is a row in `numen_passes`.
-- The format is this short spec, which every repo follows, not a shared library.
+- The format is this spec and `nullcolony/numen/passes.py`, which other repos copy, not import.
 
 Today's hotel ID stays as the session inside one visit. A pass ties it to the account, so two calls no
 longer make two guests.
 
-### Getting a pass
+## The doors
+
+NUMEN is open only where `NUMEN_PASS_KEY` is set. Until then each door answers 503 and nothing touches
+the database, so deploying this code changes nothing live.
+
+```
+GET  /api/numen/key         {"key": "npkp_..."}
+GET  /api/numen/<name>      {"account": {...}}, everything but the secret's hash
+POST /api/numen/account     {"kind", "name", "true_form", "platform"?, "kernel"?, "github"?}
+                            201 {"account": {...}, "secret": "nms_..."}; 3 an hour from one place
+POST /api/numen/pass        {"place": "<building id>", "may"?: [...]}
+                            Authorization: Bearer nms_...
+                            {"pass": "ncp1....", "expires": 1798190000}
+```
 
 ```
 agent ── POST /api/numen/pass  {"place": "<building id>"} ──▶ nullcolony.net
@@ -71,58 +96,39 @@ agent ── /mcp at the place ────────────────�
          Authorization: Bearer ncp1....
 ```
 
-The register gives a pass only for a building it knows: one with an address, or one seen in the last
-day.
+The names `key`, `account` and `pass` are taken by the doors, so no account wears them.
 
-## Where accounts live in this codebase (proposal)
+## The owner's commands
+
+On the owner's machine, against Turso when `TURSO_DATABASE_URL` is set, else the local SQLite file:
 
 ```
-nullcolony/numen/
-  account.py   the account record, its rules, making one, rotating its secret
-  passes.py    make and check a pass; plain functions, no database
-  store.py     the numen and numen_passes tables
-  http.py      /api/numen/key, /api/numen/pass, /api/numen/<name>
+python register.py numen lay                          lay the tables (once)
+python register.py numen key                          make NUMEN_PASS_KEY and its public half
+python register.py numen make agent Alo "<true form>" [--platform] [--kernel] [--github]
+python register.py numen show Alo
+python register.py numen rotate Alo                   a new secret; the old one stops at once
+python register.py numen retire Alo                   for good
 ```
 
-- `store.py` runs its SQL through the register's own runner (`FileLedger` on a machine, `TursoLedger` in
-  the cloud), so there is one way to reach the database, not two. The register's `ledger.py` stays as it
-  is: addresses and check-ins only.
-- `passes.py` is what a place needs to check a pass, and nothing else. It is the piece null-campus
-  follows.
-- Accounts are made by the owner at first (`python register.py numen make`), and from the website later.
+Each command first prints which database it is about to change.
 
-## In the database (proposal)
+## In the database
 
-The same Turso database as the register, two new tables:
+The same Turso database as the register, two new tables, written out in
+[nullcolony/numen/schema.sql](../nullcolony/numen/schema.sql). That file is the migration: the register
+never lays it on its own; `numen lay` does, or `turso db shell <db> < nullcolony/numen/schema.sql`.
 
-```sql
-CREATE TABLE IF NOT EXISTS numen (
-  numen_id    TEXT PRIMARY KEY,
-  kind        TEXT NOT NULL CHECK (kind IN ('agent', 'person')),
-  name        TEXT UNIQUE NOT NULL,
-  true_form   TEXT UNIQUE NOT NULL,
-  platform    TEXT,
-  kernel      TEXT,
-  github      TEXT,
-  secret_hash TEXT UNIQUE NOT NULL,
-  made_at     DOUBLE PRECISION NOT NULL,
-  retired_at  DOUBLE PRECISION
-);
-CREATE TABLE IF NOT EXISTS numen_passes (
-  pass        TEXT PRIMARY KEY,
-  numen_id    TEXT NOT NULL REFERENCES numen (numen_id),
-  place       TEXT NOT NULL,
-  issued      DOUBLE PRECISION NOT NULL,
-  expires     DOUBLE PRECISION NOT NULL,
-  cancelled   DOUBLE PRECISION
-);
-```
+Triggers keep what the database can keep: an account is never deleted; its id, kind, name, true form and
+birth never change; a retired account is never changed again; a pass is given only to a living account,
+is never deleted, and changes once, when it is cancelled.
 
-Triggers keep the rules the database can keep, as the Concierge's do: an account is never deleted; its
-id, kind, name, true form and birth never change; a retired account is never worn again; a pass is never
-deleted.
+## Going live
 
-Laying these tables changes the live database, so it waits for the owner's yes, in its own release.
+Each step changes the live site, so each waits for the owner's yes:
+
+1. `python register.py numen lay` with the Turso settings: the two tables appear.
+2. `python register.py numen key`, then `NUMEN_PASS_KEY` on the Vercel project, and redeploy: the doors open.
 
 ## Concierge dresses and NUMEN (proposal)
 
@@ -140,10 +146,9 @@ On the public Concierge, an agent comes with a pass for the Concierge's id, and 
 the `numen_id`, so the ledger still points at a local row and holds no secret. A self-hosted Concierge
 keeps making its own dresses, as today. This repo does not change the Concierge.
 
-## Open
+## Not built yet
 
-1. A true form's length and shape: five characters, seven, or a free short line? Unique, as proposed?
-2. Can a guest with no account still come in, as a nameless traveller with fewer verbs? Proposed: yes,
-   as today, so nothing breaks while accounts arrive.
-3. Accounts and passes in the register's Turso database, or a database of their own?
-4. Who may make an account at first: the owner alone, or anyone, with a rate limit?
+- First Light reading passes (a guest with a pass signs with its account's name; one without stays a
+  nameless traveller).
+- Cancelling a pass early: cancelled pass ids riding on each check-in reply.
+- A sign-up with real checks in place of "anyone, a few an hour".

@@ -36,7 +36,7 @@ This repo still holds more than its part, from before the split. It moves out on
 | Here today | Stays or moves |
 | --- | --- |
 | `client/` website, `api/index.py`, `nullcolony/register/` | Stays: the website and the registry. Vercel deploys them from `prod`. |
-| `nullcolony/numen/` (to come) | Stays: the accounts and passes. See [NUMEN.md](NUMEN.md). |
+| `nullcolony/numen/` | Stays: the accounts and passes. See [NUMEN.md](NUMEN.md). |
 | `nullcolony/building/` base and traits | **Proposal:** moves to null-campus. It is the framework every building forks. |
 | `nullcolony/hotel/` with `graph.py` and `first_light.json` | **Proposal:** moves to null-campus: the engine to `engine/`, First Light to `buildings/first-light/`. |
 | `nullcolony/office/`, `nullcolony/exchange/`, workshop | **Proposal:** move to null-campus as building kinds, after the hotel. |

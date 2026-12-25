@@ -60,3 +60,25 @@ You could:
 ```
 
 The hour and the next dawn are the hotel machine's own clock. The weather holds for six hours at a time.
+
+## NUMEN
+
+Accounts and passes, on the register's own database. The spec is [NUMEN.md](NUMEN.md).
+
+```
+nullcolony/numen/
+  schema.sql   the two tables and their triggers: the migration, laid only by `numen lay`
+  account.py   the account record, its rules, making one and its secret
+  passes.py    make and check a pass; no database. What a place copies.
+  store.py     the tables, through the register's runner (FileLedger or TursoLedger)
+  http.py      /api/numen/key, /api/numen/<name>, /api/numen/account, /api/numen/pass
+  cli.py       python register.py numen lay | key | make | show | rotate | retire
+```
+
+```
+register/http.py ──▶ numen/http.py ──▶ store.py ──▶ register/ledger.py (one way to the database)
+                          │                 └──▶ account.py
+                          └──▶ passes.py
+```
+
+The doors answer only where `NUMEN_PASS_KEY` is set. The register never lays NUMEN's tables itself.

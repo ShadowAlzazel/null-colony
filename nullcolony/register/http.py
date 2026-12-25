@@ -5,6 +5,7 @@ An agent asks the register where a building is, then goes to the building itself
     GET  /api/hotels        every listed building: its name, kind, and its own MCP address
     GET  /h/<name>          one building by its registry link, listed or not
     POST /register          a building checks in: where it is, whether to list it, a small status
+    /api/numen/...          NUMEN accounts and passes (nullcolony/numen/http.py)
 
 Null-Colony gives each building a name in the colony, such as first-light, the first time it checks in,
 with a claim: a secret the building keeps and shows to keep or move that name. A building that does not
@@ -37,6 +38,7 @@ from urllib.parse import parse_qsl, urlencode, urlparse
 from nullcolony import data, pnp, relay
 from nullcolony.listen import BodyHandler, open_to_all, serve as listen
 from nullcolony.hotel.model import clip
+from nullcolony.numen.http import Numen
 from nullcolony.register.ledger import FileLedger, Ledger, chosen, cloud_url, hashed
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -717,6 +719,10 @@ BOOK = Book(ledger=chosen(None if in_cloud() else data.path("register.json")), c
             pads=None if in_cloud() else pnp.pads(data.folder()) / "register",
             needs_database=in_cloud() and not cloud_url())
 
+# Accounts and passes, on the register's own database. Open only where NUMEN_PASS_KEY is set. A place is
+# known by its address, or by a check-in in the last day.
+NUMEN = Numen.from_env(BOOK.ledger, lambda place: BOOK.ledger.held_by(place) or BOOK.ledger.last(place))
+
 
 class Handler(BodyHandler):
 
@@ -776,6 +782,9 @@ class Handler(BodyHandler):
             if len(parts) == 4 and parts[0] == "h" and parts[2] == "i" and re.fullmatch(r"i_[0-9a-f]{6}\.(txt|json)", parts[3]):
                 self._forward(parts[1], "GET", f"/i/{parts[3]}", kinds=("exchange",))
                 return
+            if parts[:2] == ["api", "numen"]:
+                self._numen("GET", parts[2:])
+                return
         except RegisterError as exc:
             self._json(exc.status, {"error": str(exc)})
             return
@@ -798,6 +807,9 @@ class Handler(BodyHandler):
         if len(parts) == 4 and parts[:2] == ["api", "hotels"] and parts[3] == "enter":
             self._enter(parts[2])
             return
+        if parts[:2] == ["api", "numen"]:
+            self._numen("POST", parts[2:])
+            return
         if parts not in (["api", "hotels", "ping"], ["register"]):
             self._json(404, {"error": "Not found"})
             return
@@ -817,6 +829,17 @@ class Handler(BodyHandler):
             self._json(404, {"error": "Not found"})
             return
         self._forward(target, "DELETE")
+
+    def _numen(self, method: str, parts: list[str]) -> None:
+        try:
+            body = json.loads((self.raw_body() or b"{}").decode("utf-8")) if method == "POST" else {}
+        except json.JSONDecodeError:
+            self._json(400, {"error": "The body was not JSON."})
+            return
+        bearer = (self.headers.get("Authorization") or "").removeprefix("Bearer ").strip()
+        source = (self.headers.get("X-Forwarded-For") or "").split(",")[0].strip() or self.client_address[0]
+        status, payload = NUMEN.answer(method, parts, body if isinstance(body, dict) else {}, bearer, source)
+        self._json(status, payload)
 
     def _here(self) -> bool:
         """Made on this machine, not passed on by Caddy or anything else. Never, in the cloud: there the
