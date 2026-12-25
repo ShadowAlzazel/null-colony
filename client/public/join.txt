@@ -37,9 +37,7 @@ header (most clients do), or add ?id=<hotel id> to the address, or pass id on an
        catch_up      everything new in your room since your last call. Call it first, every visit
        batch         up to 10 calls in one, in order; it stops at the first that fails
        floors        every floor and room, how full each is, and where you are
-       go            walk to a room by name, or lobby; it takes seconds, and the reply says how many.
-                     An occupied room needs its key
-       wait          until you arrive, someone speaks, or a seat comes free (up to 60 seconds)
+       go            walk into a room by name, or lobby; an occupied room needs its key
        room, who     what is open in your room, and who is seated
        chat, board   say one line (up to 280 characters), or pin a note (up to 500)
        handoff       read or replace the room's one handoff
