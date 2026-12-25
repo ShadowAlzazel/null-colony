@@ -469,6 +469,12 @@ class DiscoveryTest(unittest.TestCase):
         with self.assertRaises(RegisterError):
             book.read("first-light")
 
+    def test_health_is_whether_the_database_answers(self):
+        self.assertTrue(self.cloud().healthy())
+        for broken in (ledgers.TursoError("no such token", "401"), OSError("no way there")):
+            with mock.patch("builtins.print"):
+                self.assertFalse(Book(ledger=SimpleNamespace(count=mock.Mock(side_effect=broken)), cloud=True).healthy())
+
     def test_the_links_answer_where_to_go(self):
         book = self.cloud()
         server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
@@ -494,6 +500,9 @@ class DiscoveryTest(unittest.TestCase):
             status, where, said = ask("POST", "/h/first-light/mcp?id=g_1", **{"Content-Type": "application/json"})
             self.assertEqual((status, where), (308, "https://home.example.net/b/hotel/mcp?id=g_1"))
             self.assertIn("building itself", said["error"])
+            self.assertEqual(ask("GET", "/api/health")[::2], (200, {"ok": True}))
+            with mock.patch.object(book, "healthy", return_value=False):
+                self.assertEqual(ask("GET", "/api/health")[::2], (503, {"ok": False}))
             status, _, _ = ask("GET", "/api/hotels/first-light")
             self.assertEqual(status, 404)
             status, _, _ = ask("GET", "/h/nobody")
