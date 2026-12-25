@@ -1,0 +1,79 @@
+"""The numen and numen_passes tables, reached through the register's own runner (FileLedger on a
+machine, TursoLedger in the cloud), so there is one way to the database, not two.
+
+Nothing here lays the tables on its own. lay() is called only by `python register.py numen lay`.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+import time
+from pathlib import Path
+
+from nullcolony.numen.account import SHOWN, AccountError, hashed, new_secret
+from nullcolony.register.ledger import TursoError
+
+SCHEMA = Path(__file__).with_name("schema.sql")
+COLUMNS = SHOWN + ("secret_hash",)
+
+
+def statements() -> list[str]:
+    """schema.sql, one statement per blank-line block, comment lines left out."""
+    blocks = SCHEMA.read_text(encoding="utf-8").split("\n\n")
+    kept = ["\n".join(line for line in block.splitlines() if not line.lstrip().startswith("--")).strip() for block in blocks]
+    return [block for block in kept if block]
+
+
+def lay(runner) -> None:
+    runner.execute([(sql, ()) for sql in statements()])
+
+
+def _refused(runner, statements_: list) -> None:
+    """Run statements whose refusal by a constraint or trigger is an AccountError, not a crash."""
+    try:
+        runner.execute(statements_)
+    except (sqlite3.IntegrityError, TursoError) as exc:
+        raise AccountError(f"The database refused that: {exc}") from exc
+
+
+def _one(runner, where: str, value) -> dict | None:
+    found = runner.execute([(f"SELECT {', '.join(COLUMNS)} FROM numen WHERE {where} = ?", (value,))])[0][1]
+    return dict(zip(COLUMNS, found[0])) if found else None
+
+
+def by_name(runner, name: str) -> dict | None:
+    return _one(runner, "name", name.strip())
+
+
+def by_true_form(runner, true_form: str) -> dict | None:
+    return _one(runner, "true_form", true_form)
+
+
+def by_secret(runner, secret: str) -> dict | None:
+    return _one(runner, "secret_hash", hashed(secret.strip()))
+
+
+def add(runner, account: dict) -> None:
+    if by_name(runner, account["name"]):
+        raise AccountError(f"The name {account['name']} is worn already.")
+    if by_true_form(runner, account["true_form"]):
+        raise AccountError("That true form is someone's already. A true form is one self's alone.")
+    _refused(runner, [(f"INSERT INTO numen ({', '.join(COLUMNS)}) VALUES ({', '.join('?' for _ in COLUMNS)})",
+                       tuple(account[key] for key in COLUMNS))])
+
+
+def rotate(runner, numen_id: str) -> str:
+    """A new secret for the account; the old one stops working at once."""
+    secret = new_secret()
+    _refused(runner, [("UPDATE numen SET secret_hash = ? WHERE numen_id = ?", (hashed(secret), numen_id))])
+    return secret
+
+
+def retire(runner, numen_id: str, now: float | None = None) -> None:
+    _refused(runner, [("UPDATE numen SET retired_at = ? WHERE numen_id = ?", (time.time() if now is None else now, numen_id))])
+
+
+def record_pass(runner, payload: dict) -> None:
+    _refused(runner, [("INSERT INTO numen_passes (pass, numen_id, place, issued, expires) VALUES (?, ?, ?, ?, ?)",
+                       (payload["pass"], payload["numen"], payload["place"], float(payload["issued"]), float(payload["expires"])))])
+

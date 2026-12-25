@@ -99,6 +99,11 @@ class SqlLedger(Ledger):
     def _execute(self, statements: list[Statement]) -> list[tuple[list[str], list[tuple], int]]:
         raise NotImplementedError
 
+    def execute(self, statements: list[Statement]) -> list[tuple[list[str], list[tuple], int]]:
+        """Run statements for another table's keeper (nullcolony/numen/store.py) on this same database,
+        without laying the register's own tables."""
+        return self._execute(statements)
+
     def _ready(self) -> None:
         if self._made:
             return
