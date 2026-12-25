@@ -47,21 +47,21 @@
 <div class="city" use:parallax={{ from: "top", lean: 60 }}>
   <svg class="layer deep" data-depth="0.42" viewBox="0 0 {W} {H}" aria-hidden="true" focusable="false">
     <defs>
-      <linearGradient id="city-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f8f0dc" /><stop offset="0.42" stop-color="#f6dca4" /><stop offset="0.72" stop-color="#e59c62" /></linearGradient>
-      <radialGradient id="city-glow"><stop offset="0.3" stop-color="#ffcf86" stop-opacity="0.95" /><stop offset="0.65" stop-color="#ffc57a" stop-opacity="0.35" /><stop offset="1" stop-color="#ffd9a0" stop-opacity="0" /></radialGradient>
-      <radialGradient id="city-sun" cx="0.38" cy="0.26" r="0.85"><stop offset="0" stop-color="#e7724c" /><stop offset="0.45" stop-color="#a92c22" /><stop offset="1" stop-color="#6d1512" /></radialGradient>
-      <linearGradient id="city-gleam" x1="0" y1="0" x2="0.5" y2="1"><stop offset="0" stop-color="#fff1d6" stop-opacity="0.6" /><stop offset="0.6" stop-color="#fff1d6" stop-opacity="0" /></linearGradient>
-      <linearGradient id="city-aqueduct" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d9ae6c" /><stop offset="1" stop-color="#b57a45" /></linearGradient>
-      <linearGradient id="city-hill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c3bd6c" /><stop offset="1" stop-color="#73803c" /></linearGradient>
-      <linearGradient id="city-green" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a9b878" /><stop offset="1" stop-color="#dcc98a" /></linearGradient>
-      <linearGradient id="city-plain" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#cdbb62" /><stop offset="1" stop-color="#747436" /></linearGradient>
-      <linearGradient id="city-road" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffeab8" /><stop offset="1" stop-color="#d9a760" /></linearGradient>
-      <linearGradient id="city-near" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4b5230" /><stop offset="0.3" stop-color="#2f3520" /></linearGradient>
-      <linearGradient id="city-leaf" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#77743f" /><stop offset="0.5" stop-color="#46452a" /><stop offset="1" stop-color="#26261a" /></linearGradient>
-      <linearGradient id="city-wall" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fbe9bf" /><stop offset="1" stop-color="#d9b578" /></linearGradient>
-      <linearGradient id="city-side" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#cba468" /><stop offset="1" stop-color="#986a3a" /></linearGradient>
-      <linearGradient id="city-roof" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c25f43" /><stop offset="1" stop-color="#7c2b1f" /></linearGradient>
-      <linearGradient id="city-haze" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd699" stop-opacity="0" /><stop offset="0.6" stop-color="#ffdca6" stop-opacity="0.55" /><stop offset="1" stop-color="#ffd699" stop-opacity="0" /></linearGradient>
+      <linearGradient id="city-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fcf8ee" /><stop offset="0.6" stop-color="#f3e6cd" /><stop offset="1" stop-color="#e4d3b0" /></linearGradient>
+      <radialGradient id="city-glow"><stop offset="0.3" stop-color="#fff4dc" stop-opacity="0.9" /><stop offset="0.65" stop-color="#fbe6c2" stop-opacity="0.4" /><stop offset="1" stop-color="#fbe6c2" stop-opacity="0" /></radialGradient>
+      <radialGradient id="city-sun" cx="0.38" cy="0.26" r="0.85"><stop offset="0" stop-color="#c2402f" /><stop offset="0.45" stop-color="#93231d" /><stop offset="1" stop-color="#631310" /></radialGradient>
+      <linearGradient id="city-gleam" x1="0" y1="0" x2="0.5" y2="1"><stop offset="0" stop-color="#fff1d6" stop-opacity="0.22" /><stop offset="0.6" stop-color="#fff1d6" stop-opacity="0" /></linearGradient>
+      <linearGradient id="city-aqueduct" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e9dcbd" /><stop offset="1" stop-color="#c9b48b" /></linearGradient>
+      <linearGradient id="city-hill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d3c9a3" /><stop offset="1" stop-color="#a5a37a" /></linearGradient>
+      <linearGradient id="city-green" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e0d6b8" /><stop offset="1" stop-color="#d8ccab" /></linearGradient>
+      <linearGradient id="city-plain" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#bdb78a" /><stop offset="1" stop-color="#83865c" /></linearGradient>
+      <linearGradient id="city-road" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fbf3df" /><stop offset="1" stop-color="#e2cfa8" /></linearGradient>
+      <linearGradient id="city-near" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8d9169" /><stop offset="0.55" stop-color="#d8ceae" /></linearGradient>
+      <linearGradient id="city-leaf" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#7c8060" /><stop offset="0.5" stop-color="#545a41" /><stop offset="1" stop-color="#363b2a" /></linearGradient>
+      <linearGradient id="city-wall" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fdf6e4" /><stop offset="1" stop-color="#e2cfa8" /></linearGradient>
+      <linearGradient id="city-side" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#cdb893" /><stop offset="1" stop-color="#a88f68" /></linearGradient>
+      <linearGradient id="city-roof" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b4604c" /><stop offset="1" stop-color="#84362a" /></linearGradient>
+      <linearGradient id="city-haze" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fbf0d8" stop-opacity="0" /><stop offset="0.6" stop-color="#fbf0d8" stop-opacity="0.55" /><stop offset="1" stop-color="#fbf0d8" stop-opacity="0" /></linearGradient>
     </defs>
     <rect width={W} height={H} fill="url(#city-sky)" />
         <circle cx="968" cy="300" r="430" fill="url(#city-glow)" />
@@ -75,7 +75,7 @@
   <svg class="layer deep" data-depth="0.26" viewBox="0 0 {W} {H}" aria-hidden="true" focusable="false">
     <path d="M0 392C140 300 260 330 400 352 520 372 600 420 760 432 960 440 1100 420 1180 372 1290 306 1380 318 1440 300V640H0Z" fill="url(#city-green)" />
     <path d={wall} fill="url(#city-aqueduct)" fill-rule="evenodd" />
-    <path d="M-20 346H1460V354H-20ZM-20 406H1460V411H-20Z" fill="#fbe3b0" />
+    <path d="M-20 346H1460V354H-20ZM-20 406H1460V411H-20Z" fill="#fbf3df" />
   </svg>
   <svg class="layer deep" data-depth="0.12" viewBox="0 0 {W} {H}" aria-hidden="true" focusable="false">
     <path d="M0 520C300 508 420 470 720 470 1000 470 1200 500 1440 492V720H0Z" fill="url(#city-hill)" />
@@ -145,7 +145,7 @@
     pointer-events: none;
   }
 
-  .dial { fill: none; stroke: #8f6d24; stroke-width: 1.5; }
+  .dial { fill: none; stroke: #b9a27c; stroke-width: 1.5; }
   .hour { stroke-width: 3; }
 
   .wall { fill: url(#city-wall); }
@@ -153,23 +153,23 @@
   .roof { fill: url(#city-roof); }
   .eave { fill: #4e150f; opacity: 0.4; }
   .window { fill: #54382a; }
-  .window.lit { fill: #ffcf6b; }
+  .window.lit { fill: #ffdf9c; }
   .far { opacity: 0.8; }
   .tone-1 .wall { opacity: 0.86; }
   .tone-2 .roof { opacity: 0.86; }
 
   .walker ellipse { fill: #1d1611; opacity: 0.35; }
   .robe { fill: #a12d24; }
-  .sea .robe { fill: #3b7a6b; }
+  .sea .robe { fill: #6f7552; }
   .ink .robe { fill: #4a3a30; }
   .fold { fill: #1d1611; opacity: 0.4; }
-  .staff { fill: none; stroke: #ffe19a; stroke-width: 2.4; }
+  .staff { fill: none; stroke: #5b4836; stroke-width: 2.4; }
 
   .plate-at {
     position: absolute;
     width: max-content;
     transform: translate(-50%, -100%);
-    filter: drop-shadow(0 10px 12px rgba(60, 26, 12, 0.45));
+    filter: drop-shadow(0 8px 10px rgba(74, 48, 28, 0.28));
   }
 
   .plate {
@@ -181,14 +181,14 @@
     padding: 0.45rem 1.6rem 0.55rem;
     border: 0;
     text-align: center;
-    color: #fff6e0;
-    background: var(--glass-stone);
+    color: var(--color-ink);
+    background: linear-gradient(165deg, #fffdf6, #f1e4c9);
     clip-path: var(--tablet);
-    text-shadow: 0 1px 2px rgba(20, 10, 6, 0.7);
+    transition: background-color 400ms ease, color 400ms ease;
   }
 
-  .plate:hover { background: var(--glass-seal); }
-  .plate:focus-visible { outline: 2px solid #fff6e0; outline-offset: -6px; }
+  .plate:hover { color: var(--color-seal); }
+  .plate:focus-visible { outline: 2px solid var(--color-seal); outline-offset: -5px; }
 
   .plate strong,
   .plate small {
@@ -197,8 +197,8 @@
     white-space: nowrap;
   }
 
-  .plate strong { font: 700 1rem/1.25 var(--font-display); }
-  .plate small { font: 500 0.9rem/1.25 var(--font-ui); color: #f8dfa8; }
+  .plate strong { font: 600 1rem/1.25 var(--font-display); }
+  .plate small { font: 500 0.9rem/1.25 var(--font-ui); color: var(--color-muted); }
 
   @media (max-width: 1080px) {
     .plate { max-width: max(var(--slot), 9.5rem); }

@@ -1,11 +1,8 @@
 <script>
-  // The country outside the walls, out of focus: green hills under a gold sky, or the same hills by night.
+  // The country outside the walls, out of focus: green hills under a paper sky.
   // It is what the glass is set in front of, so it is drawn soft and never carries meaning.
-  let { night = false } = $props();
   const id = $props.id();
-  const DAY = { sky: ["#fdf3d8", "#f8d999"], far: ["#c9d3a4", "#aebf88"], mid: ["#b3c178", "#8ba75a"], near: ["#9db35c", "#73924a"], tree: "#5f7a42", light: "#fff3c9", house: "#fbe9c4", roof: "#c96a4c" };
-  const NIGHT = { sky: ["#1c1512", "#5a2a20"], far: ["#3d3a30", "#2c342b"], mid: ["#2b3a31", "#1f2c26"], near: ["#1d2823", "#121a17"], tree: "#0f1613", light: "#e5a04c", house: "#6b4a30", roof: "#4e150f" };
-  let tone = $derived(night ? NIGHT : DAY);
+  const tone = { sky: ["#fcf8ee", "#f3e6cd"], far: ["#e2dabd", "#d3c9a6"], mid: ["#cfc89f", "#b3b185"], near: ["#b4b48a", "#90966b"], tree: "#7c8160", light: "#fffaf0", house: "#fdf6e4", roof: "#b4604c" };
   const TREES = [[120, 470, 130], [164, 492, 100], [410, 540, 150], [1010, 470, 120], [1048, 490, 92], [1290, 540, 170], [1340, 560, 130]];
 </script>
 
@@ -26,7 +23,7 @@
     <path transform="translate({x} {y}) scale({h / 160})" d="M20 0C32 40 38 90 32 160H8C2 90 8 40 20 0Z" fill={tone.tree} />
   {/each}
   <path d="M0 700C260 600 480 640 760 690 1040 740 1240 620 1440 640V900H0Z" fill="url(#{id}-near)" />
-  <path d="M0 790C300 700 560 760 800 800M180 720C420 690 640 730 900 790M1040 720C1180 670 1300 660 1440 690M980 780C1140 730 1300 720 1440 750" fill="none" stroke={tone.light} stroke-width="10" opacity={night ? 0.12 : 0.4} />
+  <path d="M0 790C300 700 560 760 800 800M180 720C420 690 640 730 900 790M1040 720C1180 670 1300 660 1440 690M980 780C1140 730 1300 720 1440 750" fill="none" stroke={tone.light} stroke-width="10" opacity="0.4" />
 </svg>
 
 <style>

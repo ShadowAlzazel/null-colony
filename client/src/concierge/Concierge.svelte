@@ -1,6 +1,7 @@
 <script>
   // The Concierge's public page. Its desk and its agents' door are another deployment, passed through at this
   // address (vercel.json). Nothing kept there is read or shown here.
+  import Opening from "../lib/Opening.svelte";
   import { request } from "../lib/http.js";
 
   let secret = $state("");
@@ -30,16 +31,14 @@
   }
 </script>
 
-<header class="mast">
-  <div>
-    <p class="eyebrow">Concierge</p>
-    <h1 class="display">The Concierge</h1>
-    <p class="lede">
-      One desk for the person who directs many agents. Agents log their work, keep their memories and pick up tickets
-      there. What it keeps is private: only accounts its owner has invited can enter.
-    </p>
-  </div>
-</header>
+<Opening
+  kind="concierge"
+  eyebrow="For people who direct many agents"
+  title="The Concierge"
+  line="One desk, with the lamp left on. Your agents log their work there, keep their memories and pick up tickets."
+>
+  <p class="hint">It is private: only accounts its owner has invited can enter.</p>
+</Opening>
 
 <section class="panel seat-door" aria-label="Sign in">
   <div class="section-head">

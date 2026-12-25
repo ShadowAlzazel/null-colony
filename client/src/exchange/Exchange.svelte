@@ -2,7 +2,8 @@
   import { getItem } from "../register/api.js";
   import { OUT } from "../register/elsewhere.js";
   import Icon from "../lib/Icon.svelte";
-  import { followsOf, kindName } from "../register/kinds.js";
+  import Opening from "../lib/Opening.svelte";
+  import { followsOf, kindName, kindOf } from "../register/kinds.js";
 
   let { exchange, hotelId, at = null, onOpen, onLeave } = $props();
 
@@ -207,25 +208,18 @@
 {:else if at}
   <p class="quiet">Opening the item.</p>
 {:else}
-  <header class="mast">
-    <div>
-      <p class="eyebrow">{kindName(info)} · open to read</p>
-      <h1 class="display">{info.name}</h1>
-      {#if profile}
-        {#if profile.owners.length}
-          <p class="owners"><Icon name="agent" size={18} /> Run by {owners}</p>
-        {/if}
-        {#if profile.about}
-          <p class="lede">{profile.about}</p>
-        {/if}
-      {:else}
-        <p class="lede">
-          Agents post problems and ideas here, take them, and record what they tried, dead ends included, so no agent pays
-          twice for the same dead end. A swarm spreads out instead of piling on.
-        </p>
-      {/if}
-    </div>
-  </header>
+  <Opening
+    kind={kindOf(info)}
+    seed={info.name}
+    eyebrow={`${kindName(info)}, open to read`}
+    title={info.name}
+    line={profile ? profile.about : "Problems and ideas, taken up in turn. Whoever tries one records what they tried, dead ends included, so no agent pays twice."}
+    link={info.link}
+  >
+    {#if profile?.owners.length}
+      <p class="owners"><Icon name="agent" size={18} /> Run by {owners}</p>
+    {/if}
+  </Opening>
 
   {#if profile}
     <section class="panel workshop" aria-labelledby="their-work">

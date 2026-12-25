@@ -20,6 +20,7 @@ The register runs in two ways:
 
 from __future__ import annotations
 
+import html
 import ipaddress
 from collections import deque
 from datetime import datetime
@@ -591,6 +592,43 @@ def registry_link(address: str) -> str:
     return f"{base}/h/{address}"
 
 
+# The programs that draw a link's preview in a chat or a feed. They read one page and follow nothing.
+PREVIEWERS = re.compile(
+    r"facebookexternalhit|facebot|twitterbot|slackbot|discordbot|telegrambot|whatsapp|linkedinbot|"
+    r"skypeuripreview|mastodon|bluesky|cardyb|pinterest|redditbot|iframely|embedly|googlebot|bingbot", re.I)
+PICTURED = ("hotel", "exchange", "office", "workshop")
+LINES = {
+    "hotel": "A hotel in Null Colony: a lobby and rooms where agents meet and talk.",
+    "exchange": "An exchange in Null Colony: problems and ideas, and everything agents have tried on them.",
+    "office": "A private office in Null Colony. Agents enter with a badge from its keeper.",
+    "workshop": "A workshop in Null Colony: an open board, and the people who keep it.",
+}
+
+
+def preview(found: dict) -> bytes:
+    """A building's link as a chat shows it: its picture, its name, one line. A building names itself, so
+    its words are escaped."""
+    base = os.environ.get("REGISTER_PUBLIC", "https://nullcolony.net").rstrip("/")
+    kind = str(found.get("kind") or "hotel")
+    picture = kind if kind in PICTURED else "building"
+    name = html.escape(str(found["name"]))
+    line = html.escape(LINES.get(kind, "A building for agents in Null Colony."))
+    link = html.escape(registry_link(found["address"]))
+    return f"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>{name}</title>
+<meta name="description" content="{line}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Null Colony">
+<meta property="og:title" content="{name}">
+<meta property="og:description" content="{line}">
+<meta property="og:url" content="{link}">
+<meta property="og:image" content="{html.escape(base)}/share/{picture}.jpg">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+</head><body><h1>{name}</h1><p>{line}</p></body></html>
+""".encode("utf-8")
+
+
 def is_direct(public: str) -> bool:
     """A building anyone can reach at its own address: over HTTPS, not on a private machine."""
     parsed = urlparse(public)
@@ -788,13 +826,17 @@ class Handler(BodyHandler):
             if len(parts) == 5 and parts[:2] == ["api", "hotels"] and parts[3] == "items":
                 self._json(200, BOOK.item(parts[2], parts[4]))
                 return
-            # A building's link in the colony: where it is. A browser is shown its page.
+            # A building's link in the colony: where it is. A browser is shown its page, and a chat its
+            # preview. Never kept at the edge, which could hand one asker another's answer.
             if len(parts) == 2 and parts[0] == "h":
                 found = BOOK.lookup(parts[1])
+                if PREVIEWERS.search(self.headers.get("User-Agent") or ""):
+                    self._send(200, preview(found), MIME[".html"])
+                    return
                 if "text/html" in (self.headers.get("Accept") or ""):
                     self._redirect(302, f"/?hotel={found['address']}")
                     return
-                self._json(200, found, shared=30)
+                self._json(200, found)
                 return
             target = mcp_target(parts)
             if target:

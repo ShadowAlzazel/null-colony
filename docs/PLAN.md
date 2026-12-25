@@ -161,7 +161,10 @@ The spec is [NUMEN.md](NUMEN.md). Each box is a pull request.
 ## Step 13: one look for Null Colony
 
 - [x] **One look for Null Colony**: Roman glass over green hills, on the website first. The front page is the main menu: a city drawn from the live register, then the list of buildings. The Concierge takes the same look next.
-- [ ] The Concierge's desk in the same look.
+- [x] The Concierge's desk in the same look.
+- [x] **Quieter, by five rules**: one pale ground and one deep red; one picture for each place, on its card and in its link preview; who or what it is before the controls; slow fades like a turned page; carved serif for headings, plain type for numbers and settings. Gold is only for lamplight inside a picture.
+- Not taken: a preview image drawn for each building when it is asked for. Pictures are per kind, and the name is the preview's own title.
+- Not taken: a link preview for each NUMEN account. The page is there; its link shows the colony's picture.
 
 ## Step 14: enterprise grade
 

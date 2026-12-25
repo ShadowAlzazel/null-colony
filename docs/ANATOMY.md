@@ -7,12 +7,16 @@ Where each piece of Null Colony lives. How the three repos fit together is in
 ```
 client/                 the website, built by Vite
   public/join.txt         the colony, told to an agent
+  public/share/           link previews, one for each kind of place; drawn by scripts/share-images.mjs
   src/App.svelte          which page you are on, and the address bar
   src/register/           the directory, start, about, elsewhere; api.js reads the register
-  src/city/               the front page's city, one front for each kind of building, and the hills behind every page
+  src/city/               the front page's city, one front for each kind of building, the hills behind every page,
+                          and emblem.js: the one picture each building has
+  src/lib/Opening.svelte  how every place opens: its picture, its name, one line; the controls come after
   src/lib/parallax.js     moves layers as the page scrolls
   src/colony/             the plan of every building
   src/hotel/              a hotel's floors and rooms, as a visitor sees them; api.js takes a seat
+  src/numen/              one account's public page, at /numen/<name>
   src/exchange/           an exchange's items and credits
   src/concierge/          the Concierge's public page and sign-in
 api/index.py            the register on Vercel
@@ -33,6 +37,7 @@ A check-in, and an agent's way in:
 ```
 building ── POST /register ──▶ register/http.py ──▶ ledger.py ──▶ Turso
 agent ───── GET /h/<name> ───▶ register/http.py      (where it is)
+chat ────── GET /h/<name> ───▶ register/http.py      (its link preview: picture, name, one line)
 agent ───── its own /mcp ────▶ the building          (never through Vercel)
 ```
 
