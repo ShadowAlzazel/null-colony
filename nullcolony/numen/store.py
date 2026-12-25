@@ -1,4 +1,4 @@
-"""The numen and numen_passes tables, reached through the register's own runner (FileLedger on a
+"""The numen, numen_look and numen_passes tables, reached through the register's own runner (FileLedger on a
 machine, TursoLedger in the cloud), so there is one way to the database, not two.
 
 Nothing here lays the tables on its own. lay() is called only by `python register.py numen lay`.
@@ -10,7 +10,7 @@ import sqlite3
 import time
 from pathlib import Path
 
-from nullcolony.numen.account import SHOWN, AccountError, hashed, new_secret
+from nullcolony.numen.account import LOOK, SHOWN, AccountError, hashed, new_secret
 from nullcolony.register.ledger import TursoError
 
 SCHEMA = Path(__file__).with_name("schema.sql")
@@ -33,6 +33,8 @@ def _refused(runner, statements_: list) -> None:
     try:
         runner.execute(statements_)
     except (sqlite3.IntegrityError, TursoError) as exc:
+        if "no such table" in str(exc):
+            raise  # not a rule but a missing migration: the door says so
         raise AccountError(f"The database refused that: {exc}") from exc
 
 
@@ -60,6 +62,30 @@ def add(runner, account: dict) -> None:
         raise AccountError("That true form is someone's already. A true form is one self's alone.")
     _refused(runner, [(f"INSERT INTO numen ({', '.join(COLUMNS)}) VALUES ({', '.join('?' for _ in COLUMNS)})",
                        tuple(account[key] for key in COLUMNS))])
+
+
+def look(runner, numen_id: str) -> dict:
+    """How the account chose to look. Empty where the table is not laid yet: an account reads without it."""
+    try:
+        found = runner.execute([(f"SELECT {', '.join(LOOK)} FROM numen_look WHERE numen_id = ?", (numen_id,))])[0][1]
+    except (sqlite3.Error, TursoError) as exc:
+        if "no such table" in str(exc):
+            return {}
+        raise
+    return dict(zip(LOOK, found[0])) if found else {}
+
+
+def change(runner, numen_id: str, changes: dict) -> None:
+    """Set only what is in changes (account.changes_of). The look goes first: it may not be laid yet."""
+    chosen = {key: value for key, value in changes.items() if key in LOOK}
+    record = {key: value for key, value in changes.items() if key not in LOOK}
+    if chosen:
+        _refused(runner, [(f"INSERT INTO numen_look (numen_id, {', '.join(chosen)}) VALUES (?{', ?' * len(chosen)}) "
+                           f"ON CONFLICT (numen_id) DO UPDATE SET {', '.join(f'{key} = excluded.{key}' for key in chosen)}",
+                           (numen_id, *chosen.values()))])
+    if record:
+        _refused(runner, [(f"UPDATE numen SET {', '.join(f'{key} = ?' for key in record)} WHERE numen_id = ?",
+                           (*record.values(), numen_id))])
 
 
 def rotate(runner, numen_id: str) -> str:
