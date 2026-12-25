@@ -1,18 +1,14 @@
 """The P = NP switch: ownership by presence and one-time pads, and nothing believed that crossed a network."""
 
-import http.client
-import json
+import contextlib
+import io
 import os
-import threading
 import unittest
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from types import SimpleNamespace
 from unittest import mock
 
-from nullcolony import pnp, relay, test_exchange, test_office
-from nullcolony.checkin import CheckIn
+from nullcolony import pnp, relay
 from nullcolony.register import http as register
 from nullcolony.register.http import Book, RegisterError
 
@@ -155,117 +151,26 @@ class SwitchedRegisterTest(unittest.TestCase):
         self.assertEqual(book.ping(local, local=True)["address"], "first-light")
         self.assertEqual(book.ping({**local, "name": "Dawn"}, local=True)["address"], "first-light")
 
-    def test_a_building_sends_no_secret_and_spends_its_pad_only_on_a_change(self):
-        pad_folder = Path(self.tmp.name) / "building" / "pads"
-        self.building_pad()
-        book = self.book(assume_p_eq_np=True)
-        record = {"id": "h_far", "name": "Far Light", "claims": {"https://home.example.net": "old"}, "relay": "x" * 32}
-        sent = []
 
-        def post(url, body):
-            sent.append(dict(body))
-            with PUBLIC:
-                return book.ping(body)
-
-        building = CheckIn("Hotel", "hotel", lambda: dict(record), lambda **changes: record.update(changes),
-                           "http://127.0.0.1:9011", "https://far.example.com", post=post, pads=pad_folder)
+class SwitchedRelayTest(unittest.TestCase):
+    def test_no_visitor_is_signed_for(self):
+        self.assertIn(relay.SIGN, relay.headers("r" * 32, "198.51.100.7", "POST", "/mcp"))
         with mock.patch.dict(os.environ, SWITCH):
-            for _ in range(3):
-                building.once("https://home.example.net", True)
-            record["name"] = "Far Light Two"
-            building.once("https://home.example.net", True)
-        self.assertEqual([("pad" in body) for body in sent], [True, False, False, True])
-        self.assertFalse(any("claim" in body or "relay" in body for body in sent))
-        self.assertEqual(book.find("far-light")["name"], "Far Light Two")
+            self.assertEqual(relay.headers("r" * 32, "198.51.100.7", "POST", "/mcp"), {})
 
 
-class SwitchedDoorsTest(unittest.TestCase):
-    def test_no_signed_visitor_is_believed(self):
-        secret = relay.new_secret()
-        signed = relay.headers(secret, "198.51.100.7", "POST", "/mcp")
-        asked = SimpleNamespace(headers=signed, client_address=("127.0.0.1", 1), path="/mcp", command="POST")
-        self.assertEqual(relay.vouched(asked, secret), "198.51.100.7")
-        with mock.patch.dict(os.environ, SWITCH):
-            self.assertEqual(relay.headers(secret, "198.51.100.7", "POST", "/mcp"), {})
-            self.assertIsNone(relay.vouched(asked, secret))
+class PadCommandTest(unittest.TestCase):
+    def test_the_keeper_makes_a_pad_once(self):
+        from register import make_pad
 
-    def test_the_hotel_keeper_key_does_not_work_from_afar(self):
-        from nullcolony.hotel import http as hotel
-        from nullcolony.hotel.building import HOTEL
-
-        tmp = TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        with mock.patch.dict(os.environ, {"NULLCOLONY_DATA": tmp.name}):
-            HOTEL.forget()
-            self.addCleanup(HOTEL.forget)
-            key = HOTEL.identity()["keeper"]
-            server = ThreadingHTTPServer(("127.0.0.1", 0), hotel.Handler)
-            threading.Thread(target=server.serve_forever, daemon=True).start()
-            self.addCleanup(server.server_close)
-            self.addCleanup(server.shutdown)
-
-            def status(**headers):
-                conn = http.client.HTTPConnection("127.0.0.1", server.server_address[1], timeout=10)
-                conn.request("GET", "/api/rooms", headers=headers)
-                code = conn.getresponse().status
-                conn.close()
-                return code
-
-            far = {"X-Forwarded-For": "203.0.113.9", "X-Keeper-Key": key}
-            self.assertEqual(status(**far), 200)
-            with mock.patch.dict(os.environ, SWITCH):
-                self.assertEqual(status(**far), 401)
-                self.assertEqual(status(), 200)
-
-
-class SwitchedOfficeTest(unittest.TestCase):
-    setUp = test_office.OfficeDoorsTest.setUp
-    ask = test_office.OfficeDoorsTest.ask
-    rpc = test_office.OfficeDoorsTest.rpc
-
-    def test_the_office_admits_badges_only_here_and_no_webhooks(self):
-        _, opened, _ = self.ask("POST", "/api/gate", {"passphrase": test_office.PASSPHRASE})
-        keeper = opened["keeper"]
-        _, issued, _ = self.ask("POST", "/api/badges", {"name": "Alo"}, **{"X-Office-Keeper": keeper})
-        _, made, _ = self.ask("POST", "/api/connections/github", {"repos": "ShadowAlzazel/null-colony"}, **{"X-Office-Keeper": keeper})
-        far = {"Authorization": f"Bearer {issued['token']}", "X-Forwarded-For": "203.0.113.9", "Via": "1.1 null-colony-register"}
-        ping = {"jsonrpc": "2.0", "id": 1, "method": "ping"}
-        with mock.patch.dict(os.environ, SWITCH):
-            status, reply, _ = self.ask("POST", "/mcp", ping, **far)
-            self.assertEqual(status, 401)
-            self.assertIn("P = NP", reply["error"])
-            status, _, _ = self.rpc("ping", issued["token"])
-            self.assertEqual(status, 200)
-
-            body = json.dumps({"zen": "x"}).encode()
-            conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
-            conn.request("POST", "/hooks/github", body=body, headers={
-                "Content-Type": "application/json", "X-GitHub-Event": "ping", "X-GitHub-Delivery": "d-1",
-                "X-Hub-Signature-256": test_office.signature(made["secret"], body)})
-            self.assertEqual(conn.getresponse().status, 403)
-            conn.close()
-
-
-class SwitchedExchangeTest(unittest.TestCase):
-    setUp = test_exchange.DoorsTest.setUp
-    ask = test_exchange.DoorsTest.ask
-
-    def test_reviewers_judge_only_here(self):
-        from nullcolony.exchange.building import EXCHANGE
-
-        keeper = EXCHANGE.identity()["keeper"]
-        _, made, _ = self.ask("POST", "/api/keeper/reviewers", {"name": "Shadow"}, **{"X-Exchange-Keeper": keeper})
-        hello = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"clientInfo": {"name": "Shadow"}}}
-        badge = {"Authorization": f"Bearer {made['token']}"}
-        with mock.patch.dict(os.environ, SWITCH):
-            status, reply, _ = self.ask("POST", "/mcp", hello, **badge, **{"X-Forwarded-For": "203.0.113.9"})
-            self.assertEqual(status, 401)
-            self.assertIn("this machine", reply["error"])
-            status, reply, _ = self.ask("POST", "/mcp", hello, **badge)
-            self.assertIn("reviewer's badge", reply["result"]["instructions"])
-            # Agents with loose exchange IDs still come and go from anywhere.
-            status, _, _ = self.ask("POST", "/mcp", hello, **{"X-Forwarded-For": "203.0.113.9"})
-            self.assertEqual(status, 200)
+        with TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"NULLCOLONY_DATA": tmp}), \
+                contextlib.redirect_stdout(io.StringIO()):
+            made = Path(tmp).resolve() / "pads" / "register" / "far-light.pad"
+            self.assertEqual(make_pad(["Far Light", "--mb", "2"]), 0)
+            held = made.read_bytes()
+            self.assertEqual(len(held), 2 << 20)
+            self.assertEqual(make_pad(["Far Light"]), 1)
+            self.assertEqual(made.read_bytes(), held)
 
 
 if __name__ == "__main__":

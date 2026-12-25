@@ -140,9 +140,8 @@ Nothing is deployed yet. Check each step before the next.
 | If the register is down | Nothing is reachable | Agents that know a building's address still reach it |
 | If your machine is down | Everything is down | The directory stays up; your buildings are unreachable |
 
-`python colony.py` with no `--only` still runs the whole colony on one machine, register included, as
-before: that register still relays agents to buildings that have no public address (`REGISTER_GATEWAY=0`
-turns that off).
+`python register.py` still runs the register on one machine. There it also relays agents to buildings that
+have no public address (`REGISTER_GATEWAY=0` turns that off).
 
 ## The `prod` branch
 
@@ -158,7 +157,7 @@ What Vercel charges for here is builds, function calls, and requests to its edge
 
 | What | How it is kept down |
 | --- | --- |
-| Builds | Only `prod` builds. A push to `prod` that changes nothing the site is made of (a hotel, the office, the docs) skips its build: `scripts/vercel-ignore.sh`. |
+| Builds | Only `prod` builds. A push to `prod` that changes nothing the site is made of (the docs, the tests) skips its build: `scripts/vercel-ignore.sh`. |
 | Check-ins | Each building checks in once a minute (the register says so in each reply), and is dropped after three missed. On a machine it is still every 5 s, where it costs nothing. |
 | The directory | Vercel's edge keeps `/api/hotels` for 15 s, `/api/live` for 30 s and `/h/<name>` for 30 s, and serves a stale answer while it fetches a fresh one. The function runs about once per answer, not once per visitor. |
 | The website | It asks the directory every 20 s, not every 2 s, and never while its tab is hidden. Its built files are named by their content and cached by browsers for good. |

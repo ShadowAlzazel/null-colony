@@ -21,8 +21,8 @@ from before that stay here as they were, so an old copy can still be run:
 - `colony`: the buildings as they ran on the keeper's machine.
 - `fang-and-fox`: the Fang and Fox Lemma Office, with its Fly.io config.
 
-Nothing goes into them and nothing comes out. They must not take `main` again: the building code leaves
-`main`, and a release would empty them.
+Nothing goes into them and nothing comes out. They must not take `main` again: `main` no longer has the
+building code, and a release would empty them.
 
 ## The rules
 

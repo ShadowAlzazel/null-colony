@@ -1,4 +1,5 @@
-# Only the code and the built window go to Vercel. Never a building's kept files: keys, vaults, claims.
+# Only the code and the built window go to Vercel. Never kept files: the ledger, keys, pads.
+pads/
 .git/
 .venv/
 venv/

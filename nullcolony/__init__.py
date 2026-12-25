@@ -1,3 +1,3 @@
-"""NullColony — a lobby process. The browser is only a window onto it."""
+"""NullColony — the website, the register and NUMEN accounts of Null Colony."""
 
 __version__ = "0.1.0"

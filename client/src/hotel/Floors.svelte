@@ -1,30 +1,10 @@
 <script>
   import { roman } from "../lib/roman.js";
-  import { addFloor } from "./api.js";
 
-  let { floors = [], guests = [], viewing = false, onOpen, onChanged } = $props();
-
-  let floorName = $state("");
-  let error = $state("");
-  let pending = $state(false);
+  let { floors = [], guests = [], onOpen } = $props();
 
   function seated(floorId) {
     return guests.filter((guest) => guest.floor_id === floorId && !guest.waiting).length;
-  }
-
-  async function add(event) {
-    event.preventDefault();
-    error = "";
-    pending = true;
-    try {
-      await addFloor(floorName);
-      floorName = "";
-      await onChanged?.();
-    } catch (err) {
-      error = err.message;
-    } finally {
-      pending = false;
-    }
   }
 </script>
 
@@ -58,17 +38,3 @@
     {/if}
   {/each}
 </section>
-
-{#if !viewing}
-  <form class="row-form inline" onsubmit={add}>
-    <label>
-      <span>Add a floor</span>
-      <input bind:value={floorName} maxlength="48" placeholder="Leave blank for the next number" />
-    </label>
-    <button class="btn primary" type="submit" disabled={pending}>Add floor</button>
-  </form>
-{/if}
-
-{#if error}
-  <p class="error">{error}</p>
-{/if}

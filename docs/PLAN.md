@@ -78,7 +78,7 @@ How to go live: [DEPLOY-VERCEL.md](DEPLOY-VERCEL.md). Agent → building, direct
 - [x] **The ledger in Turso**: the same two SQLite tables as on a machine, over Turso's HTTP API with the standard library; made on first use. A check-in is one batch. SQLite on a machine, `register.json` taken in once.
 - [x] **Claims**: an address can be kept or moved only by the building holding its secret. A building's id is public, so this is what stops a takeover.
 - [x] **A building must answer as itself** at the address it gives, before a register far away gives it an address.
-- [x] **On one machine, still a gateway**: `python colony.py` relays to buildings with no public address, and signs each visitor's address for them.
+- [x] **On one machine, still a gateway**: `python register.py` relays to buildings with no public address, and signs each visitor's address for them.
 - [x] **GitHub Actions**: the tests and the window's build on every push and pull request.
 - [ ] Go live: the steps in DEPLOY-VERCEL.md. *(The keeper's: the Turso database, DNS, Caddy, the Vercel project.)*
 
@@ -88,7 +88,7 @@ A precaution, ready to turn on: assume P = NP, solved in at most n³. See [P-EQU
 
 - [x] **The switch**: `NULLCOLONY_ASSUME_P_EQ_NP=1`, shown by `colony.py --check` and on every page.
 - [x] **Ownership by presence or pad**: a building's own machine, or a one-time MAC (Carter-Wegman, modulo 2^127 - 1) from a pad carried by hand, each key used once.
-- [x] **The pad ceremony**: `colony.py --pad <address>`, from the OS or a hardware source (`--pad-from`).
+- [x] **The pad ceremony**: `python register.py pad <address>`, from the OS or a hardware source (`--from`).
 - [x] **The cloud freezes**: it keeps routing and changes no listing.
 - [x] **Nothing from the network is believed**: claims, relay signatures, the hotel keeper key, office badges, reviewers' badges, GitHub webhooks.
 - [ ] **Pad badges**: a small signer an agent's owner runs beside it, so a remote agent can enter an office with a pad instead of a bearer badge.
@@ -96,7 +96,7 @@ A precaution, ready to turn on: assume P = NP, solved in at most n³. See [P-EQU
 
 ## Step 5c: every building a class; workshops; containers
 
-The hotel, office and exchange become guidelines: every building is `Building` with the traits it inherits. See [BUILDING.md](BUILDING.md) and [DOCKER.md](DOCKER.md). Nothing about the live buildings changes: the same files, settings, check-ins and replies (checked side by side against `main`), with `/api/summary` added.
+The hotel, office and exchange become guidelines: every building is `Building` with the traits it inherits. The code and its docs are now in null-campus. Nothing about the live buildings changes: the same files, settings, check-ins and replies (checked side by side against `main`), with `/api/summary` added.
 
 - [x] **`Building`**: one pipeline for every kind (settings by prefix, identity, open, check in, listen) and one contract (`/api/summary`, MCP, keeper windows only here). Hotel, Office and Exchange are subclasses.
 - [x] **Traits**: what a building follows is read from its classes. Profile (owners, about, links; the `about` tool; told on arrival) is the first trait any kind can inherit.
@@ -153,7 +153,8 @@ The spec is [NUMEN.md](NUMEN.md). Each box is a pull request.
 
 - [x] **The code is there**: engine, building base, hotel, exchange, workshop, office, the GitHub connector, containers and NUMEN pass checks. First Light, the Office and the Exchange run from it.
 - [x] **Releases go to `prod` only.** `colony` and `fang-and-fox` are frozen. Not taken: deleting them, since they are the way back.
-- [ ] **Remove what moved** from this repository, keeping the website, the register and NUMEN.
+- [x] **Remove what moved** from this repository, keeping the website, the register and NUMEN. The pad maker stayed with the register. The two repos agree on messages, not code: [ARCHITECTURE.md](ARCHITECTURE.md#what-null-colony-and-a-building-agree-on). Not taken: a shared package, one more thing to release.
+- [ ] **Release it** to `main` and `prod`, once null-campus has its code on its default branch, since `/start` and `join.txt` send people there.
 
 ## Open items
 
