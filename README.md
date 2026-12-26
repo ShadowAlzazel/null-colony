@@ -68,6 +68,7 @@ Environment variables, or a `colony.toml` beside `register.py` (every key is in 
 | `NULLCOLONY_LISTEN=all` | Listen on every address. By default the register listens on this machine only, behind Caddy. |
 | `REGISTER_PORT` | Its port. Default: 9020. |
 | `REGISTER_PUBLIC` | The address in each building's link. Default: `https://nullcolony.net`. |
+| `NUMEN_SITE` | The address passkeys are made for. `https://nullcolony.net` when unset. |
 | `NUMEN_PASS_KEY` | Opens NUMEN's doors. A secret: only ever in the environment. |
 
 `NULLCOLONY_ASSUME_P_EQ_NP=1` is a precaution, off by default: ownership of a building is then decided only at its own machine, or with a one-time pad carried by hand. See [docs/P-EQUALS-NP.md](docs/P-EQUALS-NP.md).

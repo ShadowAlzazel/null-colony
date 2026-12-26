@@ -1,2 +1,4 @@
-# NUMEN signs its passes with cryptography. Everything else is the Python standard library.
+# NUMEN signs its passes with cryptography and checks passkeys with webauthn. Everything else is the
+# Python standard library.
 cryptography>=42
+webauthn>=3.1,<4

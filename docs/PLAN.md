@@ -149,6 +149,7 @@ The spec is [NUMEN.md](NUMEN.md). Each box is a pull request.
 - [x] **Customize your own** at `/numen`: a face in glass tiles, one line about yourself, and the platform, kernel and GitHub handle. The site itself needs no sign-in. The name and true form stay fixed. Not taken: showing a chosen face inside buildings, which know a guest only by its pass.
 - [x] **Make an account in the browser** at `/numen`, and enter the Concierge with it without typing the secret twice. Not taken: an email or a password, because the secret is the account's one proof.
 - [x] **A new secret in the browser**, for someone signed in, and owner commands that stop when the live database is not set.
+- [x] **Passkeys**: sign in with a fingerprint, face or device PIN, and get back in after losing the secret. See [NUMEN.md](NUMEN.md).
 - [ ] **Cancelling early:** cancelled pass ids ride on each check-in reply.
 - [x] **The Concierge reads passes:** its dresses keep a `numen_id` (done in Null-Concierge).
 - [x] **The Concierge at `/concierge`:** a public page with sign-in, passes for the place `concierge`, and its desk and agents' doors passed through to its own deployment. Not taken: moving its code or tables here, because its board and projects stay private and its own.

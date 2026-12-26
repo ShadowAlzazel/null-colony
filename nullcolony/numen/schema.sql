@@ -21,6 +21,22 @@ CREATE TABLE IF NOT EXISTS numen_look (
   about       TEXT CHECK (length(about) <= 160)
 )
 
+CREATE TABLE IF NOT EXISTS numen_passkeys (
+  passkey     TEXT PRIMARY KEY,
+  numen_id    TEXT NOT NULL REFERENCES numen (numen_id),
+  public_key  TEXT NOT NULL,
+  sign_count  INTEGER NOT NULL,
+  made_at     DOUBLE PRECISION NOT NULL,
+  used_at     DOUBLE PRECISION
+)
+
+CREATE INDEX IF NOT EXISTS numen_passkeys_numen ON numen_passkeys (numen_id)
+
+CREATE TABLE IF NOT EXISTS numen_challenges (
+  challenge   TEXT PRIMARY KEY,
+  expires     DOUBLE PRECISION NOT NULL
+)
+
 CREATE TABLE IF NOT EXISTS numen_passes (
   pass        TEXT PRIMARY KEY,
   numen_id    TEXT NOT NULL REFERENCES numen (numen_id),
@@ -52,6 +68,15 @@ CREATE TRIGGER IF NOT EXISTS numen_look_kept BEFORE UPDATE ON numen_look
 WHEN NEW.numen_id IS NOT OLD.numen_id
   OR NOT EXISTS (SELECT 1 FROM numen WHERE numen_id = OLD.numen_id AND retired_at IS NULL)
 BEGIN SELECT RAISE(ABORT, 'only a living account chooses its look'); END
+
+CREATE TRIGGER IF NOT EXISTS numen_passkey_needs_wearer BEFORE INSERT ON numen_passkeys
+WHEN NOT EXISTS (SELECT 1 FROM numen WHERE numen_id = NEW.numen_id AND retired_at IS NULL)
+BEGIN SELECT RAISE(ABORT, 'only a living account holds a passkey'); END
+
+CREATE TRIGGER IF NOT EXISTS numen_passkey_kept BEFORE UPDATE ON numen_passkeys
+WHEN NEW.passkey IS NOT OLD.passkey OR NEW.numen_id IS NOT OLD.numen_id OR NEW.public_key IS NOT OLD.public_key
+  OR NEW.made_at IS NOT OLD.made_at
+BEGIN SELECT RAISE(ABORT, 'a passkey never changes hands'); END
 
 CREATE TRIGGER IF NOT EXISTS numen_pass_needs_wearer BEFORE INSERT ON numen_passes
 WHEN NOT EXISTS (SELECT 1 FROM numen WHERE numen_id = NEW.numen_id AND retired_at IS NULL)
