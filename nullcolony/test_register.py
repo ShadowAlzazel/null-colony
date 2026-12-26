@@ -53,7 +53,8 @@ class RegisterTest(unittest.TestCase):
         door = next(source for source in sources if source.startswith("/concierge/:door("))
         self.assertLess(sources.index(door), len(sources) - 1)
         ours = door.removeprefix("/concierge/:door")
-        for path in ("desk", "desk/", "desk/static/start.css", "mcp", "enter", "oauth/token", "oauth/register", "start", "start.txt"):
+        for path in ("desk", "desk/", "desk/static/start.css", "mcp", "enter", "oauth/token", "oauth/register", "start", "start.txt",
+                     "changelog", "changelog.txt", "health"):
             self.assertRegex(path, f"^{ours}$")
 
     def test_an_app_finds_the_concierges_sign_in_and_no_page_where_there_is_none(self):
