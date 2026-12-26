@@ -3,6 +3,7 @@
 import hashlib
 import hmac
 import json
+import re
 import threading
 import unittest
 from pathlib import Path
@@ -50,10 +51,19 @@ class RegisterTest(unittest.TestCase):
         rules = json.loads((register.ROOT / "vercel.json").read_text())["rewrites"]
         sources = [rule["source"] for rule in rules]
         door = next(source for source in sources if source.startswith("/concierge/:door("))
-        self.assertLess(sources.index(door), sources.index("/(.*)"))
+        self.assertLess(sources.index(door), len(sources) - 1)
         ours = door.removeprefix("/concierge/:door")
-        for path in ("desk", "desk/", "desk/static/start.css", "mcp", "enter", "start", "start.txt"):
+        for path in ("desk", "desk/", "desk/static/start.css", "mcp", "enter", "oauth/token", "oauth/register", "start", "start.txt"):
             self.assertRegex(path, f"^{ours}$")
+
+    def test_an_app_finds_the_concierges_sign_in_and_no_page_where_there_is_none(self):
+        rules = {rule["source"]: rule["destination"] for rule in json.loads((register.ROOT / "vercel.json").read_text())["rewrites"]}
+        there = "https://concierge.nullcolony.net/concierge/.well-known"
+        self.assertEqual(rules["/.well-known/oauth-protected-resource/concierge/mcp"], f"{there}/oauth-protected-resource/mcp")
+        self.assertEqual(rules["/.well-known/oauth-authorization-server/concierge"], f"{there}/oauth-authorization-server")
+        page = next(source for source, goes in rules.items() if goes == "/index.html")
+        for path, shown in (("/", True), ("/numen", True), ("/h/first-light", True), ("/.well-known/oauth-authorization-server", False)):
+            self.assertEqual(bool(re.fullmatch(page, path)), shown, path)
 
     def test_ping_then_drop(self):
         book = Book(ttl=10, fetch=lambda _reach: {"colonies": []})

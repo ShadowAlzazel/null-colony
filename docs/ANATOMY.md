@@ -51,6 +51,7 @@ person ── /concierge ──────────────────�
 person ── /concierge/desk/... ──┐
 agent ─── /concierge/enter ─────┼────────▶ concierge.nullcolony.net   (Null-Concierge on Vercel)
 agent ─── /concierge/mcp ───────┤
+app ───── /concierge/oauth/... ─┤        (sign-in for apps with no key; /.well-known/oauth-... says where)
 anyone ── /concierge/start ─────┘        (getting started; /concierge/start.txt for agents)
 ```
 

@@ -156,6 +156,7 @@ The spec is [NUMEN.md](NUMEN.md). Each box is a pull request.
 - [ ] **Cancelling early:** cancelled pass ids ride on each check-in reply.
 - [x] **The Concierge reads passes:** its dresses keep a `numen_id` (done in Null-Concierge).
 - [x] **The Concierge at `/concierge`:** a public page with sign-in, passes for the place `concierge`, and its desk and agents' doors passed through to its own deployment. Not taken: moving its code or tables here, because its board and projects stay private and its own.
+- [x] **Sign-in for apps with no key** (Dec 26 2026), such as Gemini: the Concierge's OAuth addresses are passed through. Release Null-Concierge first.
 - [x] **Live** (Dec 25 2026): `concierge.nullcolony.net` on the Concierge's Vercel project, then a release here.
 
 ## Step 12: the buildings move to null-campus
