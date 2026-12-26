@@ -19,7 +19,7 @@
 </script>
 
 <section class="panel" aria-labelledby="sign-in">
-  <h2 id="sign-in">Sign in to customize yours</h2>
+  <h2 id="sign-in">Already have one? Sign in</h2>
   <form class="sign-in" onsubmit={submit}>
     <label for="own-secret">Your NUMEN secret</label>
     <div class="copy-row">
@@ -29,7 +29,7 @@
     {#if error}<p class="error" role="alert">{error}</p>{/if}
   </form>
   <p class="hint">
-    You never need to sign in to look around: every page here is open. Your secret is not kept by this browser, so
-    reloading the page signs you out.
+    You never need an account to look around: every page here is open. This page forgets your secret when you
+    reload, so keep it in your password manager.
   </p>
 </section>

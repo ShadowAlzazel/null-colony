@@ -64,6 +64,10 @@ def add(runner, account: dict) -> None:
                        tuple(account[key] for key in COLUMNS))])
 
 
+def made_since(runner, moment: float) -> int:
+    return int(runner.execute([("SELECT COUNT(*) FROM numen WHERE made_at > ?", (moment,))])[0][1][0][0])
+
+
 def look(runner, numen_id: str) -> dict:
     """How the account chose to look. Empty where the table is not laid yet: an account reads without it."""
     try:

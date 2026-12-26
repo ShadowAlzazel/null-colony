@@ -1,7 +1,8 @@
 // Who is signed in on this page. The secret is held only in memory: a reload or a closed tab forgets it.
 import { request } from "../lib/http.js";
 
-export const session = $state({ account: null });
+// fresh is a new account's secret, shown until its owner says it is kept.
+export const session = $state({ account: null, fresh: "" });
 let secret = "";
 
 async function self(bearer, changes = {}) {
@@ -16,6 +17,24 @@ async function self(bearer, changes = {}) {
 export async function signIn(given) {
   session.account = await self(given.trim());
   secret = given.trim();
+}
+
+export async function make(wanted) {
+  const made = await request("/api/numen/account", { method: "POST", body: wanted });
+  secret = session.fresh = made.secret;
+  session.account = made.account;
+}
+
+export const kept = () => (session.fresh = "");
+
+// A pass for one place, so that place never sees the secret.
+export async function passFor(place) {
+  const { pass } = await request("/api/numen/pass", {
+    method: "POST",
+    headers: { authorization: `Bearer ${secret}` },
+    body: { place },
+  });
+  return pass;
 }
 
 export async function save(changes) {

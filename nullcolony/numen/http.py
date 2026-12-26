@@ -22,7 +22,8 @@ from urllib.parse import unquote
 from nullcolony.numen import account as accounts, passes, store
 from nullcolony.register.ledger import TursoError
 
-NEW_PER_HOUR = 3
+NEW_PER_HOUR = 3  # from one place
+NEW_PER_HOUR_ALL = 30  # from everywhere, counted in the database
 
 
 class NumenError(Exception):
@@ -70,11 +71,12 @@ class Numen:
             return 503, {"error": "NUMEN's database did not answer. Are its tables laid?"}
 
     def make_account(self, body: dict, source: str) -> dict:
-        self._gently(source)
+        held = self._gently(source)
         made, secret = accounts.make(
             str(body.get("kind") or ""), str(body.get("name") or ""), str(body.get("true_form") or ""),
             body.get("platform"), body.get("kernel"), body.get("github"))
         store.add(self.runner, made)
+        held.append(time.monotonic())
         return {"account": accounts.shown(made), "secret": secret,
                 "note": "Keep the secret. It is shown once and never again."}
 
@@ -107,10 +109,13 @@ class Numen:
         store.record_pass(self.runner, payload)
         return {"pass": token, "expires": payload["expires"]}
 
-    def _gently(self, source: str) -> None:
-        """New accounts from one place, a few an hour. Kept in memory: a restart forgives."""
+    def _gently(self, source: str) -> deque:
+        """Refuse past either limit. Returns this place's own count, which only a made account adds to: a
+        taken name costs nothing. That count is in memory, so a restart forgives; the one for all is not."""
+        if store.made_since(self.runner, time.time() - 3600) >= NEW_PER_HOUR_ALL:
+            raise NumenError("Many accounts were made this hour. Try again in a while.", 429)
         if not source:
-            return
+            return deque()
         moment = time.monotonic()
         with self._lock:
             held = self._new.setdefault(source, deque())
@@ -118,4 +123,4 @@ class Numen:
                 held.popleft()
             if len(held) >= NEW_PER_HOUR:
                 raise NumenError("Gently: that is enough new accounts from one place for an hour.", 429)
-            held.append(moment)
+            return held

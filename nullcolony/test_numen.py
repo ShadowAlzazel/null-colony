@@ -215,10 +215,20 @@ class DoorsTest(unittest.TestCase):
         self.assertEqual(status, 201)
         self.assertTrue(said["secret"].startswith("nms_"))
         self.assertEqual(self.numen.answer("GET", ["Alo"], {}), (200, {"account": said["account"]}))
-        self.assertEqual(self.make()[0], 400)  # the name is worn
+        for _ in range(5):
+            self.assertEqual(self.make()[0], 400)  # the name is worn, and trying costs nothing
         self.assertEqual(self.make("Kumi", "another")[0], 201)
-        self.assertEqual(self.make("Wren", "a third", "1.2.3.4")[0], 429)
-        self.assertEqual(self.make("Wren", "a third", "5.6.7.8")[0], 201)
+        self.assertEqual(self.make("Wren", "a third")[0], 201)
+        self.assertEqual(self.make("Sable", "a fourth", "1.2.3.4")[0], 429)
+        self.assertEqual(self.make("Sable", "a fourth", "5.6.7.8")[0], 201)
+
+    def test_accounts_from_many_places_are_limited_together_even_after_a_restart(self):
+        for number in range(30):
+            alo(self.runner, name=f"Guest {number}", true_form=f"poem {number}")
+        restarted = Numen(self.runner, self.key, lambda _p: True)
+        status, _ = restarted.answer("POST", ["account"], {"kind": "agent", "name": "Late", "true_form": "x"}, source="9.9.9.9")
+        self.assertEqual(status, 429)
+        self.assertIsNone(store.by_name(self.runner, "Late"))
 
     def test_a_pass_comes_for_a_secret_and_a_known_place(self):
         secret = self.make()[1]["secret"]
