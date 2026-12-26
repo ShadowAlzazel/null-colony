@@ -3,7 +3,7 @@
   import Opening from "../lib/Opening.svelte";
   import Portrait from "../lib/Portrait.svelte";
   import { faceOf } from "../lib/face.js";
-  import { save, session, signOut } from "./session.svelte.js";
+  import { renew, save, session, signOut } from "./session.svelte.js";
 
   let { onNavigate } = $props();
 
@@ -66,6 +66,21 @@
     }
   }
 
+  let asking = $state(false);
+  let refused = $state("");
+
+  async function replace() {
+    refused = "";
+    busy = true;
+    try {
+      await renew();
+      scrollTo({ top: 0 });
+    } catch (err) {
+      refused = err.message;
+      busy = false;
+    }
+  }
+
   function visit(event) {
     event.preventDefault();
     onNavigate(event.currentTarget.getAttribute("href"));
@@ -124,6 +139,24 @@
   </div>
 </form>
 
+<section class="panel secret" aria-labelledby="secret">
+  <h2 id="secret">Your secret</h2>
+  {#if asking}
+    <p>Your old secret stops working at once, everywhere it is used. The new one is shown next, one time.</p>
+    <div class="actions">
+      <button class="btn primary" type="button" disabled={busy} onclick={replace}>{busy ? "Making it" : "Replace my secret"}</button>
+      <button class="btn text" type="button" disabled={busy} onclick={() => (asking = false)}>Keep the one I have</button>
+    </div>
+  {:else}
+    <p class="hint">If someone else may have seen it, or you want a fresh one to save, replace it here.</p>
+    <div class="actions">
+      <button class="btn" type="button" disabled={changed} onclick={() => (asking = true)}>Get a new secret</button>
+      {#if changed}<p class="hint">Save or undo your changes first.</p>{/if}
+    </div>
+  {/if}
+  {#if refused}<p class="error" role="alert">{refused}</p>{/if}
+</section>
+
 <style>
   .likeness { width: 100%; height: 100%; }
   .likeness :global(.portrait) { width: 100%; height: 100%; border-radius: 50% 50% 0 0 / 43% 43% 0 0; }
@@ -146,6 +179,7 @@
   .tiles button:hover { border-color: #fff3da; }
   .tiles button:focus-visible { outline-color: #fff3da; outline-offset: -4px; }
   .tiles .pale:focus-visible { outline-color: var(--color-seal); }
+  .secret { display: grid; gap: var(--space-1); margin-top: var(--space-3); }
   .keep { grid-column: 1 / -1; }
 
   @media (max-width: 800px) {
