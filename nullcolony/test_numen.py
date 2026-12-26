@@ -1,5 +1,6 @@
 """NUMEN accounts and passes: the record's rules, the database's triggers, the pass, and the doors."""
 
+import hashlib
 import io
 import json
 import os
@@ -13,8 +14,12 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
+import cbor2
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import ec
+
 from nullcolony import pnp
-from nullcolony.numen import account as accounts, cli, passes, store
+from nullcolony.numen import account as accounts, cli, passes, passkeys, store
 from nullcolony.numen.account import AccountError
 from nullcolony.numen.http import Numen
 from nullcolony.numen.passes import PassError
@@ -327,6 +332,160 @@ class DoorsTest(unittest.TestCase):
             with self.assertRaises(urllib.error.HTTPError) as caught:
                 urllib.request.urlopen(f"{base}/Nobody", timeout=5)
             self.assertEqual(caught.exception.code, 404)
+
+
+class Device:
+    """A phone or laptop holding one passkey, as a browser would present it."""
+
+    def __init__(self, site=passkeys.SITE, verified=True):
+        self.site, self.verified, self.count = site, verified, 0
+        self.key = ec.generate_private_key(ec.SECP256R1())
+        self.id = os.urandom(32)
+
+    def _data(self, extra=b""):
+        flags = 0x01 | (0x04 if self.verified else 0) | (0x40 if extra else 0)
+        return hashlib.sha256(b"nullcolony.net").digest() + bytes([flags]) + self.count.to_bytes(4, "big") + extra
+
+    def _said(self, kind, options):
+        return json.dumps({"type": kind, "challenge": options["challenge"], "origin": self.site}).encode()
+
+    def _proof(self, **response):
+        name = passes._b64(self.id)
+        return {"id": name, "rawId": name, "type": "public-key", "clientExtensionResults": {},
+                "response": {key: passes._b64(value) for key, value in response.items()}}
+
+    def create(self, options):
+        point = self.key.public_key().public_numbers()
+        public = cbor2.dumps({1: 2, 3: -7, -1: 1, -2: point.x.to_bytes(32, "big"), -3: point.y.to_bytes(32, "big")})
+        data = self._data(bytes(16) + len(self.id).to_bytes(2, "big") + self.id + public)
+        return self._proof(clientDataJSON=self._said("webauthn.create", options),
+                           attestationObject=cbor2.dumps({"fmt": "none", "attStmt": {}, "authData": data}))
+
+    def prove(self, options):
+        self.count += 1
+        data, said = self._data(), self._said("webauthn.get", options)
+        signature = self.key.sign(data + hashlib.sha256(said).digest(), ec.ECDSA(hashes.SHA256()))
+        return self._proof(clientDataJSON=said, authenticatorData=data, signature=signature)
+
+
+class PasskeyTest(unittest.TestCase):
+    def setUp(self):
+        self.runner = laid()
+        self.numen = Numen(self.runner, passes.new_key()[0], lambda place: place == "h_first")
+        self.alo, self.secret = alo(self.runner)
+        self.device = Device()
+
+    def door(self, step, bearer="", **body):
+        return self.numen.answer("POST", ["passkeys", step] if step else ["passkeys"], body, bearer=bearer)
+
+    def add(self, device, bearer=None):
+        bearer = bearer or self.secret
+        asked = self.door("ask-add", bearer)[1]
+        return self.door("add", bearer, credential=device.create(asked["options"]), ticket=asked["ticket"])
+
+    def enter(self, device):
+        asked = self.door("ask-sign-in")[1]
+        return self.door("sign-in", credential=device.prove(asked["options"]), ticket=asked["ticket"])
+
+    def test_a_passkey_opens_its_own_account_and_does_what_the_secret_does(self):
+        self.assertEqual(self.add(self.device)[0], 200)
+        status, said = self.enter(self.device)
+        self.assertEqual((status, said["account"]["name"]), (200, "Alo"))
+        opened = said["session"]
+        self.assertEqual(self.numen.answer("POST", ["self"], {"about": "back"}, bearer=opened)[1]["account"]["about"], "back")
+        self.assertEqual(self.numen.answer("POST", ["pass"], {"place": "h_first"}, bearer=opened)[0], 200)
+        self.assertIsNotNone(self.door("", opened)[1]["passkeys"][0]["used_at"])
+
+    def test_someone_who_lost_the_secret_gets_a_new_one_and_older_sessions_end(self):
+        self.add(self.device)
+        opened = self.enter(self.device)[1]["session"]
+        new = self.numen.answer("POST", ["secret"], {}, bearer=opened)[1]["secret"]
+        self.assertEqual(self.numen.answer("POST", ["self"], {}, bearer=new)[0], 200)
+        for ended in (opened, self.secret):
+            self.assertEqual(self.numen.answer("POST", ["self"], {}, bearer=ended)[0], 401)
+        self.assertEqual(self.enter(self.device)[0], 200)
+
+    def test_only_someone_signed_in_adds_lists_or_removes_and_only_their_own(self):
+        self.add(self.device)
+        for step in ("", "ask-add", "add", "remove"):
+            self.assertEqual(self.door(step)[0], 401)
+        _, other = alo(self.runner, name="Kumi", true_form="another")
+        name = passes._b64(self.device.id)
+        self.assertEqual(self.door("remove", other, passkey=name)[1]["passkeys"], [])
+        self.assertEqual(len(self.door("", self.secret)[1]["passkeys"]), 1)
+        self.assertEqual(self.add(self.device, other)[0], 400)  # a passkey is one account's
+        self.assertEqual(self.door("remove", self.secret, passkey=name)[1]["passkeys"], [])
+        self.assertEqual(self.enter(self.device)[0], 401)
+
+    def test_a_proof_is_good_once_and_only_for_what_was_asked(self):
+        self.add(self.device)
+        asked = self.door("ask-sign-in")[1]
+        proof = self.device.prove(asked["options"])
+        other = self.door("ask-sign-in")[1]
+        self.assertEqual(self.door("sign-in", credential=proof, ticket=other["ticket"])[0], 400)
+        self.assertEqual(self.door("sign-in", credential=proof, ticket=asked["ticket"] + "x")[0], 400)
+        # A passkey whose device keeps no count, as synced ones do, is still refused a second time.
+        self.device.count = -1
+        proof = self.device.prove(asked["options"])
+        self.runner.execute([("UPDATE numen_passkeys SET sign_count = 0", ())])
+        self.assertEqual(self.door("sign-in", credential=proof, ticket=asked["ticket"])[0], 200)
+        status, said = self.door("sign-in", credential=proof, ticket=asked["ticket"])
+        self.assertEqual(status, 400)
+        self.assertIn("used already", said["error"])
+
+    def test_a_ticket_to_add_is_for_the_account_that_asked(self):
+        _, other = alo(self.runner, name="Kumi", true_form="another")
+        asked = self.door("ask-add", self.secret)[1]
+        self.assertEqual(self.door("add", other, credential=self.device.create(asked["options"]), ticket=asked["ticket"])[0], 400)
+
+    def test_another_site_an_unverified_hand_or_another_key_is_refused(self):
+        self.assertEqual(self.add(Device(site="https://nullcolony.example"))[0], 400)
+        self.assertEqual(self.add(Device(verified=False))[0], 400)
+        self.add(self.device)
+        self.device.verified = False
+        self.assertEqual(self.enter(self.device)[0], 400)
+        thief = Device()
+        thief.id = self.device.id
+        self.assertEqual(self.enter(thief)[0], 400)
+        self.assertEqual(self.door("sign-in", credential={}, ticket="")[0], 401)
+
+    def test_tickets_sessions_and_passes_run_out_and_never_stand_in_for_each_other(self):
+        key, public = self.numen.key, self.numen.public
+        opened = passkeys.session(key, self.alo, now=1000)
+        self.assertEqual(passkeys.read_session(public, opened, lambda _id: self.alo, now=1001)["name"], "Alo")
+        asked = passkeys.ask_to_sign_in(key, now=1000)
+        for call in (lambda: passkeys.read_session(public, opened, lambda _id: self.alo, now=1000 + 8 * 3600),
+                     lambda: passkeys.read_session(public, asked["ticket"], lambda _id: self.alo, now=1001),
+                     lambda: passkeys.signed_in(public, {}, {}, asked["ticket"], now=1301),
+                     lambda: passkeys.signed_in(public, {}, {}, opened, now=1001)):
+            with self.assertRaises(passkeys.PasskeyError):
+                call()
+        with self.assertRaises(PassError):
+            passes.check(opened, public, "h_first", now=1001)
+        given, _ = passes.make(key, self.alo, "h_first")
+        self.assertEqual(self.numen.answer("POST", ["self"], {}, bearer=given)[0], 401)
+        with mock.patch.dict(os.environ, {pnp.ENV: "1"}):
+            self.assertEqual(self.door("ask-sign-in")[0], 400)
+            self.assertEqual(self.numen.answer("POST", ["self"], {}, bearer=passkeys.session(key, self.alo))[0], 401)
+
+    def test_a_retired_account_is_opened_by_no_passkey(self):
+        self.add(self.device)
+        opened = self.enter(self.device)[1]["session"]
+        store.retire(self.runner, self.alo["numen_id"])
+        self.assertEqual(self.enter(self.device)[0], 401)
+        self.assertEqual(self.numen.answer("POST", ["self"], {}, bearer=opened)[0], 401)
+
+    def test_the_database_keeps_a_passkey_with_its_account(self):
+        self.add(self.device)
+        for sql in ("UPDATE numen_passkeys SET numen_id = 'n_x'", "UPDATE numen_passkeys SET public_key = 'x'",
+                    "INSERT INTO numen_passkeys VALUES ('p', 'n_nobody', 'x', 0, 0, NULL)"):
+            with self.subTest(sql=sql), self.assertRaises(sqlite3.IntegrityError):
+                self.runner.execute([(sql, ())])
+
+    def test_before_the_table_is_laid_the_secret_still_works(self):
+        self.runner.execute([("DROP TABLE numen_passkeys", ()), ("DROP TABLE numen_challenges", ())])
+        self.assertEqual(self.numen.answer("POST", ["self"], {}, bearer=self.secret)[0], 200)
+        self.assertEqual(self.door("", self.secret)[0], 503)
 
 
 class CommandTest(unittest.TestCase):

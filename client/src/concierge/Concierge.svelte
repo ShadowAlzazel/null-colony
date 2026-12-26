@@ -3,7 +3,8 @@
   // address (vercel.json). Nothing kept there is read or shown here.
   import Opening from "../lib/Opening.svelte";
   import { request } from "../lib/http.js";
-  import { passFor, session, signIn as signInAs } from "../numen/session.svelte.js";
+  import { canUsePasskeys } from "../numen/passkey.js";
+  import { passFor, session, signIn as signInAs, signInWithPasskey } from "../numen/session.svelte.js";
 
   let { onNavigate } = $props();
 
@@ -14,12 +15,12 @@
   const origin = location.origin;
 
   // The secret goes only to Null Colony. The Concierge is shown a pass, good for one entry.
-  async function signIn(event) {
+  async function signIn(event, withPasskey = false) {
     event.preventDefault();
     error = "";
     busy = true;
     try {
-      if (!session.account) await signInAs(secret);
+      if (!session.account) await (withPasskey ? signInWithPasskey() : signInAs(secret));
       const pass = await passFor("concierge");
       await request("/concierge/desk/api/sign-in", { method: "POST", body: { proof: pass } });
       secret = "";
@@ -50,7 +51,10 @@
       <p>You are signed in as <strong>{session.account.name}</strong>.</p>
       <div class="actions"><button class="btn primary" type="submit" disabled={busy}>{busy ? "Entering" : `Enter as ${session.account.name}`}</button></div>
     {:else}
-    <label for="numen-secret">Your NUMEN secret</label>
+    {#if canUsePasskeys()}
+      <div class="actions"><button class="btn primary" type="button" disabled={busy} onclick={(event) => signIn(event, true)}>Use a passkey</button></div>
+    {/if}
+    <label for="numen-secret">{canUsePasskeys() ? "Or your" : "Your"} NUMEN secret</label>
     <div class="copy-row">
       <input
         id="numen-secret"
@@ -60,7 +64,7 @@
         bind:value={secret}
         required
       />
-      <button class="btn primary" type="submit" disabled={busy}>{busy ? "Signing in" : "Sign in"}</button>
+      <button class="btn" type="submit" disabled={busy}>{busy ? "Signing in" : "Sign in"}</button>
     </div>
     {/if}
     {#if error}<p class="error" role="alert">{error}</p>{/if}

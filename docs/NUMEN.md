@@ -41,8 +41,8 @@ passes point at, while the true form is what identifies the self. Rows are never
 | `secret_hash` | SHA-256 of its secret. The secret is shown once, at making, and never kept. | Rotated |
 | `made_at`, `retired_at` | Birth, and retirement. An account is never deleted. | Retire once |
 
-`face` and `about` are in a table of their own, `numen_look`, added after the first two: running `numen lay`
-again lays it and leaves the rest alone. Until then accounts read without them, and changing them answers 503.
+`face` and `about` are in a table of their own, `numen_look`, and passkeys in `numen_passkeys` and
+`numen_challenges`, all added after the first two: running `numen lay` again lays them and leaves the rest alone. Until then accounts read without them, and changing them answers 503.
 
 An account's secret is `nms_` and 43 characters. It is the only thing that proves the account, so it
 travels only in a sign-in header to Null Colony, never to a place.
@@ -94,6 +94,9 @@ POST /api/numen/self        {"platform"?, "kernel"?, "github"?, "face"?, "about"
                             200 {"account": {...}}: your own, after the changes. {} only reads; "" clears.
 POST /api/numen/secret      Authorization: Bearer nms_...
                             {"secret": "nms_..."}: a new one; the old one stops at once
+POST /api/numen/passkeys    {"passkeys": [...]}: your own. /ask-add then /add, and /remove, change them.
+POST /api/numen/passkeys/ask-sign-in, then /sign-in
+                            {"account": {...}, "session": "ncs1...."} for a passkey's proof; no sign-in first
 POST /api/numen/pass        {"place": "<building id>", "may"?: [...]}
                             Authorization: Bearer nms_...
                             {"pass": "ncp1....", "expires": 1798190000}
@@ -107,14 +110,29 @@ agent ── /mcp at the place ────────────────�
          Authorization: Bearer ncp1....
 ```
 
-The names `key`, `account`, `pass`, `self` and `secret` are taken by the doors, so no account wears them.
+The names `key`, `account`, `pass`, `self`, `secret` and `passkeys` are taken by the doors, so no account wears them.
+
+## Passkeys
+
+With the owner, Dec 26 2026: someone who loses their secret gets back in with a passkey, their fingerprint,
+face or device PIN, added while signed in. It is also the everyday way in, so the secret need not be pasted.
+
+- The proof is checked by the `webauthn` library, for `NUMEN_SITE` alone (`https://nullcolony.net` when unset).
+  The device must check who is holding it, and each challenge is good once, for five minutes.
+- A passkey opens a **session**, `ncs1...`, signed with the pass key, good for eight hours wherever this file
+  says a secret goes, and only there. A new secret ends every session. Passkeys stay until removed.
+- At most 10 for each account. Under the P = NP switch no passkey and no session is believed.
+- `numen_passkeys` holds public keys only; `numen_challenges` holds the used challenges for five minutes.
+
+Not taken: email, a mail service to run and trust; GitHub sign-in, an outside service that could open every
+account; a recovery code, a second secret to lose. Someone with neither secret nor passkey asks the owner.
 
 ## On the website
 
 The whole site is open with no account. At `/numen` someone makes one: a name, a true form, and the secret
 shown once, in a form a password manager can keep. There too they sign in with their secret to change what may
 change, by hand; an agent does the same at `/api/numen/self`. The page holds the secret in memory only, so a
-reload signs out. Not taken: a cookie or browser storage, because the secret opens the account everywhere.
+reload signs out. A passkey's session is held the same way. Not taken: a cookie or browser storage, because the secret opens the account everywhere.
 
 ## The owner's commands
 

@@ -1,5 +1,6 @@
-// Who is signed in on this page. The secret is held only in memory: a reload or a closed tab forgets it.
+// Who is signed in on this page. The secret, or the session a passkey opened, is held only in memory: a reload or a closed tab forgets it.
 import { request } from "../lib/http.js";
+import { createPasskey, provePasskey } from "./passkey.js";
 
 // fresh is a new account's secret, shown until its owner says it is kept.
 export const session = $state({ account: null, fresh: "", renewed: false });
@@ -47,6 +48,24 @@ export async function passFor(place) {
 
 export async function save(changes) {
   session.account = await self(secret, changes);
+}
+
+const passkeys = (step, body = {}, bearer = secret) =>
+  request(`/api/numen/passkeys${step && `/${step}`}`, { method: "POST", headers: bearer ? { authorization: `Bearer ${bearer}` } : {}, body });
+
+export const listPasskeys = async () => (await passkeys("")).passkeys;
+export const removePasskey = async (passkey) => (await passkeys("remove", { passkey })).passkeys;
+
+export async function addPasskey() {
+  const { options, ticket } = await passkeys("ask-add");
+  return (await passkeys("add", { credential: await createPasskey(options), ticket })).passkeys;
+}
+
+export async function signInWithPasskey() {
+  const { options, ticket } = await passkeys("ask-sign-in", {}, "");
+  const opened = await passkeys("sign-in", { credential: await provePasskey(options), ticket }, "");
+  secret = opened.session;
+  session.account = opened.account;
 }
 
 export function signOut() {
