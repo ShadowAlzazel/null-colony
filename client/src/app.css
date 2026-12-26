@@ -1,11 +1,12 @@
 :root {
+  /* The shared look is glass/roman-glass.css; these are this site's names for its tokens. */
   /* One quiet ground, pale paper, and one accent, a deep red. Red means: act here, or you are here. */
-  --color-bg: #f5ecda;
+  --color-bg: var(--rg-ground);
   --color-surface: #fdf8ec;
-  --color-ink: #1d1611;
+  --color-ink: var(--rg-ink);
   --color-muted: #5f5345;
   --color-line: #d9ccb0;
-  --color-seal: #7b1e1a;
+  --color-seal: var(--rg-tint-deep);
   --color-seal-ink: #f5eedd;
   --color-stone: #2a221c;
   --font-display: "Cinzel", "Trajan Pro", "Palatino Linotype", Palatino, Georgia, serif;
@@ -15,11 +16,9 @@
   --font-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
   /* Roman glass: no surface is one flat color. Each has light through it, a bright edge and a shadow. */
   --glass-pale: linear-gradient(150deg, rgba(255, 254, 249, 0.9) 0%, rgba(253, 247, 234, 0.74) 48%, rgba(249, 239, 219, 0.78) 100%);
-  --glass-seal: linear-gradient(170deg, #a83a2c 0%, #8a241d 42%, #6d1713 100%);
+  --glass-seal: var(--rg-seal);
   --glass-edge: rgba(255, 250, 230, 0.85);
   --radius-glass: 0.6rem;
-  /* A Roman name tablet, with its two dovetail handles. */
-  --tablet: polygon(0 16%, 0.7rem 36%, 0.7rem 0, calc(100% - 0.7rem) 0, calc(100% - 0.7rem) 36%, 100% 16%, 100% 84%, calc(100% - 0.7rem) 64%, calc(100% - 0.7rem) 100%, 0.7rem 100%, 0.7rem 64%, 0 84%);
   /* Everything moves slowly, like a page turning. */
   --slow: 420ms ease;
   --bar: 4rem;
@@ -34,7 +33,7 @@
   --space-3: 1.5rem;
   --space-4: 2rem;
   --space-5: 3rem;
-  --radius: 0.125rem;
+  --radius: var(--rg-round);
   /* Data colours, from the same few: olive for solved, red for in progress, always with a shape and a
      label beside them. Busyness: the one red, light to dark. */
   --data-solved: #7f8560;
@@ -262,12 +261,14 @@ textarea {
   align-items: center;
 }
 
+/* Every button is clear frosted glass with one soft corner; the one that acts carries the tint. */
 .btn {
   min-height: 2.75rem;
   padding: 0 1.1rem;
-  border-radius: var(--radius);
-  border: 1px solid #a08f74;
-  background: transparent;
+  border-radius: var(--rg-round);
+  border: 1px solid var(--rg-edge);
+  background: var(--rg-frost), var(--rg-pane);
+  box-shadow: inset 0 1px 0 var(--rg-highlight);
   color: var(--color-ink);
   font-family: var(--font-ui);
   font-size: 1.05rem;
@@ -276,7 +277,7 @@ textarea {
 }
 
 .btn:not(:disabled):hover {
-  box-shadow: inset 0 0 0 1px var(--color-ink);
+  border-color: var(--rg-accent);
 }
 
 .btn.primary {
@@ -284,28 +285,33 @@ textarea {
   align-items: center;
   justify-content: center;
   min-height: 3rem;
-  padding: 0 1.9rem;
-  border: 0;
+  padding: 0 1.6rem;
   text-decoration: none;
-  color: #fff3da;
-  background:
-    linear-gradient(180deg, rgba(255, 240, 224, 0.24) 0%, rgba(255, 240, 224, 0) 60%),
-    var(--glass-seal);
-  clip-path: var(--tablet);
+  color: var(--rg-tint);
+  border-color: color-mix(in srgb, var(--rg-tint-deep) 42%, transparent);
+  background: var(--rg-frost), color-mix(in srgb, var(--rg-tint-mid) 13%, var(--rg-pane));
+  box-shadow: inset 0 1px 0 var(--rg-highlight), 0 10px 20px -14px var(--rg-tint-deep);
+  -webkit-backdrop-filter: var(--rg-blur);
+  backdrop-filter: var(--rg-blur);
 }
 
 .btn.primary:not(:disabled):hover {
-  box-shadow: none;
-  filter: brightness(1.12);
+  border-color: var(--rg-tint);
+  background: var(--rg-frost), color-mix(in srgb, var(--rg-tint-mid) 20%, var(--rg-pane));
 }
 
-.btn.primary:focus-visible {
-  outline-color: #fff3da;
-  outline-offset: -6px;
+@media (prefers-reduced-transparency: reduce) {
+  .btn.primary {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: color-mix(in srgb, var(--rg-tint-mid) 16%, var(--rg-ground));
+  }
 }
 
 .btn.text {
   border-color: transparent;
+  background: none;
+  box-shadow: none;
   font-weight: 500;
   text-decoration: underline;
   text-underline-offset: 0.25em;

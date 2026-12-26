@@ -176,6 +176,9 @@ The spec is [NUMEN.md](NUMEN.md). Each box is a pull request.
 - Not taken: an animation library or a 3D engine. The pieces are plain SVG, moved by CSS.
 - Not taken: a preview image drawn for each building when it is asked for. Pictures are per kind, and the name is the preview's own title.
 - Not taken: a link preview for each NUMEN account. The page is there; its link shows the colony's picture.
+- [x] **Tinted Frosted Glass, Hyperclean Roman Gothic** (Dec 26 2026): the shared look moves into `glass/`, which the Concierge and null-campus copy and check. Buttons are clear frosted glass with one soft corner; the angled tablets are gone. See [glass/DECISIONS.md](../glass/DECISIONS.md).
+- [x] **Faces in stained glass**: on `/numen` a person leads their own lines across an arch and paints the panes they make. Kept as `glass` on the account, in `numen_glass`. Old tile faces draw as square panes. Live needs `python register.py numen lay` once, with the owner's yes.
+- [ ] null-campus takes `glass/`.
 
 ## Step 14: enterprise grade
 

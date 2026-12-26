@@ -1,0 +1,307 @@
+/* Roman glass v2, Tinted Frosted Glass - Hyperclean Roman Gothic. Shared by the Null Colony sites: README.md.
+   Tokens first, then the pieces (rg-*). Day is the default; night and tints swap only tokens. Fonts: fonts.css. */
+
+:root {
+  --rg-font-ui: "Alegreya Sans", "Gill Sans", "Trebuchet MS", sans-serif;
+  --rg-font-display: "Cinzel", "Trajan Pro", Georgia, serif;
+  --rg-font-prose: "EB Garamond", Garamond, Georgia, serif;
+  --rg-font-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  --rg-font-mark: "UnifrakturMaguntia", "Old English Text MT", serif;
+
+  /* Red that means "this needs you". It stays red under every tint. */
+  --rg-seal: linear-gradient(170deg, #a83a2c 0%, #8a241d 42%, #6d1713 100%);
+  /* The tint: "act here" and "you are here". Seal by default; data-tint on <html> swaps it. */
+  --rg-tint-deep: #7b1e1a;
+  --rg-tint-mid: #a83a2c;
+  --rg-tint-light: #f0a68f;
+  --rg-tint: var(--rg-tint-deep);
+  /* Everything moves slowly, like a page turning. */
+  --rg-slow: 420ms ease;
+  --rg-round: 9px;
+
+  --rg-todo: #d2c4a3;
+  --rg-doing: #a83a2c;
+  --rg-review: #8a6a55;
+  --rg-done: #7f8560;
+
+  --rg-ground: #f5ecda;
+  --rg-vista: url("vista-day.svg");
+  --rg-wash: linear-gradient(180deg, rgba(251, 245, 232, 0.7), rgba(247, 238, 220, 0.6));
+  --rg-glass: linear-gradient(150deg, rgba(255, 254, 249, 0.9) 0%, rgba(253, 247, 234, 0.74) 48%, rgba(249, 239, 219, 0.78) 100%);
+  --rg-glass-strong: linear-gradient(150deg, rgba(255, 254, 250, 0.98) 0%, rgba(253, 248, 236, 0.97) 55%, rgba(250, 241, 223, 0.97) 100%);
+  --rg-bar-glass: linear-gradient(180deg, rgba(255, 253, 246, 0.92), rgba(251, 244, 229, 0.8));
+  --rg-well: linear-gradient(180deg, rgba(255, 252, 243, 0.6), rgba(240, 229, 206, 0.45));
+  --rg-pane: rgba(255, 253, 246, 0.78);
+  --rg-edge: rgba(160, 143, 116, 0.55);
+  --rg-edge-soft: rgba(160, 143, 116, 0.3);
+  --rg-highlight: rgba(255, 255, 255, 0.9);
+  /* Frost: a shine across the top of a pane, fading down. */
+  --rg-frost: linear-gradient(180deg, rgba(255, 255, 255, 0.66), rgba(255, 255, 255, 0.14) 62%, rgba(255, 255, 255, 0.06));
+
+  --rg-ink: #1d1611;
+  --rg-ink-muted: #5a4e40;
+  --rg-accent: var(--rg-tint);
+  --rg-accent-soft: color-mix(in srgb, var(--rg-tint-mid) 12%, transparent);
+  --rg-good: #5c6340;
+  --rg-warn: #a3271e;
+  --rg-amber: #6b5a45;
+
+  --rg-lift: 0 1px 0 var(--rg-highlight) inset, 0 18px 32px -22px rgba(74, 48, 28, 0.36), 0 4px 10px -6px rgba(60, 34, 14, 0.25);
+  --rg-lift-high: 0 1px 0 var(--rg-highlight) inset, 0 26px 40px -20px rgba(74, 48, 28, 0.44), 0 8px 16px -8px rgba(60, 34, 14, 0.35);
+  --rg-blur: blur(14px) saturate(1.25);
+  --rg-radius: 8px;
+  color-scheme: light;
+}
+
+:root[data-theme="night"] {
+  --rg-ground: #1d1715;
+  --rg-vista: url("vista-night.svg");
+  --rg-wash: linear-gradient(180deg, rgba(29, 23, 21, 0.5), rgba(24, 18, 16, 0.4));
+  --rg-glass: linear-gradient(150deg, rgba(92, 73, 63, 0.6) 0%, rgba(56, 44, 38, 0.68) 48%, rgba(42, 32, 28, 0.76) 100%);
+  --rg-glass-strong: linear-gradient(150deg, rgba(74, 59, 51, 0.98) 0%, rgba(52, 41, 36, 0.98) 50%, rgba(43, 33, 29, 0.98) 100%);
+  --rg-bar-glass: linear-gradient(180deg, rgba(48, 37, 32, 0.9), rgba(34, 26, 23, 0.84));
+  --rg-well: linear-gradient(180deg, rgba(30, 23, 20, 0.62), rgba(22, 17, 15, 0.5));
+  --rg-pane: rgba(20, 15, 13, 0.5);
+  --rg-edge: rgba(214, 192, 160, 0.34);
+  --rg-edge-soft: rgba(214, 192, 160, 0.18);
+  --rg-highlight: rgba(255, 240, 210, 0.16);
+  --rg-frost: linear-gradient(180deg, rgba(255, 240, 210, 0.16), rgba(255, 240, 210, 0.04) 62%, transparent);
+  --rg-tint: var(--rg-tint-light);
+
+  --rg-ink: #f5eedd;
+  --rg-ink-muted: #d3c4a2;
+  --rg-accent-soft: color-mix(in srgb, var(--rg-tint-light) 14%, transparent);
+  --rg-good: #b3ba92;
+  --rg-warn: #ff9d87;
+  --rg-amber: #d3c4a2;
+
+  --rg-lift: 0 1px 0 var(--rg-highlight) inset, 0 18px 34px -20px rgba(0, 0, 0, 0.8);
+  --rg-lift-high: 0 1px 0 var(--rg-highlight) inset, 0 26px 44px -18px rgba(0, 0, 0, 0.9);
+  --rg-todo: #a8977a;
+  --rg-doing: #d0604e;
+  --rg-review: #b08c74;
+  --rg-done: #a3a97e;
+  color-scheme: dark;
+}
+
+/* The six tints are the project colours. Deep is for words and edges by day, light by night, mid for glass. */
+:root[data-tint="clay"] { --rg-tint-deep: #8a3a28; --rg-tint-mid: #a8503a; --rg-tint-light: #e39a80; }
+:root[data-tint="verdigris"] { --rg-tint-deep: #2c5a4c; --rg-tint-mid: #4f7a6b; --rg-tint-light: #93c0ae; }
+:root[data-tint="ochre"] { --rg-tint-deep: #6a4f12; --rg-tint-mid: #94701f; --rg-tint-light: #dcb966; }
+:root[data-tint="slate"] { --rg-tint-deep: #34465e; --rg-tint-mid: #56677c; --rg-tint-light: #a9bbd1; }
+:root[data-tint="plum"] { --rg-tint-deep: #573450; --rg-tint-mid: #7c5370; --rg-tint-light: #d3a6c5; }
+:root[data-tint="olive"] { --rg-tint-deep: #4a5230; --rg-tint-mid: #6a7143; --rg-tint-light: #bcc48f; }
+
+/* Alegreya Sans has old-style figures by default, and every font shorthand would bring them back. */
+* { box-sizing: border-box; font-variant-numeric: lining-nums !important; }
+
+body.rg {
+  margin: 0;
+  min-height: 100vh;
+  color: var(--rg-ink);
+  font-family: var(--rg-font-ui);
+  background: var(--rg-ground);
+  -webkit-font-smoothing: antialiased;
+}
+
+.rg-vista {
+  position: fixed;
+  z-index: -1;
+  inset: -4%;
+  background: var(--rg-wash), var(--rg-vista) center / cover no-repeat;
+  filter: blur(7px);
+  pointer-events: none;
+}
+
+.rg-glass {
+  position: relative;
+  background: var(--rg-glass);
+  backdrop-filter: var(--rg-blur);
+  -webkit-backdrop-filter: var(--rg-blur);
+  border: 1px solid var(--rg-edge);
+  border-radius: var(--rg-radius);
+  box-shadow: var(--rg-lift);
+}
+
+.rg-lifts { transition: transform var(--rg-slow), box-shadow var(--rg-slow); }
+.rg-lifts:hover { transform: translateY(-2px); box-shadow: var(--rg-lift-high); }
+
+/* The head of a window, closed by a fine line. */
+.rg-band {
+  padding: 13px 18px;
+  border-bottom: 1px solid var(--rg-edge);
+  border-radius: var(--rg-radius) var(--rg-radius) 0 0;
+  font-size: 17px;
+}
+
+.rg-label { font-family: var(--rg-font-ui); font-size: 15px; line-height: 1.3; color: var(--rg-ink-muted); }
+
+.rg-title { font-family: var(--rg-font-display); font-weight: 700; line-height: 1.1; margin: 0; text-wrap: balance; }
+
+.rg-mark { font-family: var(--rg-font-mark); font-weight: 400; font-size: 29px; line-height: 1; color: inherit; text-decoration: none; }
+.rg-mark span { color: var(--rg-accent); }
+
+.rg-button {
+  font-family: var(--rg-font-ui);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.1;
+  white-space: nowrap;
+  min-height: 42px;
+  padding: 0 16px;
+  border-radius: var(--rg-round);
+  cursor: pointer;
+  color: var(--rg-ink);
+  background: var(--rg-frost), var(--rg-pane);
+  border: 1px solid var(--rg-edge);
+  box-shadow: inset 0 1px 0 var(--rg-highlight);
+  transition: border-color var(--rg-slow), box-shadow var(--rg-slow), filter var(--rg-slow);
+}
+.rg-button:hover { border-color: var(--rg-accent); }
+.rg-button:disabled { opacity: 0.5; cursor: default; }
+
+/* The button that acts, and one that is on: clear frosted glass with the tint in its words and edge. */
+.rg-button.rg-primary,
+.rg-button.on,
+.rg-button[aria-pressed="true"] {
+  color: var(--rg-tint);
+  border-color: color-mix(in srgb, var(--rg-tint-deep) 42%, transparent);
+  background: var(--rg-frost), color-mix(in srgb, var(--rg-tint-mid) 13%, var(--rg-pane));
+  box-shadow: inset 0 1px 0 var(--rg-highlight), 0 10px 20px -14px var(--rg-tint-deep);
+  backdrop-filter: var(--rg-blur);
+  -webkit-backdrop-filter: var(--rg-blur);
+}
+.rg-button.rg-primary:hover { border-color: var(--rg-tint); }
+
+/* A row of a menu: quiet until pointed at, then a breath of frost. */
+.rg-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 42px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: var(--rg-round);
+  color: var(--rg-ink);
+  text-decoration: none;
+  transition: background-color var(--rg-slow), border-color var(--rg-slow);
+}
+.rg-item:hover { background: var(--rg-frost); border-color: var(--rg-edge-soft); }
+
+/* You are here: a pane of frosted glass in the tint, with a strip of stained glass at its far end. */
+.rg-chosen {
+  color: var(--rg-tint);
+  font-weight: 700;
+  border: 1px solid color-mix(in srgb, var(--rg-tint-deep) 30%, transparent);
+  border-radius: var(--rg-round);
+  background:
+    linear-gradient(115deg, transparent 0 66%, color-mix(in srgb, var(--rg-tint-mid) 24%, transparent) 66% 78%, rgba(201, 138, 28, 0.18) 78% 89%, rgba(47, 95, 168, 0.15) 89%),
+    var(--rg-frost), color-mix(in srgb, var(--rg-tint-mid) 14%, transparent);
+  box-shadow: inset 0 1px 0 var(--rg-highlight), inset 0 -1px 0 color-mix(in srgb, var(--rg-tint-deep) 14%, transparent), 0 8px 18px -14px var(--rg-tint-deep);
+}
+
+:focus-visible { outline: 3px solid #c2492f; outline-offset: 2px; }
+[data-theme="night"] :focus-visible { outline-color: #f0a68f; }
+
+.rg-field {
+  width: 100%;
+  min-height: 42px;
+  font-family: var(--rg-font-ui);
+  font-size: 16px;
+  color: var(--rg-ink);
+  background-color: var(--rg-pane);
+  border: 1px solid var(--rg-edge);
+  border-radius: var(--rg-round);
+  padding: 9px 12px;
+  box-shadow: inset 0 2px 5px -3px rgba(40, 20, 8, 0.5);
+}
+.rg-field::placeholder { color: var(--rg-ink-muted); opacity: 1; }
+select.rg-field { appearance: none; padding-right: 32px; cursor: pointer; text-overflow: ellipsis;
+  background-image: linear-gradient(45deg, transparent 50%, var(--rg-accent) 50%), linear-gradient(135deg, var(--rg-accent) 50%, transparent 50%);
+  background-position: calc(100% - 17px) 50%, calc(100% - 12px) 50%; background-size: 5px 5px; background-repeat: no-repeat; }
+select.rg-field option { color: #1d1611; background: #fbf6e9; }
+
+.rg-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 42px;
+  padding: 0 12px;
+  cursor: pointer;
+  color: var(--rg-ink);
+  background: var(--rg-pane);
+  border: 1px solid var(--rg-edge);
+  border-radius: var(--rg-round);
+  font: 700 16px/1 var(--rg-font-ui);
+}
+.rg-toggle-track { position: relative; width: 44px; height: 20px; border-radius: 10px; background: linear-gradient(90deg, #ecdcbc, #c9b48b); }
+.rg-toggle-track::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #c2402f, #7b1e1a);
+  transition: transform var(--rg-slow);
+}
+:root[data-theme="night"] .rg-toggle-track { background: linear-gradient(90deg, #46302a, #2a231f); }
+:root[data-theme="night"] .rg-toggle-track::after { transform: translateX(24px); }
+
+/* Counts are set in glass tiles, like a mosaic. */
+.rg-bar { height: 10px; background: var(--rg-edge-soft); -webkit-mask: repeating-linear-gradient(90deg, #000 0 9px, transparent 9px 12px); mask: repeating-linear-gradient(90deg, #000 0 9px, transparent 9px 12px); }
+.rg-bar > span { display: block; height: 100%; background: linear-gradient(180deg, rgba(255, 255, 255, 0.28), transparent 60%), linear-gradient(90deg, #7b1e1a, #b4503f); }
+
+/* Who: an arch of the agent's own stained glass (faces.js), half see-through, with no frame and no shine.
+   It glows while the agent is here and dims while it is away. */
+.rg-face {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  width: 24px;
+  aspect-ratio: 6 / 7;
+  overflow: hidden;
+  border-radius: 50% 50% 12% 12% / 43% 43% 10% 10%;
+}
+.rg-face svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.rg-face path { fill-opacity: 0.5; stroke: rgba(28, 16, 10, 0.55); stroke-width: 0.7; stroke-linejoin: round; }
+.rg-face.away { filter: saturate(0.55) brightness(0.85); }
+.rg-face.lit { filter: drop-shadow(0 0 5px rgba(255, 200, 120, 0.65)); }
+
+.rg-chip {
+  display: inline-block;
+  font-size: 14px;
+  line-height: 1.3;
+  padding: 2px 8px;
+  border-radius: 3px;
+  border: 1px solid var(--rg-edge-soft);
+  color: var(--rg-ink-muted);
+  background: var(--rg-pane);
+  white-space: nowrap;
+}
+
+/* Where: a space's one picture, in the same arch, with one soft gleam over it. */
+.rg-emblem { position: relative; display: block; width: 100%; height: 100%; overflow: hidden; border-radius: 50% 50% 0 0 / 34% 34% 0 0; }
+.rg-emblem svg { display: block; width: 100%; height: 100%; }
+.rg-emblem .light { animation: rg-breathe 7s ease-in-out infinite alternate; }
+.rg-emblem::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(120deg, rgba(255, 253, 246, 0.3), rgba(255, 253, 246, 0.05) 30%, transparent 31%); box-shadow: inset 0 0 0 1px rgba(255, 252, 242, 0.6); }
+
+/* What has just come onto the page fades up, as a page is turned. */
+.rg-turn { animation: rg-turn 900ms cubic-bezier(0.22, 0.61, 0.36, 1) backwards; }
+
+@keyframes rg-turn { from { opacity: 0; translate: 0 10px; } }
+@keyframes rg-breathe { to { opacity: 0.72; } }
+
+/* Glass needs what is behind it. Asked for less, every pane turns solid. */
+@media (prefers-reduced-transparency: reduce) {
+  .rg-glass { backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--rg-ground); }
+  .rg-face path { fill-opacity: 1; }
+  .rg-button { backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .rg-chosen, .rg-button.rg-primary { background: color-mix(in srgb, var(--rg-tint-mid) 16%, var(--rg-ground)); }
+  .rg-vista { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
+}

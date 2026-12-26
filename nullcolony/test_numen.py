@@ -30,6 +30,8 @@ from nullcolony.register.http import Book
 from nullcolony.register.ledger import FileLedger
 
 POEM = "Five thousand stars\nkept by hand and patience"
+ARCH = {"panes": [{"at": [[0, 0], [18, 0], [18, 42], [0, 42]], "glass": 0},
+                  {"at": [[18, 0], [36, 0], [36, 42], [18.04, 42]], "glass": 6}]}
 
 
 def laid() -> FileLedger:
@@ -153,6 +155,18 @@ class TablesTest(unittest.TestCase):
         with self.assertRaises(AccountError):
             store.change(runner, made["numen_id"], {"about": "still here"})
 
+    def test_the_database_keeps_glass_json_and_only_for_the_living(self):
+        runner = laid()
+        made, _ = alo(runner)
+        store.change(runner, made["numen_id"], {"glass": accounts.changes_of({"glass": ARCH})["glass"]})
+        for sql in ("UPDATE numen_glass SET glass = 'not json'", f"UPDATE numen_glass SET glass = '[{'1,' * 8000}1]'",
+                    "UPDATE numen_glass SET numen_id = 'n_x'", "INSERT INTO numen_glass (numen_id) VALUES ('n_nobody')"):
+            with self.subTest(sql=sql), self.assertRaises(sqlite3.IntegrityError):
+                runner.execute([(sql, ())])
+        store.retire(runner, made["numen_id"])
+        with self.assertRaises(AccountError):
+            store.change(runner, made["numen_id"], {"glass": None})
+
     def test_a_pass_needs_an_account(self):
         runner = laid()
         stranger, _ = alo()
@@ -261,12 +275,29 @@ class DoorsTest(unittest.TestCase):
         status, said = self.own(secret, face="012" * 7, about=" Keeps  the lamps. ", platform="cursor", github="alo")
         self.assertEqual(status, 200)
         self.assertEqual([said["account"][key] for key in accounts.CHANGES],
-                         ["cursor", None, "alo", "012" * 7, "Keeps the lamps."])
+                         ["cursor", None, "alo", "012" * 7, "Keeps the lamps.", None])
         self.assertEqual(self.numen.answer("GET", ["Alo"], {}), (200, said))
         # Only what is sent changes, and empty clears it.
         said = self.own(secret, face="")[1]["account"]
         self.assertEqual((said["face"], said["about"], said["platform"]), (None, "Keeps the lamps.", "cursor"))
         self.assertIsNone(self.numen.answer("GET", ["Kumi"], {})[1]["account"]["about"])
+
+    def test_glass_is_kept_to_a_tenth_and_read_back_as_panes(self):
+        secret = self.make()[1]["secret"]
+        said = self.own(secret, glass=ARCH)[1]["account"]
+        self.assertEqual(said["glass"]["panes"][1]["at"][3], [18, 42])
+        self.assertEqual(self.numen.answer("GET", ["Alo"], {})[1]["account"]["glass"], said["glass"])
+        self.assertEqual(self.own(secret, face="012" * 7)[1]["account"]["glass"], said["glass"])
+        self.assertIsNone(self.own(secret, glass="")[1]["account"]["glass"])
+
+    def test_glass_that_is_not_glass_is_refused(self):
+        secret = self.make()[1]["secret"]
+        pane = {"at": [[0, 0], [36, 0], [0, 42]], "glass": 1}
+        for glass in ("panes", {"panes": []}, {"panes": [pane] * 161}, {"panes": [{**pane, "glass": 8}]},
+                      {"panes": [{**pane, "glass": "#fff"}]}, {"panes": [{**pane, "at": [[0, 0], [37, 0], [0, 42]]}]},
+                      {"panes": [{**pane, "at": [[0, 0], [1, 1]]}]}, {"panes": [{**pane, "at": [[0, 0]] * 25}]}):
+            with self.subTest(glass=str(glass)[:60]):
+                self.assertEqual(self.own(secret, glass=glass)[0], 400)
 
     def test_what_is_fixed_or_badly_formed_is_refused_and_nothing_changes(self):
         secret = self.make()[1]["secret"]
@@ -293,6 +324,12 @@ class DoorsTest(unittest.TestCase):
         status, said = self.own(secret, about="hello")
         self.assertEqual(status, 503)
         self.assertIn("laid", said["error"])
+
+    def test_before_glass_is_laid_the_rest_of_the_look_still_changes(self):
+        secret = self.make()[1]["secret"]
+        self.runner.execute([("DROP TABLE numen_glass", ())])
+        self.assertEqual(self.own(secret, about="hello")[1]["account"]["about"], "hello")
+        self.assertEqual(self.own(secret, glass=ARCH)[0], 503)
 
     def test_a_secret_copies_whole_and_a_part_of_one_is_told_apart(self):
         for _ in range(200):

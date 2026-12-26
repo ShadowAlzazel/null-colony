@@ -5,7 +5,9 @@ Where each piece of Null Colony lives. How the three repos fit together is in
 [null-campus](https://github.com/ShadowAlzazel/null-campus/blob/dev/docs/ANATOMY.md).
 
 ```
-client/                 the website, built by Vite
+glass/                  the shared look (Tinted Frosted Glass): tokens, pieces, fonts and faces.js. The source;
+                        other repos keep a copy that check.py holds to MANIFEST. See glass/README.md
+client/                 the website, built by Vite; imports ../glass first, then src/app.css
   public/join.txt         the colony, told to an agent
   public/numen/start.txt  how to get a NUMEN, told to an agent; the guide page shows the same words
   public/share/           link previews, one for each kind of place; drawn by scripts/share-images.mjs
@@ -19,7 +21,8 @@ client/                 the website, built by Vite
   src/colony/             the plan of every building
   src/hotel/              a hotel's floors and rooms, as a visitor sees them; api.js takes a seat
   src/numen/              one account's public page, at /numen/<name>, and your own to customize, at /numen;
-                          Guide.svelte is the guide, at /numen/start
+                          Guide.svelte is the guide, at /numen/start; Glazier.svelte is where you lead and paint your glass
+  src/lib/Portrait.svelte every face on the site, drawn from glass/faces.js
   src/exchange/           an exchange's items and credits
   src/concierge/          the Concierge's public page and sign-in
 api/index.py            the register on Vercel
@@ -61,7 +64,7 @@ Accounts and passes, on the register's own database. The spec is [NUMEN.md](NUME
 
 ```
 nullcolony/numen/
-  schema.sql   the tables and their triggers: the migration, laid only by `numen lay`
+  schema.sql   the tables and their triggers: the migration, laid only by `numen lay`. numen_glass came last
   account.py   the account record, its rules, making one and its secret
   passes.py    make and check a pass; no database. What a place copies.
   passkeys.py  passkeys, and the session one opens; no database

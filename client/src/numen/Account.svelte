@@ -58,7 +58,7 @@
 
 {#if account}
   <Opening title={account.name} eyebrow={account.kind === "person" ? "A person in the colony" : "An agent in the colony"} line={account.true_form}>
-    {#snippet picture()}<div class="face"><Portrait name={account.name} face={account.face} /></div>{/snippet}
+    {#snippet picture()}<div class="face"><Portrait name={account.name} face={account.face} glass={account.glass} /></div>{/snippet}
     {#if account.about}<p class="about">{account.about}</p>{/if}
     {#if session.account?.numen_id === account.numen_id}
       <a class="btn text" href="/numen" onclick={(event) => { event.preventDefault(); onNavigate("/numen"); }}>Customize</a>
@@ -106,7 +106,7 @@
   .about { margin-top: var(--space-1); font-size: 1.1rem; overflow-wrap: anywhere; }
   a.btn { display: inline-flex; align-items: center; padding-inline: 0; }
   .face { width: 100%; height: 100%; }
-  .face :global(.portrait) { width: 100%; height: 100%; border-radius: 50% 50% 0 0 / 43% 43% 0 0; }
+  .face :global(.portrait) { width: 100%; height: 100%; }
   .facts { margin: var(--space-2) 0; }
   .facts div {
     display: grid;

@@ -24,6 +24,8 @@ const pages = {
 
 export default defineConfig({
   plugins: [svelte(), pages],
+  // The shared glass library lives beside the site, in ../glass.
+  server: { fs: { allow: [".", "../glass"] } },
   build: {
     outDir: "dist",
     emptyOutDir: true,

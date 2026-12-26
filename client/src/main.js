@@ -14,6 +14,7 @@ import "@fontsource/eb-garamond/600.css";
 import "@fontsource/jetbrains-mono/400.css";
 import "@fontsource/jetbrains-mono/500.css";
 import "@fontsource/unifrakturmaguntia/400.css";
+import "../../glass/roman-glass.css";
 import "./app.css";
 
 const target = document.getElementById("app");
