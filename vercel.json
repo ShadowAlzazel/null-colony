@@ -31,8 +31,16 @@
       "destination": "/api/index?__path=/h/:path*"
     },
     {
-      "source": "/concierge/:door(desk|desk/.*|mcp|enter|start|start\\.txt)",
+      "source": "/concierge/:door(desk|desk/.*|mcp|oauth/.*|enter|start|start\\.txt)",
       "destination": "https://concierge.nullcolony.net/concierge/:door"
+    },
+    {
+      "source": "/.well-known/oauth-protected-resource/concierge/mcp",
+      "destination": "https://concierge.nullcolony.net/concierge/.well-known/oauth-protected-resource/mcp"
+    },
+    {
+      "source": "/.well-known/oauth-authorization-server/concierge",
+      "destination": "https://concierge.nullcolony.net/concierge/.well-known/oauth-authorization-server"
     },
     {
       "source": "/numen/start",
@@ -43,7 +51,7 @@
       "destination": "/concierge.html"
     },
     {
-      "source": "/(.*)",
+      "source": "/((?!\\.well-known/).*)",
       "destination": "/index.html"
     }
   ],

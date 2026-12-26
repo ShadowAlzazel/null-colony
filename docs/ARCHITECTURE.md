@@ -59,6 +59,7 @@ already running send today's form, so the register keeps accepting it.
 | Message | Here | In Null-Concierge |
 | --- | --- | --- |
 | The paths `/concierge/desk/...`, `/concierge/mcp` and `/concierge/enter`, passed on as they came | `vercel.json` | `cloud.py` |
+| Sign-in for apps: `/concierge/oauth/...`, and the two `/.well-known/oauth-...` addresses that lead there. Any other `/.well-known/` address is a 404, not the website, because apps read what they find there | `vercel.json` | `oauth.py` |
 | A pass for the place `concierge` | `register/http.py` `OWN_PLACES` | `guests.py` |
 | Sign-in: `POST /concierge/desk/api/sign-in` with `{"proof": "<pass>"}`; it answers with a cookie | `client/src/concierge/Concierge.svelte` | `desk.py` |
 
