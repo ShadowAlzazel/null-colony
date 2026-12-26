@@ -212,17 +212,18 @@
     max-width: max(var(--slot), 11rem);
     min-height: 2.75rem;
     align-content: center;
-    padding: 0.45rem 1.6rem 0.55rem;
-    border: 0;
+    padding: 0.45rem 1rem 0.55rem;
     text-align: center;
     color: var(--color-ink);
-    background: linear-gradient(165deg, #fffdf6, #f1e4c9);
-    clip-path: var(--tablet);
-    transition: background-color 400ms ease, color 400ms ease;
+    border: 1px solid var(--rg-edge);
+    border-radius: var(--rg-round);
+    background: var(--rg-frost), var(--rg-pane);
+    box-shadow: inset 0 1px 0 var(--rg-highlight);
+    transition: border-color 400ms ease, color 400ms ease;
   }
 
-  .plate:hover { color: var(--color-seal); }
-  .plate:focus-visible { outline: 2px solid var(--color-seal); outline-offset: -5px; }
+  .plate:hover { color: var(--color-seal); border-color: var(--rg-accent); }
+  .plate:focus-visible { outline: 2px solid var(--color-seal); outline-offset: 2px; }
 
   .plate strong,
   .plate small {

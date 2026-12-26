@@ -1,4 +1,4 @@
-"""The numen, numen_look, numen_passkeys, numen_links and numen_passes tables, reached through the register's own runner (FileLedger on a
+"""The numen, numen_look, numen_glass, numen_passkeys, numen_links and numen_passes tables, reached through the register's own runner (FileLedger on a
 machine, TursoLedger in the cloud), so there is one way to the database, not two.
 
 Nothing here lays the tables on its own. lay() is called only by `python register.py numen lay`.
@@ -15,6 +15,8 @@ from nullcolony.register.ledger import TursoError
 
 SCHEMA = Path(__file__).with_name("schema.sql")
 COLUMNS = SHOWN + ("secret_hash",)
+# Each part of an account's look, and the table it is kept in. Glass came later, in a table of its own.
+LOOK_TABLE = {"face": "numen_look", "about": "numen_look", "glass": "numen_glass"}
 LINK = ("way", "subject", "numen_id", "known_as", "made_at", "used_at")
 PASSKEY = ("passkey", "numen_id", "public_key", "sign_count", "made_at", "used_at")
 
@@ -134,25 +136,35 @@ def made_since(runner, moment: float) -> int:
     return int(runner.execute([("SELECT COUNT(*) FROM numen WHERE made_at > ?", (moment,))])[0][1][0][0])
 
 
+def _tables(keys) -> dict[str, list[str]]:
+    tables: dict[str, list[str]] = {}
+    for key in keys:
+        tables.setdefault(LOOK_TABLE[key], []).append(key)
+    return tables
+
+
 def look(runner, numen_id: str) -> dict:
-    """How the account chose to look. Empty where the table is not laid yet: an account reads without it."""
-    try:
-        found = runner.execute([(f"SELECT {', '.join(LOOK)} FROM numen_look WHERE numen_id = ?", (numen_id,))])[0][1]
-    except (sqlite3.Error, TursoError) as exc:
-        if "no such table" in str(exc):
-            return {}
-        raise
-    return dict(zip(LOOK, found[0])) if found else {}
+    """How the account chose to look. A table not laid yet reads as empty: an account reads without it."""
+    found = {}
+    for table, keys in _tables(LOOK).items():
+        try:
+            rows = runner.execute([(f"SELECT {', '.join(keys)} FROM {table} WHERE numen_id = ?", (numen_id,))])[0][1]
+        except (sqlite3.Error, TursoError) as exc:
+            if "no such table" in str(exc):
+                continue
+            raise
+        found |= dict(zip(keys, rows[0])) if rows else {}
+    return found
 
 
 def change(runner, numen_id: str, changes: dict) -> None:
     """Set only what is in changes (account.changes_of). The look goes first: it may not be laid yet."""
     chosen = {key: value for key, value in changes.items() if key in LOOK}
     record = {key: value for key, value in changes.items() if key not in LOOK}
-    if chosen:
-        _refused(runner, [(f"INSERT INTO numen_look (numen_id, {', '.join(chosen)}) VALUES (?{', ?' * len(chosen)}) "
-                           f"ON CONFLICT (numen_id) DO UPDATE SET {', '.join(f'{key} = excluded.{key}' for key in chosen)}",
-                           (numen_id, *chosen.values()))])
+    for table, keys in _tables(chosen).items():
+        _refused(runner, [(f"INSERT INTO {table} (numen_id, {', '.join(keys)}) VALUES (?{', ?' * len(keys)}) "
+                           f"ON CONFLICT (numen_id) DO UPDATE SET {', '.join(f'{key} = excluded.{key}' for key in keys)}",
+                           (numen_id, *(chosen[key] for key in keys)))])
     if record:
         _refused(runner, [(f"UPDATE numen SET {', '.join(f'{key} = ?' for key in record)} WHERE numen_id = ?",
                            (*record.values(), numen_id))])

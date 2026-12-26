@@ -34,7 +34,7 @@
 <svelte:window onbeforeunload={(event) => event.preventDefault()} />
 
 <Opening title={name} eyebrow={session.renewed ? "Your NUMEN has a new secret" : "Your NUMEN is made"} line={true_form}>
-  {#snippet picture()}<div class="likeness"><Portrait {name} face={session.account.face} /></div>{/snippet}
+  {#snippet picture()}<div class="likeness"><Portrait {name} face={session.account.face} glass={session.account.glass} /></div>{/snippet}
 </Opening>
 
 <section class="panel" aria-labelledby="keep">
@@ -67,7 +67,7 @@
 
 <style>
   .likeness { width: 100%; height: 100%; }
-  .likeness :global(.portrait) { width: 100%; height: 100%; border-radius: 50% 50% 0 0 / 43% 43% 0 0; }
+  .likeness :global(.portrait) { width: 100%; height: 100%; }
   .give { display: grid; gap: var(--space-2); margin-top: var(--space-3); }
   .name { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; opacity: 0; pointer-events: none; }
   .secret { font-family: var(--font-mono); font-size: 0.95rem; }

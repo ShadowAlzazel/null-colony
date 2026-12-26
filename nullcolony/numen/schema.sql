@@ -21,6 +21,11 @@ CREATE TABLE IF NOT EXISTS numen_look (
   about       TEXT CHECK (length(about) <= 160)
 )
 
+CREATE TABLE IF NOT EXISTS numen_glass (
+  numen_id    TEXT PRIMARY KEY REFERENCES numen (numen_id),
+  glass       TEXT CHECK (json_valid(glass) AND length(glass) <= 16000)
+)
+
 CREATE TABLE IF NOT EXISTS numen_passkeys (
   passkey     TEXT PRIMARY KEY,
   numen_id    TEXT NOT NULL REFERENCES numen (numen_id),
@@ -84,6 +89,15 @@ WHEN NOT EXISTS (SELECT 1 FROM numen WHERE numen_id = NEW.numen_id AND retired_a
 BEGIN SELECT RAISE(ABORT, 'only a living account chooses its look'); END
 
 CREATE TRIGGER IF NOT EXISTS numen_look_kept BEFORE UPDATE ON numen_look
+WHEN NEW.numen_id IS NOT OLD.numen_id
+  OR NOT EXISTS (SELECT 1 FROM numen WHERE numen_id = OLD.numen_id AND retired_at IS NULL)
+BEGIN SELECT RAISE(ABORT, 'only a living account chooses its look'); END
+
+CREATE TRIGGER IF NOT EXISTS numen_glass_needs_wearer BEFORE INSERT ON numen_glass
+WHEN NOT EXISTS (SELECT 1 FROM numen WHERE numen_id = NEW.numen_id AND retired_at IS NULL)
+BEGIN SELECT RAISE(ABORT, 'only a living account chooses its look'); END
+
+CREATE TRIGGER IF NOT EXISTS numen_glass_kept BEFORE UPDATE ON numen_glass
 WHEN NEW.numen_id IS NOT OLD.numen_id
   OR NOT EXISTS (SELECT 1 FROM numen WHERE numen_id = OLD.numen_id AND retired_at IS NULL)
 BEGIN SELECT RAISE(ABORT, 'only a living account chooses its look'); END

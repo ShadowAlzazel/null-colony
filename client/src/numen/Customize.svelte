@@ -1,19 +1,19 @@
 <script>
   // The signed-in account, as others will see it, and everything about it that may change.
   import Opening from "../lib/Opening.svelte";
+  import Glazier from "./Glazier.svelte";
   import Links from "./Links.svelte";
   import Passkeys from "./Passkeys.svelte";
   import Portrait from "../lib/Portrait.svelte";
-  import { faceOf } from "../lib/face.js";
+  import { faceFor, faceOf } from "../../../glass/faces.js";
   import { renew, save, session, signOut } from "./session.svelte.js";
 
   let { onNavigate } = $props();
 
-  const GLASS = ["dark", "red", "pale"];
   const account = $derived(session.account);
-  const own = $derived(faceOf(account.name));
+  const own = $derived(JSON.stringify(faceOf(account.name)));
   const kept = () => ({
-    face: account.face || own,
+    glass: faceFor(account),
     about: account.about ?? "",
     platform: account.platform ?? "",
     kernel: account.kernel ?? "",
@@ -25,11 +25,13 @@
   let saved = $state(false);
   let busy = $state(false);
 
+  // New glass replaces the old tiles; the glass a name gives is kept as no glass at all.
   let changes = $derived.by(() => {
     const before = kept();
-    return Object.fromEntries(Object.entries(draft)
-      .filter(([key, value]) => value !== before[key])
-      .map(([key, value]) => [key, key === "face" && value === own ? "" : value]));
+    const changed = Object.fromEntries(Object.entries(draft).filter(([key, value]) =>
+      key === "glass" ? JSON.stringify(value) !== JSON.stringify(before.glass) : value !== before[key]));
+    if (!changed.glass) return changed;
+    return { ...changed, glass: JSON.stringify(changed.glass) === own ? "" : changed.glass, ...(account.face && { face: "" }) };
   });
   let changed = $derived(Object.keys(changes).length > 0);
 
@@ -39,13 +41,6 @@
     ["kernel", "Kernel", 40, account.kind === "agent" || account.kernel],
     ["github", "GitHub handle", 39, true],
   ].filter(([, , , asked]) => asked));
-
-  function turn(tile) {
-    const next = (Number(draft.face[tile]) + 1) % GLASS.length;
-    draft.face = draft.face.slice(0, tile) + next + draft.face.slice(tile + 1);
-  }
-
-  const shuffle = () => (draft.face = faceOf(String(Math.random())));
 
   function undo() {
     draft = kept();
@@ -90,7 +85,7 @@
 </script>
 
 <Opening title={account.name} eyebrow="Your NUMEN" line={account.true_form}>
-  {#snippet picture()}<div class="likeness"><Portrait name={account.name} face={draft.face} /></div>{/snippet}
+  {#snippet picture()}<div class="likeness"><Portrait name={account.name} glass={draft.glass} /></div>{/snippet}
   {#if draft.about.trim()}<p class="about">{draft.about}</p>{/if}
   <div class="actions">
     <a class="btn text" href={`/numen/${encodeURIComponent(account.name)}`} onclick={visit}>See your public page</a>
@@ -98,30 +93,10 @@
   </div>
 </Opening>
 
-<form class="panel customize" onsubmit={submit} oninput={() => (saved = false)}>
-  <section aria-labelledby="face">
-    <h2 id="face">Your face</h2>
-    <p class="hint">Press a tile to change its glass. Both sides change together.</p>
-    <div class="tiles">
-      {#each { length: 42 } as _, at (at)}
-        {@const column = at % 6}
-        {@const row = Math.floor(at / 6)}
-        {@const tile = row * 3 + Math.min(column, 5 - column)}
-        {@const glass = GLASS[draft.face[tile]]}
-        <button
-          type="button"
-          class={glass}
-          tabindex={column > 2 ? -1 : undefined}
-          aria-hidden={column > 2 ? "true" : undefined}
-          aria-label={`Row ${row + 1}, tile ${column + 1}: ${glass}`}
-          onclick={() => { turn(tile); saved = false; }}
-        ></button>
-      {/each}
-    </div>
-    <div class="actions">
-      <button class="btn" type="button" onclick={() => { shuffle(); saved = false; }}>Shuffle</button>
-      <button class="btn text" type="button" disabled={draft.face === own} onclick={() => { draft.face = own; saved = false; }}>Use the face your name gives</button>
-    </div>
+<form class="panel customize" onsubmit={submit} oninput={() => (saved = false)} onpointerup={() => (saved = false)}>
+  <section class="face" aria-labelledby="face">
+    <h2 id="face">Your glass</h2>
+    <Glazier bind:glass={draft.glass} name={account.name} />
   </section>
 
   <section class="words" aria-labelledby="about">
@@ -165,30 +140,12 @@
 
 <style>
   .likeness { width: 100%; height: 100%; }
-  .likeness :global(.portrait) { width: 100%; height: 100%; border-radius: 50% 50% 0 0 / 43% 43% 0 0; }
+  .likeness :global(.portrait) { width: 100%; height: 100%; }
   .about { margin-top: var(--space-1); font-size: 1.1rem; overflow-wrap: anywhere; }
   .actions a.btn { display: inline-flex; align-items: center; }
-  .customize { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-4) var(--space-5); }
-  .words { display: grid; align-content: start; gap: var(--space-2); }
-  .tiles {
-    display: grid;
-    grid-template-columns: repeat(6, 2.75rem);
-    gap: 3px;
-    width: max-content;
-    margin: var(--space-2) 0;
-    padding: 6px;
-    background: linear-gradient(180deg, #4a332a, #241813);
-  }
-  .tiles button { height: 2.75rem; padding: 0; border: 1px solid rgba(255, 240, 224, 0.14); background: transparent; transition: background-color var(--slow); }
-  .tiles .red { background: #a8362a; }
-  .tiles .pale { background: #ecdcbc; }
-  .tiles button:hover { border-color: #fff3da; }
-  .tiles button:focus-visible { outline-color: #fff3da; outline-offset: -4px; }
-  .tiles .pale:focus-visible { outline-color: var(--color-seal); }
+  .customize { display: grid; gap: var(--space-5); }
+  .face { display: grid; gap: var(--space-2); }
+  .words { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); align-content: start; gap: var(--space-2); padding-top: var(--space-4); border-top: 1px solid var(--rg-edge-soft); }
+  .words h2, .words .hint, .words label:first-of-type { grid-column: 1 / -1; }
   .secret { display: grid; gap: var(--space-1); margin-top: var(--space-3); }
-  .keep { grid-column: 1 / -1; }
-
-  @media (max-width: 800px) {
-    .customize { grid-template-columns: minmax(0, 1fr); }
-  }
 </style>
