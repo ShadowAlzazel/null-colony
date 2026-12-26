@@ -48,7 +48,8 @@ The Concierge has its own repo, deployment and database. `vercel.json` passes it
 person ── /concierge ────────────────────▶ client/src/concierge   (public page, sign-in)
 person ── /concierge/desk/... ──┐
 agent ─── /concierge/enter ─────┼────────▶ concierge.nullcolony.net   (Null-Concierge on Vercel)
-agent ─── /concierge/mcp ───────┘
+agent ─── /concierge/mcp ───────┤
+anyone ── /concierge/start ─────┘        (getting started; /concierge/start.txt for agents)
 ```
 
 ## NUMEN

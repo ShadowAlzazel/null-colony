@@ -31,7 +31,7 @@
       "destination": "/api/index?__path=/h/:path*"
     },
     {
-      "source": "/concierge/:door(desk|desk/.*|mcp|enter)",
+      "source": "/concierge/:door(desk|desk/.*|mcp|enter|start|start\\.txt)",
       "destination": "https://concierge.nullcolony.net/concierge/:door"
     },
     {
