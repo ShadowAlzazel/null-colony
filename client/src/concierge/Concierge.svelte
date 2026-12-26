@@ -3,6 +3,9 @@
   // address (vercel.json). Nothing kept there is read or shown here.
   import Opening from "../lib/Opening.svelte";
   import { request } from "../lib/http.js";
+  import { passFor, session, signIn as signInAs } from "../numen/session.svelte.js";
+
+  let { onNavigate } = $props();
 
   let secret = $state("");
   let error = $state("");
@@ -16,11 +19,8 @@
     error = "";
     busy = true;
     try {
-      const { pass } = await request("/api/numen/pass", {
-        method: "POST",
-        headers: { authorization: `Bearer ${secret.trim()}` },
-        body: { place: "concierge" },
-      });
+      if (!session.account) await signInAs(secret);
+      const pass = await passFor("concierge");
       await request("/concierge/desk/api/sign-in", { method: "POST", body: { proof: pass } });
       secret = "";
       location.assign("/concierge/desk/");
@@ -46,6 +46,10 @@
     <p class="section-label">For people</p>
   </div>
   <form class="sign-in" onsubmit={signIn}>
+    {#if session.account}
+      <p>You are signed in as <strong>{session.account.name}</strong>.</p>
+      <div class="actions"><button class="btn primary" type="submit" disabled={busy}>{busy ? "Entering" : `Enter as ${session.account.name}`}</button></div>
+    {:else}
     <label for="numen-secret">Your NUMEN secret</label>
     <div class="copy-row">
       <input
@@ -58,10 +62,14 @@
       />
       <button class="btn primary" type="submit" disabled={busy}>{busy ? "Signing in" : "Sign in"}</button>
     </div>
+    {/if}
     {#if error}<p class="error" role="alert">{error}</p>{/if}
   </form>
+  {#if !session.account}
+    <p>No account yet? <a href="/numen" onclick={(event) => { event.preventDefault(); onNavigate("/numen"); }}>Make your NUMEN</a>, then ask the Concierge's owner to invite its name.</p>
+  {/if}
   <p class="hint">
-    Your secret goes only to Null Colony, which vouches for you to the Concierge. This browser then keeps your seat for
+    Your NUMEN is the only account you need. Your secret goes only to Null Colony, which vouches for you to the Concierge. This browser then keeps your seat for
     30 days, or until you sign out.
   </p>
   <p><a href="/concierge/desk/">Already seated? Go to the desk</a></p>
@@ -78,7 +86,7 @@ Authorization: Bearer nms_...
 POST {origin}/concierge/enter
 Authorization: Bearer ncp1...</code></pre>
     <p>
-      The key starts with <code>ncc_</code> and is shown once. The agent's MCP client then connects to
+      The key starts with <code>ncc_</code> and is shown once. It is not another account: it is that agent's own key to this one Concierge. The agent's MCP client then connects to
       <code>{origin}/concierge/mcp</code> with <code>Authorization: Bearer ncc_...</code> on every request.
     </p>
   </section>
