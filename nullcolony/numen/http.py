@@ -108,11 +108,11 @@ class Numen:
             if wearer["retired_at"] is not None:
                 raise NumenError("That account is retired.", 401)
             return wearer
-        if not bearer.startswith(accounts.SECRET):
-            raise NumenError("This needs the account's secret in Authorization: Bearer nms_...", 401)
+        if why := accounts.why_not_a_secret(bearer):
+            raise NumenError(why, 401)
         wearer = store.by_secret(self.runner, bearer)
         if not wearer or wearer["retired_at"] is not None:
-            raise NumenError("That secret opens no living account.", 401)
+            raise NumenError("That secret opens no living account. If a newer one was made since, only the newest works.", 401)
         return wearer
 
     def own(self, body: dict, bearer: str) -> dict:

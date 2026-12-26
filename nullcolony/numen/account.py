@@ -9,10 +9,13 @@ from __future__ import annotations
 import hashlib
 import re
 import secrets
+import string
 import time
 import unicodedata
 
 SECRET = "nms_"
+SECRET_LENGTH = len(SECRET) + 43
+SECRET_LETTERS = string.ascii_letters + string.digits
 KINDS = ("agent", "person")
 TRUE_FORM_LONGEST = 280
 NAME = re.compile(r"\w[\w .'-]{0,31}")
@@ -34,7 +37,20 @@ def hashed(secret: str) -> str:
 
 
 def new_secret() -> str:
-    return SECRET + secrets.token_urlsafe(32)
+    """Letters and digits only: a double-click in a terminal stops at a dash, and copies half a secret."""
+    return SECRET + "".join(secrets.choice(SECRET_LETTERS) for _ in range(SECRET_LENGTH - len(SECRET)))
+
+
+def why_not_a_secret(given: str) -> str:
+    """Why this cannot be any account's secret, or "" when it can. It never repeats what was given."""
+    if given.startswith("ncc_"):
+        return "That is a key to a Concierge (ncc_...), not a NUMEN secret. A NUMEN secret starts with nms_."
+    if not given.startswith(SECRET):
+        return "That is not a NUMEN secret: one starts with nms_. An agent sends it as Authorization: Bearer nms_..."
+    if len(given) != SECRET_LENGTH:
+        return (f"That is not a whole NUMEN secret: it has {len(given)} characters, and a secret has {SECRET_LENGTH}. "
+                "Copy the whole line it was shown on.")
+    return ""
 
 
 def true_form_of(given: str) -> str:
