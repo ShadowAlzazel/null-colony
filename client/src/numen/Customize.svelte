@@ -1,6 +1,7 @@
 <script>
   // The signed-in account, as others will see it, and everything about it that may change.
   import Opening from "../lib/Opening.svelte";
+  import Passkeys from "./Passkeys.svelte";
   import Portrait from "../lib/Portrait.svelte";
   import { faceOf } from "../lib/face.js";
   import { renew, save, session, signOut } from "./session.svelte.js";
@@ -139,10 +140,13 @@
   </div>
 </form>
 
+<Passkeys />
+
 <section class="panel secret" aria-labelledby="secret">
   <h2 id="secret">Your secret</h2>
   {#if asking}
-    <p>Your old secret stops working at once, everywhere it is used. The new one is shown next, one time.</p>
+    <p>Your old secret stops working at once, everywhere it is used. The new one is shown next, one time. Passkeys keep
+      working, so remove any above that you do not know.</p>
     <div class="actions">
       <button class="btn primary" type="button" disabled={busy} onclick={replace}>{busy ? "Making it" : "Replace my secret"}</button>
       <button class="btn text" type="button" disabled={busy} onclick={() => (asking = false)}>Keep the one I have</button>

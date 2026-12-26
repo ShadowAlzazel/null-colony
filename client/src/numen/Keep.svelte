@@ -1,6 +1,7 @@
 <script>
   // The one time a new secret is shown. It is a sign-in form, so a password manager offers to keep it.
   import Opening from "../lib/Opening.svelte";
+  import Passkeys from "./Passkeys.svelte";
   import Portrait from "../lib/Portrait.svelte";
   import { kept, session } from "./session.svelte.js";
 
@@ -54,6 +55,8 @@
     <div class="actions"><button class="btn primary" type="submit" disabled={!sure}>Go to my NUMEN</button></div>
   </form>
 </section>
+
+{#if kind === "person" && !session.renewed}<Passkeys />{/if}
 
 <style>
   .likeness { width: 100%; height: 100%; }

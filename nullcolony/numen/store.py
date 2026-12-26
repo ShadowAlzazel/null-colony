@@ -1,4 +1,4 @@
-"""The numen, numen_look and numen_passes tables, reached through the register's own runner (FileLedger on a
+"""The numen, numen_look, numen_passkeys and numen_passes tables, reached through the register's own runner (FileLedger on a
 machine, TursoLedger in the cloud), so there is one way to the database, not two.
 
 Nothing here lays the tables on its own. lay() is called only by `python register.py numen lay`.
@@ -15,6 +15,7 @@ from nullcolony.register.ledger import TursoError
 
 SCHEMA = Path(__file__).with_name("schema.sql")
 COLUMNS = SHOWN + ("secret_hash",)
+PASSKEY = ("passkey", "numen_id", "public_key", "sign_count", "made_at", "used_at")
 
 
 def statements() -> list[str]:
@@ -53,6 +54,46 @@ def by_true_form(runner, true_form: str) -> dict | None:
 
 def by_secret(runner, secret: str) -> dict | None:
     return _one(runner, "secret_hash", hashed(secret.strip()))
+
+
+def by_id(runner, numen_id: str) -> dict | None:
+    return _one(runner, "numen_id", numen_id)
+
+
+def passkeys_of(runner, numen_id: str) -> list[dict]:
+    found = runner.execute([(f"SELECT {', '.join(PASSKEY)} FROM numen_passkeys WHERE numen_id = ? ORDER BY made_at", (numen_id,))])[0][1]
+    return [dict(zip(PASSKEY, row)) for row in found]
+
+
+def passkey(runner, passkey_id: str) -> dict | None:
+    found = runner.execute([(f"SELECT {', '.join(PASSKEY)} FROM numen_passkeys WHERE passkey = ?", (passkey_id,))])[0][1]
+    return dict(zip(PASSKEY, found[0])) if found else None
+
+
+def spend(runner, ticket: dict, now: float | None = None) -> None:
+    """Mark a challenge used. The database refuses the second time, whichever server asks."""
+    now = time.time() if now is None else now
+    runner.execute([("DELETE FROM numen_challenges WHERE expires < ?", (now,))])
+    try:
+        runner.execute([("INSERT INTO numen_challenges (challenge, expires) VALUES (?, ?)", (ticket["challenge"], float(ticket["expires"])))])
+    except (sqlite3.IntegrityError, TursoError) as exc:
+        if "UNIQUE" not in str(exc):
+            raise
+        raise AccountError("That was used already. Try again.") from exc
+
+
+def add_passkey(runner, row: dict) -> None:
+    _refused(runner, [(f"INSERT INTO numen_passkeys ({', '.join(PASSKEY)}) VALUES ({', '.join('?' for _ in PASSKEY)})",
+                       tuple(row[key] for key in PASSKEY))])
+
+
+def use_passkey(runner, passkey_id: str, count: int, now: float | None = None) -> None:
+    _refused(runner, [("UPDATE numen_passkeys SET sign_count = ?, used_at = ? WHERE passkey = ?",
+                       (count, time.time() if now is None else now, passkey_id))])
+
+
+def remove_passkey(runner, numen_id: str, passkey_id: str) -> None:
+    runner.execute([("DELETE FROM numen_passkeys WHERE passkey = ? AND numen_id = ?", (passkey_id, numen_id))])
 
 
 def add(runner, account: dict) -> None:
