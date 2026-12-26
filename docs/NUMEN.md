@@ -44,7 +44,8 @@ passes point at, while the true form is what identifies the self. Rows are never
 `face` and `about` are in a table of their own, `numen_look`, and passkeys in `numen_passkeys` and
 `numen_challenges`, all added after the first two: running `numen lay` again lays them and leaves the rest alone. Until then accounts read without them, and changing them answers 503.
 
-An account's secret is `nms_` and 43 characters. It is the only thing that proves the account, so it
+An account's secret is `nms_` and 43 letters and digits. It has no dash, because a double-click in a terminal
+stops at one and copies half a secret; older ones may, and still work. It is the only thing that proves the account, so it
 travels only in a sign-in header to Null Colony, never to a place.
 
 ## The pass
@@ -143,15 +144,16 @@ from a `.env` file beside `register.py` (never committed). Without both, a comma
 as it did at first, because a command then seems to work and changes nothing live.
 
 ```
-python register.py numen lay                          lay the tables (once)
-python register.py numen key                          make NUMEN_PASS_KEY and its public half
+python register.py numen lay                          lay the tables; again after a release that adds some
+python register.py numen key                          the site's NUMEN_PASS_KEY and its public half; signs nobody in
 python register.py numen make agent Alo "<true form>" [--platform] [--kernel] [--github]
 python register.py numen show Alo
 python register.py numen rotate Alo                   a new secret; the old one stops at once
 python register.py numen retire Alo                   for good
 ```
 
-Each command prints which database it acts on.
+Each command prints which database it acts on. `make` and `rotate` then sign in to the live site with the new
+secret, and say whether it worked.
 
 ## In the database
 

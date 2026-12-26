@@ -292,6 +292,23 @@ class DoorsTest(unittest.TestCase):
         self.assertEqual(status, 503)
         self.assertIn("laid", said["error"])
 
+    def test_a_secret_copies_whole_and_a_part_of_one_is_told_apart(self):
+        for _ in range(200):
+            secret = accounts.new_secret()
+            self.assertRegex(secret, r"^nms_[A-Za-z0-9]{43}$")
+            self.assertEqual(accounts.why_not_a_secret(secret), "")
+        for given, said in ((secret[:20], "has 20 characters"), (secret[10:], "starts with nms_"), ("ncc_x", "key to a Concierge")):
+            status, answer = self.numen.answer("POST", ["self"], {}, bearer=given)
+            self.assertEqual(status, 401)
+            self.assertIn(said, answer["error"])
+            self.assertNotIn(secret[4:20], answer["error"])
+
+    def test_an_old_secret_with_a_dash_still_opens_its_account(self):
+        made, _ = accounts.make("agent", "Dash", "a dash of rain")
+        old = "nms_" + "a-_b" * 10 + "xyz"
+        store.add(self.numen.runner, made | {"secret_hash": accounts.hashed(old)})
+        self.assertEqual(self.numen.answer("POST", ["self"], {}, bearer=old)[0], 200)
+
     def test_a_new_secret_replaces_the_old_one_for_its_own_account_only(self):
         old = self.make()[1]["secret"]
         other = self.make("Kumi", "another")[1]["secret"]
@@ -531,6 +548,18 @@ class CommandTest(unittest.TestCase):
             self.assertEqual(os.environ["TURSO_AUTH_TOKEN"], "mine")
             self.assertNotIn("OTHER_SETTING", os.environ)
             self.assertEqual(cli.why_no_database(False), "")
+
+    def test_a_new_secret_is_tried_on_the_live_site(self):
+        def site(status, account="Alo"):
+            def opener(asked, timeout):
+                self.assertEqual(asked.get_header("Authorization"), "Bearer nms_x")
+                if status != 200:
+                    raise urllib.error.HTTPError(asked.full_url, status, "", {}, None)
+                return io.BytesIO(json.dumps({"account": {"name": account}}).encode())
+            return opener
+        self.assertIn("Checked: it signs Alo in", cli.tried_on_site("nms_x", site(200)))
+        self.assertIn("another database", cli.tried_on_site("nms_x", site(401)))
+        self.assertIn("Not checked", cli.tried_on_site("nms_x", site(503)))
 
     def test_key_makes_a_working_pair(self):
         lines = self.run_it(None, "key")[1].splitlines()
