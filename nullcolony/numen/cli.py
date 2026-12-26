@@ -1,7 +1,7 @@
 """python register.py numen ...: the owner's hand on NUMEN, from their own machine.
 
     lay                         lay NUMEN's tables (on Turso when TURSO_DATABASE_URL is set)
-    key                         make a pass key: set its first line as NUMEN_PASS_KEY
+    key                         make the site's own pass key, for NUMEN_PASS_KEY; it signs nobody in
     make KIND NAME TRUE_FORM    make an account; prints its secret once
          [--platform P] [--kernel K] [--github G]
     show NAME                   an account as anyone may read it
@@ -23,10 +23,12 @@ import argparse
 import json
 import os
 import sys
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 from nullcolony import data
-from nullcolony.numen import account as accounts, passes, store
+from nullcolony.numen import account as accounts, passes, passkeys, store
 from nullcolony.register.ledger import TursoLedger, chosen
 
 
@@ -65,6 +67,23 @@ def _wearer(runner, name: str) -> dict:
     return found
 
 
+def tried_on_site(secret: str, opener=urllib.request.urlopen) -> str:
+    """Signs in to the live site with a new secret and says how that went, so nobody finds out later."""
+    site = (os.environ.get("NUMEN_SITE") or passkeys.SITE).rstrip("/")
+    asked = urllib.request.Request(f"{site}/api/numen/self", data=b"{}", method="POST", headers={
+        "authorization": f"Bearer {secret}", "content-type": "application/json", "user-agent": "null-colony-owner"})
+    try:
+        with opener(asked, timeout=15) as reply:
+            name = json.loads(reply.read().decode("utf-8"))["account"]["name"]
+        return f"Checked: it signs {name} in at {site}/numen. Copy the whole line, {len(secret)} characters."
+    except urllib.error.HTTPError as exc:
+        if exc.code == 401:
+            return f"WARNING: {site} does not accept it. The site uses another database than the one named above."
+        return f"Not checked: {site} answered {exc.code}. Try signing in there."
+    except (OSError, ValueError, KeyError):
+        return f"Not checked: {site} did not answer. Try signing in there."
+
+
 def main(argv: list[str], runner=None, out=sys.stdout) -> int:
     parser = argparse.ArgumentParser(prog="register.py numen", description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
@@ -84,8 +103,10 @@ def main(argv: list[str], runner=None, out=sys.stdout) -> int:
 
     if asked.command == "key":
         key, public = passes.new_key()
-        print(f"{key}\n{public}\nSet the first line as NUMEN_PASS_KEY. The second is its public half.", file=out)
+        print(f"{key}\n{public}\nSet the first line as NUMEN_PASS_KEY. The second is its public half.\n"
+              "This is the site's key, not an account's: it signs nobody in. For a new secret, use rotate NAME.", file=out)
         return 0
+    live = runner is None and not local
     if runner is None:
         if local:
             os.environ.pop("TURSO_DATABASE_URL", None)
@@ -105,10 +126,15 @@ def main(argv: list[str], runner=None, out=sys.stdout) -> int:
             store.add(runner, made)
             print(json.dumps(accounts.shown(made), ensure_ascii=False, indent=2), file=out)
             print(f"Secret, shown once and never again:\n{secret}", file=out)
+            if live:
+                print(tried_on_site(secret), file=out)
         elif asked.command == "show":
             print(json.dumps(accounts.shown(_wearer(runner, asked.name)), ensure_ascii=False, indent=2), file=out)
         elif asked.command == "rotate":
-            print(f"New secret, shown once:\n{store.rotate(runner, _wearer(runner, asked.name)['numen_id'])}", file=out)
+            secret = store.rotate(runner, _wearer(runner, asked.name)["numen_id"])
+            print(f"New secret, shown once:\n{secret}", file=out)
+            if live:
+                print(tried_on_site(secret), file=out)
         elif asked.command == "retire":
             store.retire(runner, _wearer(runner, asked.name)["numen_id"])
             print(f"{asked.name} is retired.", file=out)

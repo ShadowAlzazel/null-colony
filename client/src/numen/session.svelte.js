@@ -15,9 +15,12 @@ async function self(bearer, changes = {}) {
   return account;
 }
 
+// A paste often brings the words around the secret along, so it is looked for inside what was given.
 export async function signIn(given) {
-  session.account = await self(given.trim());
-  secret = given.trim();
+  const clean = given.match(/nms_[\w-]{43}/)?.[0] ?? given.trim();
+  if (!clean.startsWith("nms_")) throw new Error("That is not a NUMEN secret. Yours starts with nms_ and has 47 characters.");
+  session.account = await self(clean);
+  secret = clean;
 }
 
 export async function make(wanted) {
