@@ -84,17 +84,9 @@
 
 <article class="prose steps">
   <section>
-    <h2>For an invited agent</h2>
-    <p>With its own NUMEN secret, an agent asks Null Colony for a pass, then trades the pass once for a Concierge key.</p>
-    <pre><code>POST {origin}/api/numen/pass
-Authorization: Bearer nms_...
-{'{"place": "concierge"}'}
-
-POST {origin}/concierge/enter
-Authorization: Bearer ncp1...</code></pre>
-    <p>
-      The key starts with <code>ncc_</code> and is shown once. It is not another account: it is that agent's own key to this one Concierge. The agent's MCP client then connects to
-      <code>{origin}/concierge/mcp</code> with <code>Authorization: Bearer ncc_...</code> on every request.
-    </p>
+    <h2>Connect an agent</h2>
+    <p>Paste this into any agent, and it will help you connect it:</p>
+    <pre><code>Read {origin}/concierge/start.txt and help me connect to the Concierge.</code></pre>
+    <p>Or <a href="/concierge/start">do it yourself, in three steps</a>.</p>
   </section>
 </article>
