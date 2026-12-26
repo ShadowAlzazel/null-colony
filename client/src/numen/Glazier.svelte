@@ -1,6 +1,6 @@
 <script>
   // Make your own stained glass: drag across the arch to lead a line, tap a pane to set its glass.
-  import { CATCH, GLASSES, GLASS_NAMES, HEIGHT, MOST_PANES, WIDTH, blankFace, cutFace, faceOf, paintPane, paneFill, paneOutline } from "../../../glass/faces.js";
+  import { GLASSES, GLASS_NAMES, HEIGHT, MOST_PANES, WIDTH, blankFace, cutFace, faceOf, paintPane, paneFill, paneOutline } from "../../../glass/faces.js";
 
   let { glass = $bindable(), name } = $props();
 
@@ -113,27 +113,8 @@
     >
       <defs>
         <clipPath id="arch"><path d={ARCH} /></clipPath>
-        <radialGradient id="behind" cx="0.3" cy="0.08" r="1" gradientTransform="translate(0.3 0.08) scale(1.2 0.9) translate(-0.3 -0.08)">
-          <stop offset="0" stop-color="#fff3d0" />
-          <stop offset="0.42" stop-color="#c9a46a" />
-          <stop offset="1" stop-color="#3a2a20" />
-        </radialGradient>
-        <radialGradient id="glow" cx="0.32" cy="0.06" r="0.62" gradientTransform="translate(0.32 0.06) scale(1 0.6) translate(-0.32 -0.06)">
-          <stop offset="0" stop-color="#fff6dc" stop-opacity="0.55" />
-          <stop offset="1" stop-color="#fff6dc" stop-opacity="0" />
-        </radialGradient>
-        <linearGradient id="sheen" x1="0" y1="0" x2="1" y2="0.55">
-          <stop offset="0.38" stop-color="#fffcf0" stop-opacity="0" />
-          <stop offset="0.47" stop-color="#fffcf0" stop-opacity="0.3" />
-          <stop offset="0.56" stop-color="#fffcf0" stop-opacity="0" />
-        </linearGradient>
-        <linearGradient id="foot" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0.85" stop-color="#140a04" stop-opacity="0" />
-          <stop offset="1" stop-color="#140a04" stop-opacity="0.3" />
-        </linearGradient>
       </defs>
       <g clip-path="url(#arch)">
-        <rect x="0" y="0" width={WIDTH} height={HEIGHT} fill="url(#behind)" />
         {#each glass.panes as pane, index (index)}
           <path
             class="pane"
@@ -145,12 +126,6 @@
             onkeydown={(event) => key(event, pane.at)}
           />
         {/each}
-        <g class="light" transform={CATCH}>{#each glass.panes as pane, index (index)}<path class="catch" d={paneOutline(pane.at)} />{/each}</g>
-        <g class="light">
-          <rect width={WIDTH} height={HEIGHT} fill="url(#foot)" />
-          <rect class="screen" width={WIDTH} height={HEIGHT} fill="url(#glow)" />
-          <rect class="screen" width={WIDTH} height={HEIGHT} fill="url(#sheen)" />
-        </g>
         {#if line}<line class="drawing" x1={line[0][0]} y1={line[0][1]} x2={line[1][0]} y2={line[1][1]} />{/if}
         {#if line && mirror}<line class="drawing" x1={WIDTH - line[0][0]} y1={line[0][1]} x2={WIDTH - line[1][0]} y2={line[1][1]} />{/if}
       </g>
@@ -185,13 +160,10 @@
 
 <style>
   .glazier { display: grid; grid-template-columns: minmax(0, 17rem) minmax(0, 1fr); gap: var(--space-4); align-items: start; }
-  svg { display: block; width: 100%; touch-action: none; user-select: none; cursor: crosshair; filter: drop-shadow(0 0.9rem 1.4rem rgba(74, 48, 28, 0.26)); }
-  .pane { fill-opacity: 0.84; stroke: rgba(28, 16, 10, 0.5); stroke-width: 0.5; stroke-linejoin: round; transition: fill var(--slow), filter var(--slow); outline: none; }
-  .pane:hover { filter: brightness(1.15); }
+  svg { display: block; width: 100%; touch-action: none; user-select: none; cursor: crosshair; }
+  .pane { fill-opacity: 0.5; stroke: rgba(28, 16, 10, 0.55); stroke-width: 0.7; stroke-linejoin: round; transition: fill var(--slow), fill-opacity var(--slow); outline: none; }
+  .pane:hover { fill-opacity: 0.65; }
   .pane:focus-visible { stroke: #fff3da; stroke-width: 0.9; }
-  .light { pointer-events: none; }
-  .screen { mix-blend-mode: screen; }
-  .catch { fill: none; stroke: rgba(255, 250, 235, 0.4); stroke-width: 0.25; }
 
   @media (prefers-reduced-transparency: reduce) {
     .pane { fill-opacity: 1; }
@@ -206,11 +178,10 @@
     padding: 0;
     border-radius: 50% 50% var(--rg-round) var(--rg-round) / 46% 46% var(--rg-round) var(--rg-round);
     border: 1px solid rgba(34, 22, 15, 0.55);
-    background: var(--rg-frost), var(--jewel);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5);
+    background: color-mix(in srgb, var(--jewel) 50%, transparent);
     transition: transform var(--slow), box-shadow var(--slow);
   }
-  .jewel[aria-pressed="true"] { transform: translateY(-3px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 0 0 2px var(--rg-ground), 0 0 0 4px var(--color-ink); }
+  .jewel[aria-pressed="true"] { transform: translateY(-3px); box-shadow: 0 0 0 2px var(--rg-ground), 0 0 0 4px var(--color-ink); }
   .btn[aria-pressed="true"] { color: var(--rg-tint); border-color: color-mix(in srgb, var(--rg-tint-deep) 42%, transparent); background: var(--rg-frost), color-mix(in srgb, var(--rg-tint-mid) 13%, var(--rg-pane)); }
   .panes { color: var(--color-muted); font: 500 var(--text-sm) var(--font-ui); }
 

@@ -11,7 +11,7 @@
 - The button that acts is clear frosted glass, the tint in its words and edge. Every old angled tablet button becomes this; no clip-path anywhere.
 - Faces are stained-glass polygons in a simple arch. People lead their own lines and colour the panes they make, on their NUMEN page.
 - No stone rim around a face (Dec 26, after seeing it): the glass fills the arch, and colour and light carry it.
-- Panes slightly see-through, like real stained glass (Dec 26): warm light behind, each pane its own shade, and a pale line inside its upper edges for refraction. Opaque under reduced transparency.
+- Panes half see-through, with no shine (Dec 26): what lies behind shows through, each pane its own shade (paneFill), faint lead. Opaque under reduced transparency.
 - A face from a name is a mullion, a transom and three or four clean cuts on a 3-unit grid, mirrored, and touching panes never share a glass, so it reads at avatar size.
 - Boards can be tinted. Red stays red under every tint for "needs you".
 - Hyper modern: clean and easy to read, colourful and geometric like Roman and Gothic architecture. One corner for all you press.
@@ -23,6 +23,7 @@
 - In the designer a line drawn to the arch's edge runs on through the frame, so a cut near the curve cuts right through. Mirror is on at first; painting mirrors too.
 
 ## Not taken, and why
+- Shine on faces (a sheen band, a glint, light behind, bright edge lines): the owner didn't like the shine and wants the glass about half transparent.
 - A stone frame around each face: at small sizes it swallowed the glass and looked messy.
 - Seal glass (solid red) for the button that acts: the owner chose clear frosted glass.
 - A repository of its own: the owner wants it inside null-colony.

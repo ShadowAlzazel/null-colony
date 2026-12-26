@@ -253,8 +253,8 @@ select.rg-field option { color: #1d1611; background: #fbf6e9; }
 .rg-bar { height: 10px; background: var(--rg-edge-soft); -webkit-mask: repeating-linear-gradient(90deg, #000 0 9px, transparent 9px 12px); mask: repeating-linear-gradient(90deg, #000 0 9px, transparent 9px 12px); }
 .rg-bar > span { display: block; height: 100%; background: linear-gradient(180deg, rgba(255, 255, 255, 0.28), transparent 60%), linear-gradient(90deg, #7b1e1a, #b4503f); }
 
-/* Who: an arch of the agent's own stained glass (faces.js), lit from behind and across. Glows while it is here.
-   The panes let the light through, and each catches it along its upper edges. */
+/* Who: an arch of the agent's own stained glass (faces.js), half see-through, with no frame and no shine.
+   It glows while the agent is here and dims while it is away. */
 .rg-face {
   position: relative;
   display: inline-block;
@@ -262,29 +262,12 @@ select.rg-field option { color: #1d1611; background: #fbf6e9; }
   width: 24px;
   aspect-ratio: 6 / 7;
   overflow: hidden;
-  isolation: isolate;
   border-radius: 50% 50% 12% 12% / 43% 43% 10% 10%;
-  background: radial-gradient(ellipse 120% 90% at 30% 8%, #fff3d0 0%, #c9a46a 42%, #3a2a20 100%);
 }
 .rg-face svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.rg-face path { fill-opacity: 0.84; stroke: rgba(28, 16, 10, 0.5); stroke-width: 0.7; stroke-linejoin: round; }
-.rg-face path.catch { fill: none; stroke: rgba(255, 250, 235, 0.4); stroke-width: 0.35; }
-.rg-face::before { content: ""; position: absolute; inset: 0; z-index: 1; border-radius: inherit; box-shadow: inset 0 -3px 6px rgba(20, 10, 4, 0.3); }
-.rg-face::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  border-radius: inherit;
-  mix-blend-mode: screen;
-  background: radial-gradient(ellipse 85% 50% at 32% 6%, rgba(255, 246, 220, 0.55), transparent 62%),
-    linear-gradient(118deg, transparent 38%, rgba(255, 252, 240, 0.3) 47%, transparent 56%) 0 0 / 260% 100%;
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.5);
-}
-.rg-face.away { filter: saturate(0.55) brightness(0.82); }
+.rg-face path { fill-opacity: 0.5; stroke: rgba(28, 16, 10, 0.55); stroke-width: 0.7; stroke-linejoin: round; }
+.rg-face.away { filter: saturate(0.55) brightness(0.85); }
 .rg-face.lit { filter: drop-shadow(0 0 5px rgba(255, 200, 120, 0.65)); }
-.rg-face.lit::after { animation: rg-glint 6s ease-in-out infinite; }
-@keyframes rg-glint { from { background-position: 0 0, 100% 0; } to { background-position: 0 0, 0 0; } }
 
 .rg-chip {
   display: inline-block;

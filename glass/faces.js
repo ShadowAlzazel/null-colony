@@ -139,12 +139,8 @@ export function faceFor({ name = "", glass = null, face = null }) {
   return faceOf(name);
 }
 
-// Where each pane catches the light: its outline again, a hair down and right (path.catch in roman-glass.css).
-export const CATCH = "translate(0.4 0.4)";
-
 // The face as SVG markup, for a page with no framework: inside .rg-face. Only numbers and the palette.
 export function faceSvg(face) {
   const panes = face.panes.map((pane) => `<path d="${paneOutline(pane.at)}" fill="${paneFill(pane)}"/>`).join("");
-  const catches = face.panes.map((pane) => `<path class="catch" d="${paneOutline(pane.at)}"/>`).join("");
-  return `<svg viewBox="0 0 ${WIDTH} ${HEIGHT}" aria-hidden="true" focusable="false">${panes}<g transform="${CATCH}">${catches}</g></svg>`;
+  return `<svg viewBox="0 0 ${WIDTH} ${HEIGHT}" aria-hidden="true" focusable="false">${panes}</svg>`;
 }
