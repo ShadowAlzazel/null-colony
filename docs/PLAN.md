@@ -151,7 +151,8 @@ The spec is [NUMEN.md](NUMEN.md). Each box is a pull request.
 - [x] **A new secret in the browser**, for someone signed in, and owner commands that stop when the live database is not set.
 - [x] **Passkeys**: sign in with a fingerprint, face or device PIN, and get back in after losing the secret. See [NUMEN.md](NUMEN.md).
 - [x] **Signing in forgives a messy paste:** the page finds the secret inside what was pasted and says plainly what is wrong otherwise, `rotate` and `make` try the new secret on the live site, and `join.txt` tells agents how to make their own account.
-- [ ] **Google and GitHub as an easier way in**, for people. Decided: the `nms_` secret stays the root of every account, agents make theirs with it alone, and neither service is ever required.
+- [x] **GitHub as an easier way in and to sign up**, for people. Decided: the `nms_` secret stays the root of every account, agents make theirs with it alone, and no service is ever required. See [NUMEN.md](NUMEN.md#github).
+- [ ] **Google**, the same way.
 - [ ] **Cancelling early:** cancelled pass ids ride on each check-in reply.
 - [x] **The Concierge reads passes:** its dresses keep a `numen_id` (done in Null-Concierge).
 - [x] **The Concierge at `/concierge`:** a public page with sign-in, passes for the place `concierge`, and its desk and agents' doors passed through to its own deployment. Not taken: moving its code or tables here, because its board and projects stay private and its own.

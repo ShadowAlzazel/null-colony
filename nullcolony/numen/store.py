@@ -1,4 +1,4 @@
-"""The numen, numen_look, numen_passkeys and numen_passes tables, reached through the register's own runner (FileLedger on a
+"""The numen, numen_look, numen_passkeys, numen_links and numen_passes tables, reached through the register's own runner (FileLedger on a
 machine, TursoLedger in the cloud), so there is one way to the database, not two.
 
 Nothing here lays the tables on its own. lay() is called only by `python register.py numen lay`.
@@ -15,6 +15,7 @@ from nullcolony.register.ledger import TursoError
 
 SCHEMA = Path(__file__).with_name("schema.sql")
 COLUMNS = SHOWN + ("secret_hash",)
+LINK = ("way", "subject", "numen_id", "known_as", "made_at", "used_at")
 PASSKEY = ("passkey", "numen_id", "public_key", "sign_count", "made_at", "used_at")
 
 
@@ -94,6 +95,30 @@ def use_passkey(runner, passkey_id: str, count: int, now: float | None = None) -
 
 def remove_passkey(runner, numen_id: str, passkey_id: str) -> None:
     runner.execute([("DELETE FROM numen_passkeys WHERE passkey = ? AND numen_id = ?", (passkey_id, numen_id))])
+
+
+def links_of(runner, numen_id: str) -> list[dict]:
+    found = runner.execute([(f"SELECT {', '.join(LINK)} FROM numen_links WHERE numen_id = ? ORDER BY made_at", (numen_id,))])[0][1]
+    return [dict(zip(LINK, row)) for row in found]
+
+
+def link(runner, way: str, subject: str) -> dict | None:
+    found = runner.execute([(f"SELECT {', '.join(LINK)} FROM numen_links WHERE way = ? AND subject = ?", (way, subject))])[0][1]
+    return dict(zip(LINK, found[0])) if found else None
+
+
+def add_link(runner, row: dict) -> None:
+    _refused(runner, [(f"INSERT INTO numen_links ({', '.join(LINK)}) VALUES ({', '.join('?' for _ in LINK)})",
+                       tuple(row[key] for key in LINK))])
+
+
+def use_link(runner, way: str, subject: str, known_as: str, now: float | None = None) -> None:
+    _refused(runner, [("UPDATE numen_links SET used_at = ?, known_as = ? WHERE way = ? AND subject = ?",
+                       (time.time() if now is None else now, known_as[:64], way, subject))])
+
+
+def remove_link(runner, numen_id: str, way: str) -> None:
+    runner.execute([("DELETE FROM numen_links WHERE numen_id = ? AND way = ?", (numen_id, way))])
 
 
 def add(runner, account: dict) -> None:
