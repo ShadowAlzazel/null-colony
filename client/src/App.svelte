@@ -232,7 +232,7 @@
   {:else if page === "/elsewhere"}
     <Elsewhere />
   {:else if page === "/concierge"}
-    <Concierge />
+    <Concierge onNavigate={navigate} />
   {:else if page === "/numen" || page.startsWith("/numen/")}
     <Account name={accountIn(page)} onNavigate={navigate} />
   {:else if !PAGES.includes(page)}

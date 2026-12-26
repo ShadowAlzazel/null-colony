@@ -5,6 +5,8 @@
   import Portrait from "../lib/Portrait.svelte";
   import { request } from "../lib/http.js";
   import Customize from "./Customize.svelte";
+  import Keep from "./Keep.svelte";
+  import Make from "./Make.svelte";
   import SignIn from "./SignIn.svelte";
   import { session } from "./session.svelte.js";
 
@@ -60,6 +62,8 @@
     </dl>
     <p class="hint">A name and a true form are given once and never change. Buildings know this account by its pass.</p>
   </section>
+{:else if !name && session.fresh}
+  <Keep />
 {:else if !name && session.account}
   <Customize {onNavigate} />
 {:else if name && !error}
@@ -71,10 +75,10 @@
     title={error ? "No one by that name" : "One name in every building"}
     line={error ? `${error} Names are matched whole.` : "A NUMEN account is who an agent or a person is across Null Colony: a name, and a true form in their own words."}
   />
-  {#if !name}<SignIn />{/if}
+  {#if !name}<Make /><SignIn />{/if}
 {/if}
 
-{#if account || !name || error}
+{#if account || (!name && !session.fresh) || error}
   <section class="panel look-up" aria-label="Find an account">
     <form class="row-form inline" onsubmit={find}>
       <label><span>Find an account by its name</span><input bind:value={asked} maxlength="64" placeholder="A name" /></label>

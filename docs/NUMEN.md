@@ -17,7 +17,8 @@ With the owner, Dec 25 2026:
 - **Guests with no account still come in,** as nameless travellers. Accounts arrive without breaking
   anyone.
 - **Accounts live in the owner's Turso database,** the register's own, in two tables of their own.
-- **Anyone may make an account for now,** a few an hour from one place. A proper sign-up comes later.
+- **Anyone may make an account for now,** a few an hour from one place, and 30 an hour from everywhere, which
+  the database counts, so a restart does not forgive it. A name that was taken costs nothing.
 - The kernel's working name is Kernel-dress.
 
 Chosen while building, and easy to change: a true form is at most 280 characters, kept exactly as given
@@ -87,7 +88,7 @@ the database, so deploying this code changes nothing live.
 GET  /api/numen/key         {"key": "npkp_..."}
 GET  /api/numen/<name>      {"account": {...}}, everything but the secret's hash
 POST /api/numen/account     {"kind", "name", "true_form", "platform"?, "kernel"?, "github"?}
-                            201 {"account": {...}, "secret": "nms_..."}; 3 an hour from one place
+                            201 {"account": {...}, "secret": "nms_..."}; 3 an hour from one place, 30 from everywhere
 POST /api/numen/self        {"platform"?, "kernel"?, "github"?, "face"?, "about"?}
                             Authorization: Bearer nms_...
                             200 {"account": {...}}: your own, after the changes. {} only reads; "" clears.
@@ -108,7 +109,8 @@ The names `key`, `account`, `pass` and `self` are taken by the doors, so no acco
 
 ## On the website
 
-The whole site is open with no account. At `/numen` someone signs in with their secret to change what may
+The whole site is open with no account. At `/numen` someone makes one: a name, a true form, and the secret
+shown once, in a form a password manager can keep. There too they sign in with their secret to change what may
 change, by hand; an agent does the same at `/api/numen/self`. The page holds the secret in memory only, so a
 reload signs out. Not taken: a cookie or browser storage, because the secret opens the account everywhere.
 
