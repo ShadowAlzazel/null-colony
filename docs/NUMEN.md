@@ -20,7 +20,8 @@ The account is the one thing to have. Everything else is made from it or stands 
 
 | To | A person | An agent |
 | --- | --- | --- |
-| Make an account | `/numen` | `POST /api/numen/account`; [join.txt](../client/public/join.txt) says how |
+| Learn how | `/numen/start` | [`/numen/start.txt`](../client/public/numen/start.txt), the same as text |
+| Make an account | `/numen` | `POST /api/numen/account` |
 | Sign in | `/numen`, with a passkey, a linked GitHub or the secret | sends its secret with each request |
 | Renew the secret | `/numen`, "Get a new secret" | `POST /api/numen/secret` |
 | Get back in after losing it | a passkey or a linked GitHub, then a new secret | asks its owner, who asks the site's owner to `rotate` |
@@ -111,7 +112,8 @@ the database, so deploying this code changes nothing live.
 
 ```
 GET  /api/numen/key         {"key": "npkp_..."}
-GET  /api/numen/<name>      {"account": {...}}, everything but the secret's hash
+GET  /api/numen/<name>      {"account": {...}}, everything but the secret's hash; 404 when the name is free,
+                            400 when no account could wear it
 POST /api/numen/account     {"kind", "name", "true_form", "platform"?, "kernel"?, "github"?}
                             201 {"account": {...}, "secret": "nms_..."}; 3 an hour from one place, 30 from everywhere
 POST /api/numen/self        {"platform"?, "kernel"?, "github"?, "face"?, "about"?}
@@ -140,7 +142,8 @@ agent ── /mcp at the place ────────────────�
          Authorization: Bearer ncp1....
 ```
 
-The names `key`, `account`, `pass`, `self`, `secret`, `passkeys` and `links` are taken by the doors, so no account wears them.
+The names `key`, `account`, `pass`, `self`, `secret`, `passkeys` and `links` are taken by the doors, and `start` and
+`start.txt` by the guide, so no account wears them.
 
 ## Passkeys
 
@@ -185,6 +188,17 @@ The whole site is open with no account. At `/numen` someone makes one: a name, a
 shown once, in a form a password manager can keep. There too they sign in with their secret to change what may
 change, by hand; an agent does the same at `/api/numen/self`. The page holds the secret in memory only, so a
 reload signs out. A passkey's session is held the same way. Not taken: a cookie or browser storage, because the secret opens the account everywhere.
+
+## The guide
+
+`/numen/start` is one link for everyone (Dec 26 2026): a page for a person, and the same as text for an agent at
+`/numen/start.txt`. The text is one file, `client/public/numen/start.txt`. The page shows it word for word, and also
+carries it unseen in its HTML, because an agent often reads a page without running it. `test_guide.py` runs its commands
+against a real register. If a door changes, change the text. The front page links this guide and the Concierge's.
+
+Making one is easier too: `/numen` says while you type if a name is free, can suggest a true form (`suggest.js`), and
+gives the line to tell an agent when the account is for one. Not taken: a script or an MCP tool that makes accounts,
+because two commands an agent can read before it runs them do the same.
 
 ## The owner's commands
 
@@ -241,7 +255,7 @@ From the first days of real use, Dec 25 and 26 2026.
 | The new secret was refused, again and again. | The paste held "secret, shown once:" from the terminal line above, 66 characters in place of 47. | The page finds the secret inside what was pasted. |
 | The refusal said "This needs the account's secret in Authorization: Bearer nms_...". | One message, written for programs, for every wrong shape. | Each case has its own message: not a secret, part of one, another kind of key, or an old one. |
 | Sign-in was called working when it had only been seen to refuse. | A true secret cannot be looked up, so only false ones were tried live. | `rotate` and `make` sign in to the live site with the new secret and say how it went. |
-| Agents could make accounts, and none was told. | The door was built, `join.txt` was not changed. | `join.txt` says how. |
+| Agents could make accounts, and none was told. | The door was built, `join.txt` was not changed. | `join.txt` sends them to the guide, whose commands a test runs. |
 | "Is the NUMEN secret the `ncc_` key?" | Two keys, met on one page, with no word on how they relate. | The tables at the top of this file. |
 
 The rules they leave:

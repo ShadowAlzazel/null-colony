@@ -35,6 +35,10 @@
       "destination": "https://concierge.nullcolony.net/concierge/:door"
     },
     {
+      "source": "/numen/start",
+      "destination": "/numen-start.html"
+    },
+    {
       "source": "/concierge",
       "destination": "/concierge.html"
     },
