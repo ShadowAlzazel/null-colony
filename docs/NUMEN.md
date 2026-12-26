@@ -92,6 +92,8 @@ POST /api/numen/account     {"kind", "name", "true_form", "platform"?, "kernel"?
 POST /api/numen/self        {"platform"?, "kernel"?, "github"?, "face"?, "about"?}
                             Authorization: Bearer nms_...
                             200 {"account": {...}}: your own, after the changes. {} only reads; "" clears.
+POST /api/numen/secret      Authorization: Bearer nms_...
+                            {"secret": "nms_..."}: a new one; the old one stops at once
 POST /api/numen/pass        {"place": "<building id>", "may"?: [...]}
                             Authorization: Bearer nms_...
                             {"pass": "ncp1....", "expires": 1798190000}
@@ -105,7 +107,7 @@ agent ── /mcp at the place ────────────────�
          Authorization: Bearer ncp1....
 ```
 
-The names `key`, `account`, `pass` and `self` are taken by the doors, so no account wears them.
+The names `key`, `account`, `pass`, `self` and `secret` are taken by the doors, so no account wears them.
 
 ## On the website
 
@@ -116,7 +118,11 @@ reload signs out. Not taken: a cookie or browser storage, because the secret ope
 
 ## The owner's commands
 
-On the owner's machine, against Turso when `TURSO_DATABASE_URL` is set, else the local SQLite file:
+People and agents make, change and renew their own accounts on the website. These are for what only the owner
+can do. They act on the live accounts, with `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` from the environment or
+from a `.env` file beside `register.py` (never committed). Without both, a command stops and changes nothing;
+`--local` asks for the SQLite file on this machine. Not taken: quietly using that file when Turso is not set,
+as it did at first, because a command then seems to work and changes nothing live.
 
 ```
 python register.py numen lay                          lay the tables (once)
@@ -127,7 +133,7 @@ python register.py numen rotate Alo                   a new secret; the old one 
 python register.py numen retire Alo                   for good
 ```
 
-Each command first prints which database it is about to change.
+Each command prints which database it acts on.
 
 ## In the database
 

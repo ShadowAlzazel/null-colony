@@ -4,11 +4,13 @@ import io
 import json
 import os
 import sqlite3
+import tempfile
 import threading
 import unittest
 import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
+from pathlib import Path
 from unittest import mock
 
 from nullcolony import pnp
@@ -285,6 +287,16 @@ class DoorsTest(unittest.TestCase):
         self.assertEqual(status, 503)
         self.assertIn("laid", said["error"])
 
+    def test_a_new_secret_replaces_the_old_one_for_its_own_account_only(self):
+        old = self.make()[1]["secret"]
+        other = self.make("Kumi", "another")[1]["secret"]
+        self.assertEqual(self.numen.answer("POST", ["secret"], {}, bearer="nms_wrong")[0], 401)
+        status, said = self.numen.answer("POST", ["secret"], {}, bearer=old)
+        self.assertEqual(status, 200)
+        self.assertEqual(self.own(old)[0], 401)
+        self.assertEqual(self.own(said["secret"])[1]["account"]["name"], "Alo")
+        self.assertEqual(self.own(other)[1]["account"]["name"], "Kumi")
+
     def test_a_retired_secret_gets_no_pass(self):
         made, secret = alo(self.runner)
         store.retire(self.runner, made["numen_id"])
@@ -336,6 +348,30 @@ class CommandTest(unittest.TestCase):
         self.assertIsNotNone(store.by_secret(runner, new))
         self.run_it(runner, "retire", "Alo")
         self.assertIsNotNone(json.loads(self.run_it(runner, "show", "Alo")[1].split("\n", 1)[1])["retired_at"])
+
+    def test_a_command_without_turso_stops_and_touches_no_file(self):
+        with tempfile.TemporaryDirectory() as folder, \
+                mock.patch.dict(os.environ, {"NULLCOLONY_DATA": folder, "TURSO_DATABASE_URL": "", "TURSO_AUTH_TOKEN": ""}), \
+                mock.patch.object(cli, "ENV", Path(folder) / ".env"), mock.patch.object(cli, "remember", lambda: None):
+            for words in (("lay",), ("rotate", "Alo"), ("show", "Alo"), ("retire", "Alo"), ("make", "agent", "Alo", POEM)):
+                code, said = self.run_it(None, *words)
+                self.assertEqual(code, 1)
+                self.assertIn("Nothing was changed", said)
+            self.assertEqual(list(Path(folder).iterdir()), [])
+            self.assertEqual(self.run_it(None, "lay", "--local")[0], 0)
+            self.assertTrue((Path(folder) / "register.db").exists())
+
+    def test_the_env_file_gives_only_the_turso_settings_and_the_environment_wins(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.dict(os.environ, {"TURSO_AUTH_TOKEN": "mine"}):
+            os.environ.pop("TURSO_DATABASE_URL", None)
+            os.environ.pop("OTHER_SETTING", None)
+            kept = Path(folder) / ".env"
+            kept.write_text('\ufeffTURSO_DATABASE_URL="libsql://x.turso.io"\r\nTURSO_AUTH_TOKEN=theirs\r\nOTHER_SETTING=1\r\n', encoding="utf-8")
+            cli.remember(kept)
+            self.assertEqual(os.environ["TURSO_DATABASE_URL"], "libsql://x.turso.io")
+            self.assertEqual(os.environ["TURSO_AUTH_TOKEN"], "mine")
+            self.assertNotIn("OTHER_SETTING", os.environ)
+            self.assertEqual(cli.why_no_database(False), "")
 
     def test_key_makes_a_working_pair(self):
         lines = self.run_it(None, "key")[1].splitlines()

@@ -6,6 +6,9 @@ client/node_modules/
 client/dist/
 .vercel/
 
+# The owner's Turso settings, read by `python register.py numen`.
+.env
+
 # Kept files, never committed. The buildings' are listed too: an older checkout may still hold them.
 nullcolony/*.json
 nullcolony/*.db
