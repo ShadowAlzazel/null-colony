@@ -75,26 +75,33 @@ export function paintPane(face, index, glass) {
 
 export const blankFace = () => ({ panes: [{ at: [[0, 0], [WIDTH, 0], [WIDTH, HEIGHT], [0, HEIGHT]], glass: PALE }] });
 
-// A face from a name: a mullion down the middle, a transom, a few cuts on the left, all mirrored to the right.
+// Two panes touch when they share an edge, which is two of their corners.
+const touching = (one, two) => one.filter((p) => two.some((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.2)).length >= 2;
+
+// A face from a name: a mullion down the middle, a transom, three or four clean cuts on a 3 unit grid, mirrored.
 export function faceOf(name) {
   const next = random(name);
   const half = WIDTH / 2;
+  const of = (list) => list[Math.floor(next() * list.length)];
   const main = Math.floor(next() * 6);
   const second = (main + 1 + Math.floor(next() * 5)) % 6;
-  const edge = () => {
-    const where = next() * (half * 2 + HEIGHT * 2);
-    if (where < half) return [round(where), 0];
-    if (where < half + HEIGHT) return [half, round(where - half)];
-    if (where < half * 2 + HEIGHT) return [round(where - half - HEIGHT), HEIGHT];
-    return [0, round(where - half * 2 - HEIGHT)];
-  };
-  const transom = round(18 + next() * 10);
+  const family = [
+    () => { const y = of([9, 12, 33, 36]); return [[0, y], [half, y]]; },
+    () => { const x = of([6, 9, 12]); return [[x, 0], [x, HEIGHT]]; },
+    () => [[0, of([6, 12, 18])], [half, of([21, 27, 33])]],
+    () => [[of([0, 6]), 0], [half, of([12, 15, 18])]],
+    () => [[0, of([30, 36, 42])], [half, of([27, 33])]],
+  ];
   let panes = [[[0, 0], [half, 0], [half, HEIGHT], [0, HEIGHT]]];
-  const cuts = [[[0, transom], [half, transom]]];
-  for (let n = 3 + Math.floor(next() * 3); n > 0; n--) cuts.push([edge(), edge()]);
+  const cuts = [[[0, of([21, 24, 27])], [half, of([21, 24, 27])]]];
+  for (let n = 3 + Math.floor(next() * 2); n > 0; n--) cuts.push(of(family)());
   for (const [a, b] of cuts) panes = panes.flatMap((pane) => splitPane(pane, a, b));
-  const pick = () => { const roll = next(); return roll < 0.4 ? main : roll < 0.65 ? second : roll < 0.85 ? PALE : NIGHT; };
-  const left = panes.map((at) => ({ at, glass: pick() }));
+  const left = [];
+  for (const at of panes) {
+    const taken = left.filter((pane) => touching(pane.at, at)).map((pane) => pane.glass);
+    const free = [main, second, PALE].filter((glass) => !taken.includes(glass));
+    left.push({ at, glass: free.length ? of(free) : main });
+  }
   const right = left.map((pane) => ({ at: pane.at.map(([x, y]) => [round(WIDTH - x), y]).reverse(), glass: pane.glass }));
   return { panes: [...left, ...right] };
 }
@@ -126,8 +133,5 @@ export function faceFor({ name = "", glass = null, face = null }) {
 // The face as SVG markup, for a page with no framework: inside .rg-face > span. Only numbers and the palette.
 export function faceSvg(face) {
   const panes = face.panes.map((pane) => `<path d="${paneOutline(pane.at)}" fill="${GLASSES[pane.glass] ?? GLASSES[PALE]}"/>`);
-  return `<svg viewBox="0 0 ${WIDTH} ${HEIGHT}" aria-hidden="true" focusable="false">${panes.join("")}<path d="${GLEAM}" fill="#fff" opacity="0.1"/></svg>`;
+  return `<svg viewBox="0 0 ${WIDTH} ${HEIGHT}" aria-hidden="true" focusable="false">${panes.join("")}</svg>`;
 }
-
-// One soft light across the top of every face, drawn last.
-export const GLEAM = `M0 0H${WIDTH}V10C24 20 10 24 0 30Z`;

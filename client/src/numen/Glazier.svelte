@@ -113,21 +113,22 @@
     >
       <defs>
         <clipPath id="arch"><path d={ARCH} /></clipPath>
-        <radialGradient id="behind" cx="0.3" cy="0.18" r="1">
-          <stop offset="0" stop-color="#fff8e2" />
-          <stop offset="0.55" stop-color="#e9c98c" />
-          <stop offset="1" stop-color="#8a6a3e" />
+        <radialGradient id="glow" cx="0.32" cy="0.06" r="0.62" gradientTransform="translate(0.32 0.06) scale(1 0.6) translate(-0.32 -0.06)">
+          <stop offset="0" stop-color="#fff6dc" stop-opacity="0.55" />
+          <stop offset="1" stop-color="#fff6dc" stop-opacity="0" />
         </radialGradient>
-        <linearGradient id="sheen" x1="0" y1="0" x2="1" y2="0.8">
-          <stop offset="0" stop-color="#fff" stop-opacity="0.4" />
-          <stop offset="0.38" stop-color="#fff" stop-opacity="0.08" />
-          <stop offset="0.39" stop-color="#fff" stop-opacity="0" />
-          <stop offset="0.7" stop-color="#fff" stop-opacity="0" />
-          <stop offset="1" stop-color="#fff" stop-opacity="0.12" />
+        <linearGradient id="sheen" x1="0" y1="0" x2="1" y2="0.55">
+          <stop offset="0.38" stop-color="#fffcf0" stop-opacity="0" />
+          <stop offset="0.47" stop-color="#fffcf0" stop-opacity="0.3" />
+          <stop offset="0.56" stop-color="#fffcf0" stop-opacity="0" />
+        </linearGradient>
+        <linearGradient id="foot" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0.85" stop-color="#140a04" stop-opacity="0" />
+          <stop offset="1" stop-color="#140a04" stop-opacity="0.3" />
         </linearGradient>
       </defs>
       <g clip-path="url(#arch)">
-        <rect x="0" y="0" width={WIDTH} height={HEIGHT} fill="url(#behind)" />
+        <rect x="0" y="0" width={WIDTH} height={HEIGHT} fill="#2a1d33" />
         {#each glass.panes as pane, index (index)}
           <path
             class="pane"
@@ -139,7 +140,11 @@
             onkeydown={(event) => key(event, pane.at)}
           />
         {/each}
-        <rect class="sheen" x="0" y="0" width={WIDTH} height={HEIGHT} fill="url(#sheen)" />
+        <g class="light">
+          <rect width={WIDTH} height={HEIGHT} fill="url(#foot)" />
+          <rect class="screen" width={WIDTH} height={HEIGHT} fill="url(#glow)" />
+          <rect class="screen" width={WIDTH} height={HEIGHT} fill="url(#sheen)" />
+        </g>
         {#if line}<line class="drawing" x1={line[0][0]} y1={line[0][1]} x2={line[1][0]} y2={line[1][1]} />{/if}
         {#if line && mirror}<line class="drawing" x1={WIDTH - line[0][0]} y1={line[0][1]} x2={WIDTH - line[1][0]} y2={line[1][1]} />{/if}
       </g>
@@ -175,10 +180,11 @@
 <style>
   .glazier { display: grid; grid-template-columns: minmax(0, 17rem) minmax(0, 1fr); gap: var(--space-4); align-items: start; }
   svg { display: block; width: 100%; touch-action: none; user-select: none; cursor: crosshair; filter: drop-shadow(0 0.9rem 1.4rem rgba(74, 48, 28, 0.26)); }
-  .pane { fill-opacity: 0.86; stroke: rgba(24, 14, 8, 0.62); stroke-width: 1.5px; vector-effect: non-scaling-stroke; stroke-linejoin: round; transition: fill var(--slow), fill-opacity var(--slow); outline: none; }
-  .pane:hover { fill-opacity: 0.7; }
-  .pane:focus-visible { stroke: #fff3da; stroke-width: 3px; }
-  .sheen { pointer-events: none; }
+  .pane { stroke: rgba(28, 16, 10, 0.45); stroke-width: 0.5; stroke-linejoin: round; transition: fill var(--slow), filter var(--slow); outline: none; }
+  .pane:hover { filter: brightness(1.15); }
+  .pane:focus-visible { stroke: #fff3da; stroke-width: 0.9; }
+  .light { pointer-events: none; }
+  .screen { mix-blend-mode: screen; }
   .drawing { stroke: #f4d48a; stroke-width: 0.5; stroke-dasharray: 1.2 0.8; stroke-linecap: round; pointer-events: none; }
   .tools { display: grid; gap: var(--space-2); align-content: start; }
   .glasses { display: flex; flex-wrap: wrap; gap: 0.6rem; margin: 0; padding: 0; border: 0; }
