@@ -106,6 +106,15 @@ export function faceOf(name) {
   return { panes: [...left, ...right] };
 }
 
+// Real glass is never even: each pane is a little lighter or darker by where it sits, the same every time.
+export function paneFill(pane) {
+  const [x, y] = pane.at.reduce(([sx, sy], [px, py]) => [sx + px / pane.at.length, sy + py / pane.at.length], [0, 0]);
+  const shift = ((Math.round(x * 7 + y * 13) % 9) - 4) * 0.035;
+  const channels = GLASSES[pane.glass].slice(1).match(/../g).map((hex) => parseInt(hex, 16));
+  const moved = channels.map((c) => Math.round(shift > 0 ? c + (255 - c) * shift : c * (1 + shift)));
+  return `#${moved.map((c) => c.toString(16).padStart(2, "0")).join("")}`;
+}
+
 export const paneOutline = (points) => `M${points.map(([x, y]) => `${x} ${y}`).join("L")}Z`;
 
 // The first faces were 21 square tiles, 7 rows of 3, mirrored: 0 dark, 1 red, 2 pale. Each becomes two square panes.
@@ -130,8 +139,12 @@ export function faceFor({ name = "", glass = null, face = null }) {
   return faceOf(name);
 }
 
-// The face as SVG markup, for a page with no framework: inside .rg-face > span. Only numbers and the palette.
+// Where each pane catches the light: its outline again, a hair down and right (path.catch in roman-glass.css).
+export const CATCH = "translate(0.4 0.4)";
+
+// The face as SVG markup, for a page with no framework: inside .rg-face. Only numbers and the palette.
 export function faceSvg(face) {
-  const panes = face.panes.map((pane) => `<path d="${paneOutline(pane.at)}" fill="${GLASSES[pane.glass] ?? GLASSES[PALE]}"/>`);
-  return `<svg viewBox="0 0 ${WIDTH} ${HEIGHT}" aria-hidden="true" focusable="false">${panes.join("")}</svg>`;
+  const panes = face.panes.map((pane) => `<path d="${paneOutline(pane.at)}" fill="${paneFill(pane)}"/>`).join("");
+  const catches = face.panes.map((pane) => `<path class="catch" d="${paneOutline(pane.at)}"/>`).join("");
+  return `<svg viewBox="0 0 ${WIDTH} ${HEIGHT}" aria-hidden="true" focusable="false">${panes}<g transform="${CATCH}">${catches}</g></svg>`;
 }

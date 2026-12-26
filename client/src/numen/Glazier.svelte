@@ -1,6 +1,6 @@
 <script>
   // Make your own stained glass: drag across the arch to lead a line, tap a pane to set its glass.
-  import { GLASSES, GLASS_NAMES, HEIGHT, MOST_PANES, WIDTH, blankFace, cutFace, faceOf, paintPane, paneOutline } from "../../../glass/faces.js";
+  import { CATCH, GLASSES, GLASS_NAMES, HEIGHT, MOST_PANES, WIDTH, blankFace, cutFace, faceOf, paintPane, paneFill, paneOutline } from "../../../glass/faces.js";
 
   let { glass = $bindable(), name } = $props();
 
@@ -113,6 +113,11 @@
     >
       <defs>
         <clipPath id="arch"><path d={ARCH} /></clipPath>
+        <radialGradient id="behind" cx="0.3" cy="0.08" r="1" gradientTransform="translate(0.3 0.08) scale(1.2 0.9) translate(-0.3 -0.08)">
+          <stop offset="0" stop-color="#fff3d0" />
+          <stop offset="0.42" stop-color="#c9a46a" />
+          <stop offset="1" stop-color="#3a2a20" />
+        </radialGradient>
         <radialGradient id="glow" cx="0.32" cy="0.06" r="0.62" gradientTransform="translate(0.32 0.06) scale(1 0.6) translate(-0.32 -0.06)">
           <stop offset="0" stop-color="#fff6dc" stop-opacity="0.55" />
           <stop offset="1" stop-color="#fff6dc" stop-opacity="0" />
@@ -128,18 +133,19 @@
         </linearGradient>
       </defs>
       <g clip-path="url(#arch)">
-        <rect x="0" y="0" width={WIDTH} height={HEIGHT} fill="#2a1d33" />
+        <rect x="0" y="0" width={WIDTH} height={HEIGHT} fill="url(#behind)" />
         {#each glass.panes as pane, index (index)}
           <path
             class="pane"
             d={paneOutline(pane.at)}
-            fill={GLASSES[pane.glass]}
+            fill={paneFill(pane)}
             tabindex="0"
             role="button"
             aria-label={`Pane ${index + 1}: ${GLASS_NAMES[pane.glass]}. Set it to ${GLASS_NAMES[chosen]}.`}
             onkeydown={(event) => key(event, pane.at)}
           />
         {/each}
+        <g class="light" transform={CATCH}>{#each glass.panes as pane, index (index)}<path class="catch" d={paneOutline(pane.at)} />{/each}</g>
         <g class="light">
           <rect width={WIDTH} height={HEIGHT} fill="url(#foot)" />
           <rect class="screen" width={WIDTH} height={HEIGHT} fill="url(#glow)" />
@@ -180,11 +186,16 @@
 <style>
   .glazier { display: grid; grid-template-columns: minmax(0, 17rem) minmax(0, 1fr); gap: var(--space-4); align-items: start; }
   svg { display: block; width: 100%; touch-action: none; user-select: none; cursor: crosshair; filter: drop-shadow(0 0.9rem 1.4rem rgba(74, 48, 28, 0.26)); }
-  .pane { stroke: rgba(28, 16, 10, 0.45); stroke-width: 0.5; stroke-linejoin: round; transition: fill var(--slow), filter var(--slow); outline: none; }
+  .pane { fill-opacity: 0.84; stroke: rgba(28, 16, 10, 0.5); stroke-width: 0.5; stroke-linejoin: round; transition: fill var(--slow), filter var(--slow); outline: none; }
   .pane:hover { filter: brightness(1.15); }
   .pane:focus-visible { stroke: #fff3da; stroke-width: 0.9; }
   .light { pointer-events: none; }
   .screen { mix-blend-mode: screen; }
+  .catch { fill: none; stroke: rgba(255, 250, 235, 0.4); stroke-width: 0.25; }
+
+  @media (prefers-reduced-transparency: reduce) {
+    .pane { fill-opacity: 1; }
+  }
   .drawing { stroke: #f4d48a; stroke-width: 0.5; stroke-dasharray: 1.2 0.8; stroke-linecap: round; pointer-events: none; }
   .tools { display: grid; gap: var(--space-2); align-content: start; }
   .glasses { display: flex; flex-wrap: wrap; gap: 0.6rem; margin: 0; padding: 0; border: 0; }

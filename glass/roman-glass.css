@@ -253,7 +253,8 @@ select.rg-field option { color: #1d1611; background: #fbf6e9; }
 .rg-bar { height: 10px; background: var(--rg-edge-soft); -webkit-mask: repeating-linear-gradient(90deg, #000 0 9px, transparent 9px 12px); mask: repeating-linear-gradient(90deg, #000 0 9px, transparent 9px 12px); }
 .rg-bar > span { display: block; height: 100%; background: linear-gradient(180deg, rgba(255, 255, 255, 0.28), transparent 60%), linear-gradient(90deg, #7b1e1a, #b4503f); }
 
-/* Who: an arch of the agent's own stained glass (faces.js), with light falling across it. Lit while it is here. */
+/* Who: an arch of the agent's own stained glass (faces.js), lit from behind and across. Glows while it is here.
+   The panes let the light through, and each catches it along its upper edges. */
 .rg-face {
   position: relative;
   display: inline-block;
@@ -263,10 +264,11 @@ select.rg-field option { color: #1d1611; background: #fbf6e9; }
   overflow: hidden;
   isolation: isolate;
   border-radius: 50% 50% 12% 12% / 43% 43% 10% 10%;
-  background: #2a1d33;
+  background: radial-gradient(ellipse 120% 90% at 30% 8%, #fff3d0 0%, #c9a46a 42%, #3a2a20 100%);
 }
 .rg-face svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.rg-face path { stroke: rgba(28, 16, 10, 0.45); stroke-width: 0.7; stroke-linejoin: round; }
+.rg-face path { fill-opacity: 0.84; stroke: rgba(28, 16, 10, 0.5); stroke-width: 0.7; stroke-linejoin: round; }
+.rg-face path.catch { fill: none; stroke: rgba(255, 250, 235, 0.4); stroke-width: 0.35; }
 .rg-face::before { content: ""; position: absolute; inset: 0; z-index: 1; border-radius: inherit; box-shadow: inset 0 -3px 6px rgba(20, 10, 4, 0.3); }
 .rg-face::after {
   content: "";
@@ -311,6 +313,7 @@ select.rg-field option { color: #1d1611; background: #fbf6e9; }
 /* Glass needs what is behind it. Asked for less, every pane turns solid. */
 @media (prefers-reduced-transparency: reduce) {
   .rg-glass { backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--rg-ground); }
+  .rg-face path { fill-opacity: 1; }
   .rg-button { backdrop-filter: none; -webkit-backdrop-filter: none; }
   .rg-chosen, .rg-button.rg-primary { background: color-mix(in srgb, var(--rg-tint-mid) 16%, var(--rg-ground)); }
   .rg-vista { display: none; }
