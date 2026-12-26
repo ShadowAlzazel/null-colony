@@ -37,6 +37,25 @@ CREATE TABLE IF NOT EXISTS numen_challenges (
   expires     DOUBLE PRECISION NOT NULL
 )
 
+CREATE TABLE IF NOT EXISTS numen_links (
+  way         TEXT NOT NULL,
+  subject     TEXT NOT NULL,
+  numen_id    TEXT NOT NULL REFERENCES numen (numen_id),
+  known_as    TEXT NOT NULL,
+  made_at     DOUBLE PRECISION NOT NULL,
+  used_at     DOUBLE PRECISION,
+  PRIMARY KEY (way, subject),
+  UNIQUE (numen_id, way)
+)
+
+CREATE TRIGGER IF NOT EXISTS numen_links_people_only BEFORE INSERT ON numen_links
+WHEN NOT EXISTS (SELECT 1 FROM numen WHERE numen_id = NEW.numen_id AND kind = 'person' AND retired_at IS NULL)
+BEGIN SELECT RAISE(ABORT, 'only a living person links an outside service'); END
+
+CREATE TRIGGER IF NOT EXISTS numen_links_kept BEFORE UPDATE ON numen_links
+WHEN NEW.way IS NOT OLD.way OR NEW.subject IS NOT OLD.subject OR NEW.numen_id IS NOT OLD.numen_id
+BEGIN SELECT RAISE(ABORT, 'a link stays with the account it was made for'); END
+
 CREATE TABLE IF NOT EXISTS numen_passes (
   pass        TEXT PRIMARY KEY,
   numen_id    TEXT NOT NULL REFERENCES numen (numen_id),

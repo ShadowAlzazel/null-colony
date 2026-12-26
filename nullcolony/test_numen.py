@@ -7,8 +7,10 @@ import os
 import sqlite3
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
+import urllib.parse
 import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -19,7 +21,7 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec
 
 from nullcolony import pnp
-from nullcolony.numen import account as accounts, cli, passes, passkeys, store
+from nullcolony.numen import account as accounts, cli, links, passes, passkeys, store
 from nullcolony.numen.account import AccountError
 from nullcolony.numen.http import Numen
 from nullcolony.numen.passes import PassError
@@ -383,6 +385,124 @@ class Device:
         data, said = self._data(), self._said("webauthn.get", options)
         signature = self.key.sign(data + hashlib.sha256(said).digest(), ec.ECDSA(hashes.SHA256()))
         return self._proof(clientDataJSON=said, authenticatorData=data, signature=signature)
+
+
+class GitHub:
+    """A stand-in for GitHub: it gives a code for whoever is at the keyboard, and checks the trade as GitHub does."""
+
+    def __init__(self):
+        self.codes = {}
+        self.down = False
+
+    def agree(self, url: str, person=(7, "marlo-gh")) -> dict:
+        asked = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query))
+        code = f"code{len(self.codes)}"
+        self.codes[code] = (asked, person)
+        return {"code": code, "state": asked["state"]}
+
+    def fetch(self, request):
+        if self.down:
+            raise urllib.error.URLError("down")
+        if request.full_url == links.WAYS["github"]["trades"]:
+            form = dict(urllib.parse.parse_qsl(request.data.decode()))
+            asked, person = self.codes.pop(form["code"], ({}, None))
+            proof = passes._b64(hashlib.sha256(form["code_verifier"].encode()).digest())
+            good = person and form["client_secret"] == "shh" and all(
+                (proof == asked["code_challenge"], form["client_id"] == asked["client_id"], form["redirect_uri"] == asked["redirect_uri"]))
+            return {"access_token": json.dumps(person)} if good else {"error": "bad_verification_code"}
+        lasting, name = json.loads(request.get_header("Authorization").removeprefix("Bearer "))
+        return {"id": lasting, "login": name}
+
+
+class LinkTest(unittest.TestCase):
+    def setUp(self):
+        self.runner = laid()
+        self.github = GitHub()
+        self.numen = Numen(self.runner, passes.new_key()[0], lambda place: place == "h_first",
+                           ways={"github": ("client", "shh")}, fetch=self.github.fetch)
+        self.marlo, self.secret = accounts.make("person", "Marlo", "rain on the ledger")
+        store.add(self.runner, self.marlo)
+
+    def door(self, step, bearer="", **body):
+        return self.numen.answer("POST", ["links", step] if step else ["links"], body, bearer=bearer)
+
+    def through(self, bearer="", person=(7, "marlo-gh")):
+        asked = self.door("ask", bearer, way="github")[1]
+        return self.door("back", ticket=asked["ticket"], **self.github.agree(asked["url"], person))
+
+    def test_a_linked_github_opens_its_own_account_and_the_secret_still_does(self):
+        status, said = self.through(self.secret)
+        self.assertEqual((status, said["account"]["name"]), (200, "Marlo"))
+        opened = self.through(person=(7, "renamed"))[1]
+        self.assertEqual(self.numen.answer("POST", ["pass"], {"place": "h_first"}, bearer=opened["session"])[0], 200)
+        self.assertEqual(self.door("", opened["session"])[1]["links"][0]["known_as"], "renamed")
+        self.assertEqual(self.numen.answer("POST", ["self"], {}, bearer=self.secret)[0], 200)
+        self.assertEqual(self.door("remove", self.secret, way="github")[1]["links"], [])
+        self.assertIn("new", self.through()[1])
+
+    def test_someone_new_makes_an_account_that_still_has_its_secret(self):
+        new = self.through(person=(9, "quill-gh"))[1]["new"]
+        self.assertEqual(new["known_as"], "quill-gh")
+        wanted = {"kind": "person", "name": "Marlo", "true_form": "ink that waits", "link": new["link"]}
+        self.assertEqual(self.numen.answer("POST", ["account"], wanted)[0], 400)  # the name is taken: try another
+        status, made = self.numen.answer("POST", ["account"], wanted | {"name": "Quill"})
+        self.assertEqual(status, 201)
+        self.assertEqual(self.numen.answer("POST", ["self"], {}, bearer=made["secret"])[0], 200)
+        self.assertIsNone(made["account"]["github"])  # linking tells no one
+        self.assertEqual(self.through(person=(9, "quill-gh"))[1]["account"]["name"], "Quill")
+        again = self.numen.answer("POST", ["account"], wanted | {"name": "Second", "true_form": "more ink"})
+        self.assertEqual(again[0], 400)
+        self.assertIsNone(store.by_name(self.runner, "Second"))
+
+    def test_one_github_opens_one_account_and_only_a_person_s(self):
+        self.through(self.secret)
+        other, others = accounts.make("person", "Kumi", "another")
+        store.add(self.runner, other)
+        self.assertIn("opens another NUMEN", self.through(others)[1]["error"])
+        _, agent = alo(self.runner)
+        self.assertIn("for people", self.door("ask", agent, way="github")[1]["error"])
+        new = self.through(person=(9, "x"))[1]["new"]
+        self.assertEqual(self.numen.answer("POST", ["account"], {"kind": "agent", "name": "Bo", "true_form": "b", "link": new["link"]})[0], 400)
+        with self.assertRaises(AccountError):
+            store.add_link(self.runner, links.row(store.by_name(self.runner, "Alo")["numen_id"], "github", "1", "x"))
+
+    def test_a_return_counts_once_and_only_on_the_page_that_left(self):
+        self.through(self.secret)
+        asked, other = (self.door("ask", way="github")[1] for _ in range(2))
+        back = self.github.agree(asked["url"])
+        self.assertEqual(self.door("back", ticket=other["ticket"], **back)[0], 400)
+        self.assertEqual(self.door("back", ticket="", **back)[0], 400)
+        self.assertEqual(self.door("back", ticket=asked["ticket"], **back)[0], 200)
+        self.assertEqual(self.door("back", ticket=asked["ticket"], **self.github.agree(asked["url"]))[0], 400)
+
+    def test_a_ticket_is_only_good_for_its_own_step_and_time(self):
+        making = self.through(person=(9, "x"))[1]["new"]["link"]
+        asked = self.door("ask", way="github")[1]
+        self.assertEqual(self.door("back", ticket=making, **self.github.agree(asked["url"]))[0], 400)
+        wanted = {"kind": "person", "name": "Bo", "true_form": "b", "link": asked["ticket"]}
+        self.assertEqual(self.numen.answer("POST", ["account"], wanted)[0], 400)
+        with self.assertRaises(passkeys.PasskeyError):
+            links.came_back(self.numen.public, asked["ticket"], "s", now=time.time() + links.ASKED_LASTS + 1)
+
+    def test_a_new_secret_ends_a_link_that_was_under_way(self):
+        asked = self.door("ask", self.secret, way="github")[1]
+        store.rotate(self.runner, self.marlo["numen_id"])
+        self.assertEqual(self.door("back", ticket=asked["ticket"], **self.github.agree(asked["url"]))[0], 401)
+        self.assertEqual(store.links_of(self.runner, self.marlo["numen_id"]), [])
+
+    def test_a_refused_code_or_a_silent_github_signs_nobody_in(self):
+        self.through(self.secret)
+        asked = self.door("ask", way="github")[1]
+        self.assertIn("did not accept", self.door("back", ticket=asked["ticket"], state=self.github.agree(asked["url"])["state"], code="made up")[1]["error"])
+        self.github.down = True
+        self.assertIn("did not answer", self.through()[1]["error"])
+
+    def test_a_service_without_its_settings_is_not_offered(self):
+        self.assertEqual(links.open_ways({"GITHUB_SIGN_IN_ID": "x"}), {})
+        self.assertEqual(self.numen.answer("GET", ["links"], {})[1]["ways"], [{"way": "github", "called": "GitHub"}])
+        closed = Numen(self.runner, passes.new_key()[0], lambda place: True)
+        self.assertEqual(closed.answer("GET", ["links"], {})[1], {"ways": []})
+        self.assertEqual(closed.answer("POST", ["links", "ask"], {"way": "github"})[0], 404)
 
 
 class PasskeyTest(unittest.TestCase):

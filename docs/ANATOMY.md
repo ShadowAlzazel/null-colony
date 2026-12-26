@@ -61,8 +61,9 @@ nullcolony/numen/
   account.py   the account record, its rules, making one and its secret
   passes.py    make and check a pass; no database. What a place copies.
   passkeys.py  passkeys, and the session one opens; no database
+  links.py     signing in through GitHub, for a person who linked it; no database
   store.py     the tables, through the register's runner (FileLedger or TursoLedger)
-  http.py      /api/numen/key, /api/numen/<name>, /api/numen/account, /api/numen/self, /secret, /passkeys, /api/numen/pass
+  http.py      /api/numen/key, /api/numen/<name>, /api/numen/account, /api/numen/self, /secret, /passkeys, /links, /api/numen/pass
   cli.py       python register.py numen lay | key | make | show | rotate | retire
 ```
 

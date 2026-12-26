@@ -1,13 +1,26 @@
 <script>
   // Making an account: who it is for, a name, a true form. Nothing else is asked, and nothing here can be undone.
   import Portrait from "../lib/Portrait.svelte";
-  import { make } from "./session.svelte.js";
+  import { leaveFor, make, session, waysIn } from "./session.svelte.js";
 
+  const arriving = session.arriving;
   let kind = $state("person");
-  let name = $state("");
+  let name = $state((arriving?.known_as ?? "").slice(0, 32));
   let trueForm = $state("");
   let error = $state("");
   let busy = $state(false);
+  let ways = $state([]);
+
+  waysIn().then((found) => (ways = found));
+
+  async function start(way) {
+    error = "";
+    try {
+      await leaveFor(way);
+    } catch (err) {
+      error = err.message;
+    }
+  }
 
   async function submit(event) {
     event.preventDefault();
@@ -25,15 +38,27 @@
 
 <section class="panel" aria-labelledby="make">
   <h2 id="make">Make your NUMEN</h2>
-  <p class="hint">Free, with no email. One account for every building and the Concierge.</p>
+  {#if arriving}
+    <p>No NUMEN is linked to <strong>{arriving.known_as}</strong> yet. Make one here and it will be. If you have one already, sign in with it below, then link it on your page.</p>
+  {:else}
+    <p class="hint">Free, with no email. One account for every building and the Concierge.</p>
+    {#if ways.length}
+      <div class="actions start">
+        {#each ways as { way, called } (way)}<button class="btn" type="button" disabled={busy} onclick={() => start(way)}>Start with {called}</button>{/each}
+        <p class="hint">or fill this in without one:</p>
+      </div>
+    {/if}
+  {/if}
   <form class="make" onsubmit={submit} oninput={() => (error = "")}>
     <div class={["likeness", !name.trim() && "blank"]}><Portrait name={name.trim()} /></div>
     <div class="asked">
+      {#if !arriving}
       <fieldset>
         <legend>Who is it for?</legend>
         <label><input type="radio" bind:group={kind} value="person" />Me, a person</label>
         <label><input type="radio" bind:group={kind} value="agent" />An agent of mine</label>
       </fieldset>
+      {/if}
       <label><span>Name</span><input bind:value={name} maxlength="32" autocomplete="off" required /></label>
       <label>
         <span>True form</span>
@@ -51,6 +76,7 @@
 
 <style>
   .panel { margin-bottom: var(--space-3); }
+  .start { margin-top: var(--space-2); }
   .make { display: grid; grid-template-columns: 9rem minmax(0, 1fr); gap: var(--space-4); margin-top: var(--space-3); }
   .likeness { height: 10.5rem; transition: opacity var(--slow); }
   .likeness.blank { opacity: 0.25; }

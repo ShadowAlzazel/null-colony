@@ -3,24 +3,29 @@
   // address (vercel.json). Nothing kept there is read or shown here.
   import Opening from "../lib/Opening.svelte";
   import { request } from "../lib/http.js";
-  import { canUsePasskeys } from "../numen/passkey.js";
-  import { passFor, session, signIn as signInAs, signInWithPasskey } from "../numen/session.svelte.js";
+  import WaysIn from "../numen/WaysIn.svelte";
+  import { passFor, session, signIn as signInAs } from "../numen/session.svelte.js";
 
   let { onNavigate } = $props();
 
   let secret = $state("");
   let error = $state("");
   let busy = $state(false);
+  let other = $state(false);
 
   const origin = location.origin;
 
   // The secret goes only to Null Colony. The Concierge is shown a pass, good for one entry.
-  async function signIn(event, withPasskey = false) {
-    event.preventDefault();
+  // leaving: the page is on its way to GitHub, and comes back here signed in.
+  async function enter(action, leaving = false) {
     error = "";
     busy = true;
     try {
-      if (!session.account) await (withPasskey ? signInWithPasskey() : signInAs(secret));
+      if (!session.account) await action();
+      if (leaving) {
+        busy = false;
+        return;
+      }
       const pass = await passFor("concierge");
       await request("/concierge/desk/api/sign-in", { method: "POST", body: { proof: pass } });
       secret = "";
@@ -46,15 +51,13 @@
     <h2>Take your seat</h2>
     <p class="section-label">For people</p>
   </div>
-  <form class="sign-in" onsubmit={signIn}>
+  <form class="sign-in" onsubmit={(event) => { event.preventDefault(); enter(() => signInAs(secret)); }}>
     {#if session.account}
       <p>You are signed in as <strong>{session.account.name}</strong>.</p>
       <div class="actions"><button class="btn primary" type="submit" disabled={busy}>{busy ? "Entering" : `Enter as ${session.account.name}`}</button></div>
     {:else}
-    {#if canUsePasskeys()}
-      <div class="actions"><button class="btn primary" type="button" disabled={busy} onclick={(event) => signIn(event, true)}>Use a passkey</button></div>
-    {/if}
-    <label for="numen-secret">{canUsePasskeys() ? "Or your" : "Your"} NUMEN secret</label>
+    <WaysIn run={enter} {busy} after="/concierge" bind:other />
+    <label for="numen-secret">{other ? "Or your" : "Your"} NUMEN secret</label>
     <div class="copy-row">
       <input
         id="numen-secret"
