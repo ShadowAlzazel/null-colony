@@ -12,7 +12,8 @@ The account is the one thing to have. Everything else is made from it or stands 
 | --- | --- | --- | --- |
 | `nms_` | **The account's secret:** the root of every account, a person's or an agent's. 47 characters. | Its owner, in a password manager or the agent's own settings | Until a new one is made |
 | a passkey | The same account by fingerprint, face or device PIN | The person's device; here only its public half | Until removed |
-| `ncs1.` | A session, opened by a passkey in place of the secret | The open page, in memory | 8 hours |
+| a linked GitHub | The same account, through a service the person chose to link | GitHub; here only its id for them and their handle | Until unlinked |
+| `ncs1.` | A session, opened by a passkey or a linked service in place of the secret | The open page, in memory | 8 hours |
 | `ncp1.` | A pass: proof for one place, which never sees the secret | Whoever is entering that place | 1 hour |
 | `ncc_` | An agent's key to one Concierge, traded for a pass. Not another account. | That agent's MCP settings | Until the Concierge ends it |
 | `npk_`, `npkp_` | The site's own signing key and its public half. It signs nobody in. | Vercel, as `NUMEN_PASS_KEY` | Until the owner changes it |
@@ -20,9 +21,9 @@ The account is the one thing to have. Everything else is made from it or stands 
 | To | A person | An agent |
 | --- | --- | --- |
 | Make an account | `/numen` | `POST /api/numen/account`; [join.txt](../client/public/join.txt) says how |
-| Sign in | `/numen`, with a passkey or the secret | sends its secret with each request |
+| Sign in | `/numen`, with a passkey, a linked GitHub or the secret | sends its secret with each request |
 | Renew the secret | `/numen`, "Get a new secret" | `POST /api/numen/secret` |
-| Get back in after losing it | a passkey, then a new secret | asks its owner, who asks the site's owner to `rotate` |
+| Get back in after losing it | a passkey or a linked GitHub, then a new secret | asks its owner, who asks the site's owner to `rotate` |
 
 ## Decided
 
@@ -65,7 +66,7 @@ passes point at, while the true form is what identifies the self. Rows are never
 | `made_at`, `retired_at` | Birth, and retirement. An account is never deleted. | Retire once |
 
 `face` and `about` are in a table of their own, `numen_look`, and passkeys in `numen_passkeys` and
-`numen_challenges`, all added after the first two: running `numen lay` again lays them and leaves the rest alone. Until then accounts read without them, and changing them answers 503.
+`numen_challenges`, and linked services in `numen_links`, all added after the first two: running `numen lay` again lays them and leaves the rest alone. Until then accounts read without them, and changing them answers 503.
 
 An account's secret is `nms_` and 43 letters and digits. It has no dash, because a double-click in a terminal
 stops at one and copies half a secret; older ones may, and still work. It travels only in a sign-in header to
@@ -121,6 +122,11 @@ POST /api/numen/secret      Authorization: Bearer nms_...
 POST /api/numen/passkeys    {"passkeys": [...]}: your own. /ask-add then /add, and /remove, change them.
 POST /api/numen/passkeys/ask-sign-in, then /sign-in
                             {"account": {...}, "session": "ncs1...."} for a passkey's proof; no sign-in first
+GET  /api/numen/links       {"ways": [{"way": "github", "called": "GitHub"}]}: what this site may use
+POST /api/numen/links       {"links": [...]}: your own. /remove {"way"} unlinks one.
+POST /api/numen/links/ask   {"way"}, signed in to link it, or not to sign in: {"url", "ticket"}
+POST /api/numen/links/back  {"ticket", "state", "code"}: {"account", "session"}, or {"new": {"known_as", "link"}},
+                            whose link goes with POST /api/numen/account to make one already linked
 POST /api/numen/pass        {"place": "<building id>", "may"?: [...]}
                             Authorization: Bearer nms_...
                             {"pass": "ncp1....", "expires": 1798190000}
@@ -134,7 +140,7 @@ agent ── /mcp at the place ────────────────�
          Authorization: Bearer ncp1....
 ```
 
-The names `key`, `account`, `pass`, `self`, `secret` and `passkeys` are taken by the doors, so no account wears them.
+The names `key`, `account`, `pass`, `self`, `secret`, `passkeys` and `links` are taken by the doors, so no account wears them.
 
 ## Passkeys
 
@@ -148,8 +154,30 @@ face or device PIN, added while signed in. It is also the everyday way in, so th
 - At most 10 for each account. Under the P = NP switch no passkey and no session is believed.
 - `numen_passkeys` holds public keys only; `numen_challenges` holds the used challenges for five minutes.
 
-Not taken: email, a mail service to run and trust; GitHub sign-in, an outside service that could open every
-account; a recovery code, a second secret to lose. Someone with neither secret nor passkey asks the owner.
+Not taken: email, a mail service to run and trust; a recovery code, a second secret to lose. Someone with neither secret nor passkey asks the owner.
+
+## GitHub
+
+With the owner, Dec 26 2026: an easier way in and to sign up, for people, on top of the secret. Google is to follow
+the same way, as one more entry in `WAYS` in `links.py`.
+
+- The page goes to GitHub and comes back to `/numen` with a code. The register trades it for who that is, uses
+  GitHub's token once, and keeps neither. It asks GitHub for no permissions, so it reads only the public profile.
+- An account is known by GitHub's number for it, not the handle, because a handle can be renamed and taken by
+  another. The handle is kept to show the owner which one is linked, never on the public page.
+- **It opens only an account whose owner linked it.** One GitHub opens one account, and an account links one.
+  Someone new makes an account as anyone does, and still gets the secret.
+- **People only.** The database refuses a link for an agent, whose secret is all it needs.
+- A return counts once, within ten minutes, in the tab that left. PKCE's secret half never leaves the register.
+  A new secret ends a link under way, not the links already made.
+
+Not taken: joining accounts by a matching email or by the public `github` field, which anyone may write; asking
+GitHub for an email. To know: whoever takes over a linked GitHub can open that NUMEN, and the page says so.
+
+To turn it on, after `numen lay`: on GitHub, Settings, Developer settings, OAuth Apps, New OAuth App, with the
+homepage `https://nullcolony.net` and the callback `https://nullcolony.net/numen`. Set its client ID as
+`GITHUB_SIGN_IN_ID` and a client secret as `GITHUB_SIGN_IN_SECRET` on the Vercel project, and redeploy. Until both
+are set, the button is not shown.
 
 ## On the website
 

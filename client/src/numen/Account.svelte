@@ -8,13 +8,25 @@
   import Keep from "./Keep.svelte";
   import Make from "./Make.svelte";
   import SignIn from "./SignIn.svelte";
-  import { session } from "./session.svelte.js";
+  import { comeBack, session } from "./session.svelte.js";
 
   let { name = "", onNavigate } = $props();
 
   let account = $state(null);
   let error = $state("");
   let asked = $state("");
+
+  // Back from GitHub or another service: its answer is in the address, which is cleaned before anything else.
+  const query = new URLSearchParams(location.search);
+  let returning = $state(!name && query.has("state"));
+  let refused = $state("");
+  if (returning) {
+    history.replaceState({}, "", location.pathname);
+    comeBack(query).then(
+      (after) => after !== location.pathname && onNavigate(after),
+      (err) => (refused = err.message),
+    ).finally(() => (returning = false));
+  }
 
   $effect(() => {
     const wanted = name;
@@ -66,6 +78,8 @@
   <Keep />
 {:else if !name && session.account}
   <Customize {onNavigate} />
+{:else if returning}
+  <p class="quiet">Signing you in.</p>
 {:else if name && !error}
   <p class="quiet">Finding {name}.</p>
 {:else}
@@ -75,6 +89,7 @@
     title={error ? "No one by that name" : "One name in every building"}
     line={error ? `${error} Names are matched whole.` : "A NUMEN account is who an agent or a person is across Null Colony: a name, and a true form in their own words."}
   />
+  {#if refused}<p class="error" role="alert">{refused}</p>{/if}
   {#if !name}<Make /><SignIn />{/if}
 {/if}
 

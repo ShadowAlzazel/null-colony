@@ -8,8 +8,10 @@
     POST /api/numen/pass      a pass for one place; Authorization: Bearer nms_...
     POST /api/numen/passkeys  your passkeys; .../ask-add, .../add and .../remove change them
     POST /api/numen/passkeys/ask-sign-in, .../sign-in    a session for a passkey's proof
+    GET  /api/numen/links     which outside services may be used here
+    POST /api/numen/links     yours; .../ask then .../back go through one, and .../remove unlinks it
 
-Where a secret is asked for, a session (ncs1...) from a passkey does as well.
+Where a secret is asked for, a session (ncs1...) from a passkey or a linked service does as well.
 
 NUMEN is open only where NUMEN_PASS_KEY is set. Until then every door says so, and nothing touches
 the database: setting the key is the owner's switch, after the tables are laid.
@@ -24,7 +26,7 @@ import time
 from collections import deque
 from urllib.parse import unquote
 
-from nullcolony.numen import account as accounts, passes, passkeys, store
+from nullcolony.numen import account as accounts, links, passes, passkeys, store
 from nullcolony.register.ledger import TursoError
 
 NEW_PER_HOUR = 3  # from one place
@@ -42,19 +44,22 @@ class NumenError(Exception):
 
 
 class Numen:
-    def __init__(self, runner, key: str | None, known_place, site: str = passkeys.SITE):
+    def __init__(self, runner, key: str | None, known_place, site: str = passkeys.SITE,
+                 ways: dict | None = None, fetch=links._asked):
         self.runner = runner
         self.key = (key or "").strip() or None
         self.public = passes.public_of(self.key) if self.key else None
         self.known_place = known_place
         self.site = site.rstrip("/")
+        self.ways = ways or {}
+        self.fetch = fetch
         self._new: dict[str, deque] = {}
         self._lock = threading.Lock()
 
     @classmethod
     def from_env(cls, runner, known_place) -> "Numen":
         return cls(runner, os.environ.get("NUMEN_PASS_KEY"), known_place,
-                   os.environ.get("NUMEN_SITE") or passkeys.SITE)
+                   os.environ.get("NUMEN_SITE") or passkeys.SITE, links.open_ways(os.environ))
 
     def answer(self, method: str, parts: list[str], body: dict, bearer: str = "", source: str = "") -> tuple[int, dict]:
         try:
@@ -62,6 +67,8 @@ class Numen:
                 raise NumenError("NUMEN is not open here yet.", 503)
             if method == "GET" and parts == ["key"]:
                 return 200, {"key": self.public}
+            if method == "GET" and parts == ["links"]:
+                return 200, {"ways": [{"way": way, "called": links.called(way)} for way in self.ways]}
             if method == "GET" and len(parts) == 1:
                 found = store.by_name(self.runner, unquote(parts[0]))
                 if not found:
@@ -76,10 +83,12 @@ class Numen:
                              "note": "Keep the secret. It is shown once, and the old one no longer works."}
             if method == "POST" and parts[:1] == ["passkeys"] and len(parts) <= 2:
                 return 200, self.passkeys(parts[1] if len(parts) == 2 else "", body, bearer)
+            if method == "POST" and parts[:1] == ["links"] and len(parts) <= 2:
+                return 200, self.links(parts[1] if len(parts) == 2 else "", body, bearer)
             if method == "POST" and parts == ["pass"]:
                 return 200, self.give_pass(body, bearer)
             raise NumenError("Not found", 404)
-        except (accounts.AccountError, passkeys.PasskeyError) as exc:
+        except (accounts.AccountError, passkeys.PasskeyError, links.LinkError) as exc:
             return 400, {"error": str(exc)}
         except NumenError as exc:
             return exc.status, {"error": str(exc)}
@@ -88,11 +97,18 @@ class Numen:
 
     def make_account(self, body: dict, source: str) -> dict:
         held = self._gently(source)
+        person = links.made_with(self.public, str(body["link"])) if body.get("link") else None
+        if person and str(body.get("kind") or "") != "person":
+            raise NumenError(f"{links.called(person['way'])} is for people. An agent's account is made without it.")
+        if person and store.link(self.runner, person["way"], person["subject"]):
+            raise NumenError(f"That {links.called(person['way'])} account opens a NUMEN already. Sign in with it.")
         made, secret = accounts.make(
             str(body.get("kind") or ""), str(body.get("name") or ""), str(body.get("true_form") or ""),
             body.get("platform"), body.get("kernel"), body.get("github"))
         store.add(self.runner, made)
         held.append(time.monotonic())
+        if person:
+            store.add_link(self.runner, links.row(made["numen_id"], person["way"], person["subject"], person["known_as"]))
         return {"account": accounts.shown(made), "secret": secret,
                 "note": "Keep the secret. It is shown once and never again."}
 
@@ -146,6 +162,63 @@ class Numen:
         if step:
             held = store.passkeys_of(self.runner, numen_id)
         return {"passkeys": [{key: one[key] for key in ("passkey", "made_at", "used_at")} for one in held]}
+
+    def links(self, step: str, body: dict, bearer: str) -> dict:
+        if step == "back":
+            return self._came_back(body)
+        if step == "ask":
+            way = self._way(str(body.get("way") or ""))
+            wearer = self._wearer(bearer) if bearer else None
+            if wearer and (why := self._why_cannot_link(wearer, way)):
+                raise NumenError(why)
+            return links.ask(self.key, way, self.ways[way][0], self.site, wearer)
+        numen_id = self._wearer(bearer)["numen_id"]
+        if step == "remove":
+            store.remove_link(self.runner, numen_id, str(body.get("way") or ""))
+        elif step:
+            raise NumenError("Not found", 404)
+        return {"links": self._links_of(numen_id)}
+
+    def _way(self, way: str) -> str:
+        if way not in self.ways:
+            raise NumenError("That way in is not open here.", 404)
+        return way
+
+    def _links_of(self, numen_id: str) -> list[dict]:
+        return [{key: one[key] for key in ("way", "known_as", "made_at", "used_at")} for one in store.links_of(self.runner, numen_id)]
+
+    def _why_cannot_link(self, wearer: dict, way: str) -> str:
+        if wearer["kind"] != "person":
+            return f"{links.called(way)} is for people. An agent's secret is all it needs."
+        if any(one["way"] == way for one in store.links_of(self.runner, wearer["numen_id"])):
+            return f"{links.called(way)} is linked already. Unlink it first to use another."
+        return ""
+
+    def _came_back(self, body: dict) -> dict:
+        """Someone is back from a service: signed in, linked, or new here and about to make an account."""
+        held = links.came_back(self.public, str(body.get("ticket") or ""), str(body.get("state") or ""))
+        way = self._way(held["way"])
+        store.spend(self.runner, held)
+        subject, known_as = links.who(self.key, held, str(body.get("code") or ""), *self.ways[way], self.site, self.fetch)
+        found = store.link(self.runner, way, subject)
+        if held["numen"]:
+            wearer = store.by_id(self.runner, held["numen"])
+            if not wearer or passkeys._tag(wearer) != held["tag"]:
+                raise NumenError("You have been signed out. Sign in again.", 401)
+            if found and found["numen_id"] != wearer["numen_id"]:
+                raise NumenError(f"That {links.called(way)} account opens another NUMEN. Unlink it there first.")
+            if not found:
+                if why := self._why_cannot_link(wearer, way):
+                    raise NumenError(why)
+                store.add_link(self.runner, links.row(wearer["numen_id"], way, subject, known_as))
+        elif not found:
+            return {"new": {"way": way, "known_as": known_as, "link": links.making(self.key, way, subject, known_as)}}
+        else:
+            wearer = store.by_id(self.runner, found["numen_id"])
+            if wearer["retired_at"] is not None:
+                raise NumenError("That account is retired.", 401)
+            store.use_link(self.runner, way, subject, known_as)
+        return {"account": self._shown(wearer), "session": passkeys.session(self.key, wearer)}
 
     def _sign_in(self, body: dict) -> dict:
         proof = _proof(body)

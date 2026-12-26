@@ -3,7 +3,8 @@ import { request } from "../lib/http.js";
 import { createPasskey, provePasskey } from "./passkey.js";
 
 // fresh is a new account's secret, shown until its owner says it is kept.
-export const session = $state({ account: null, fresh: "", renewed: false });
+// arriving is someone back from GitHub with no account yet: what they are called there, and what links it.
+export const session = $state({ account: null, fresh: "", renewed: false, arriving: null });
 let secret = "";
 
 async function self(bearer, changes = {}) {
@@ -24,7 +25,9 @@ export async function signIn(given) {
 }
 
 export async function make(wanted) {
-  const made = await request("/api/numen/account", { method: "POST", body: wanted });
+  const link = session.arriving?.link;
+  const made = await request("/api/numen/account", { method: "POST", body: link ? { ...wanted, link } : wanted });
+  session.arriving = null;
   secret = session.fresh = made.secret;
   session.account = made.account;
   session.renewed = false;
@@ -69,6 +72,40 @@ export async function signInWithPasskey() {
   const opened = await passkeys("sign-in", { credential: await provePasskey(options), ticket }, "");
   secret = opened.session;
   session.account = opened.account;
+}
+
+const links = (step, body = {}, bearer = secret) =>
+  request(`/api/numen/links${step && `/${step}`}`, { method: "POST", headers: bearer ? { authorization: `Bearer ${bearer}` } : {}, body });
+
+// The outside services this site may use, asked once. None is a fine answer.
+let offered;
+export const waysIn = () => (offered ??= request("/api/numen/links").then((said) => said.ways, () => []));
+export const listLinks = async () => (await links("")).links;
+export const unlink = async (way) => (await links("remove", { way })).links;
+
+// Leaving for a service ends this page, so the ticket waits in the tab. It is no use without the service's answer.
+const LEFT = "numen.left";
+
+export async function leaveFor(way, after = "/numen") {
+  const { url, ticket } = await links("ask", { way });
+  sessionStorage.setItem(LEFT, JSON.stringify({ ticket, after }));
+  location.assign(url);
+}
+
+// Back from a service: signs in and says which page they were on, or leaves session.arriving for someone new.
+export async function comeBack(query) {
+  const left = JSON.parse(sessionStorage.getItem(LEFT) || "null");
+  sessionStorage.removeItem(LEFT);
+  if (query.get("error")) throw new Error("Nothing was linked and no one was signed in.");
+  if (!left) throw new Error("That sign-in was not started in this tab. Try again.");
+  const said = await links("back", { ticket: left.ticket, state: query.get("state"), code: query.get("code") }, "");
+  if (said.new) {
+    session.arriving = said.new;
+    return "/numen";
+  }
+  secret = said.session;
+  session.account = said.account;
+  return left.after;
 }
 
 export function signOut() {
