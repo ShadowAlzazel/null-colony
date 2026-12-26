@@ -126,7 +126,7 @@ export function faceFor({ name = "", glass = null, face = null }) {
 // The face as SVG markup, for a page with no framework: inside .rg-face > span. Only numbers and the palette.
 export function faceSvg(face) {
   const panes = face.panes.map((pane) => `<path d="${paneOutline(pane.at)}" fill="${GLASSES[pane.glass] ?? GLASSES[PALE]}"/>`);
-  return `<svg viewBox="0 0 ${WIDTH} ${HEIGHT}" aria-hidden="true" focusable="false">${panes.join("")}<path d="${GLEAM}" fill="#fff" opacity="0.18"/></svg>`;
+  return `<svg viewBox="0 0 ${WIDTH} ${HEIGHT}" aria-hidden="true" focusable="false">${panes.join("")}<path d="${GLEAM}" fill="#fff" opacity="0.1"/></svg>`;
 }
 
 // One soft light across the top of every face, drawn last.

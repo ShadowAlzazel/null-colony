@@ -1,6 +1,6 @@
 <script>
   // Make your own stained glass: drag across the arch to lead a line, tap a pane to set its glass.
-  import { GLASSES, GLASS_NAMES, GLEAM, HEIGHT, MOST_PANES, WIDTH, blankFace, cutFace, faceOf, paintPane, paneOutline } from "../../../glass/faces.js";
+  import { GLASSES, GLASS_NAMES, HEIGHT, MOST_PANES, WIDTH, blankFace, cutFace, faceOf, paintPane, paneOutline } from "../../../glass/faces.js";
 
   let { glass = $bindable(), name } = $props();
 
@@ -113,13 +113,21 @@
     >
       <defs>
         <clipPath id="arch"><path d={ARCH} /></clipPath>
-        <radialGradient id="sun" cx="0.3" cy="0.15" r="0.9">
-          <stop offset="0" stop-color="#fff8e4" stop-opacity="0.45" />
-          <stop offset="0.6" stop-color="#fff8e4" stop-opacity="0" />
+        <radialGradient id="behind" cx="0.3" cy="0.18" r="1">
+          <stop offset="0" stop-color="#fff8e2" />
+          <stop offset="0.55" stop-color="#e9c98c" />
+          <stop offset="1" stop-color="#8a6a3e" />
         </radialGradient>
+        <linearGradient id="sheen" x1="0" y1="0" x2="1" y2="0.8">
+          <stop offset="0" stop-color="#fff" stop-opacity="0.4" />
+          <stop offset="0.38" stop-color="#fff" stop-opacity="0.08" />
+          <stop offset="0.39" stop-color="#fff" stop-opacity="0" />
+          <stop offset="0.7" stop-color="#fff" stop-opacity="0" />
+          <stop offset="1" stop-color="#fff" stop-opacity="0.12" />
+        </linearGradient>
       </defs>
-      <path class="stone" d={ARCH} />
       <g clip-path="url(#arch)">
+        <rect x="0" y="0" width={WIDTH} height={HEIGHT} fill="url(#behind)" />
         {#each glass.panes as pane, index (index)}
           <path
             class="pane"
@@ -131,12 +139,10 @@
             onkeydown={(event) => key(event, pane.at)}
           />
         {/each}
-        <rect class="sun" x="0" y="0" width={WIDTH} height={HEIGHT} fill="url(#sun)" />
-        <path class="gleam" d={GLEAM} fill="#fff" opacity="0.14" />
+        <rect class="sheen" x="0" y="0" width={WIDTH} height={HEIGHT} fill="url(#sheen)" />
         {#if line}<line class="drawing" x1={line[0][0]} y1={line[0][1]} x2={line[1][0]} y2={line[1][1]} />{/if}
         {#if line && mirror}<line class="drawing" x1={WIDTH - line[0][0]} y1={line[0][1]} x2={WIDTH - line[1][0]} y2={line[1][1]} />{/if}
       </g>
-      <path class="lead-edge" d={ARCH} />
     </svg>
   </div>
 
@@ -168,14 +174,11 @@
 
 <style>
   .glazier { display: grid; grid-template-columns: minmax(0, 17rem) minmax(0, 1fr); gap: var(--space-4); align-items: start; }
-  .window { padding: var(--space-2); border-radius: 50% 50% var(--rg-round) var(--rg-round) / 40% 40% var(--rg-round) var(--rg-round); background: var(--rg-well); border: 1px solid var(--rg-edge-soft); }
-  svg { display: block; width: 100%; touch-action: none; user-select: none; cursor: crosshair; filter: drop-shadow(0 0.9rem 1.2rem rgba(74, 48, 28, 0.28)); }
-  .stone { fill: #22160f; }
-  .pane { stroke: #22160f; stroke-width: 0.55; stroke-linejoin: round; transition: fill var(--slow), filter var(--slow); outline: none; }
-  .pane:hover { filter: brightness(1.12) saturate(1.1); }
-  .pane:focus-visible { stroke: #fff3da; stroke-width: 0.8; }
-  .sun, .gleam { pointer-events: none; }
-  .lead-edge { fill: none; stroke: #22160f; stroke-width: 1.4; pointer-events: none; }
+  svg { display: block; width: 100%; touch-action: none; user-select: none; cursor: crosshair; filter: drop-shadow(0 0.9rem 1.4rem rgba(74, 48, 28, 0.26)); }
+  .pane { fill-opacity: 0.86; stroke: rgba(24, 14, 8, 0.62); stroke-width: 1.5px; vector-effect: non-scaling-stroke; stroke-linejoin: round; transition: fill var(--slow), fill-opacity var(--slow); outline: none; }
+  .pane:hover { fill-opacity: 0.7; }
+  .pane:focus-visible { stroke: #fff3da; stroke-width: 3px; }
+  .sheen { pointer-events: none; }
   .drawing { stroke: #f4d48a; stroke-width: 0.5; stroke-dasharray: 1.2 0.8; stroke-linecap: round; pointer-events: none; }
   .tools { display: grid; gap: var(--space-2); align-content: start; }
   .glasses { display: flex; flex-wrap: wrap; gap: 0.6rem; margin: 0; padding: 0; border: 0; }

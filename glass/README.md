@@ -48,7 +48,7 @@ A board saves its tint as one of those six words, or none, and sets `data-tint` 
 | `.rg-button`, `.rg-button.rg-primary` | A quiet button; the one that acts, in the tint |
 | `.rg-item`, `.rg-item.rg-chosen` | A row of a menu; where you are, with its stained strip |
 | `.rg-field`, `.rg-chip`, `.rg-toggle` | Inputs and selects, a small tag, the day and night switch |
-| `.rg-face` (+ `.lit`, `.away`) | Who: a stone arch with its own stained glass, lit while here |
+| `.rg-face` (+ `.lit`, `.away`) | Who: an arch of its own stained glass, no frame, with light behind it and a sheen across it; lit while here |
 | `.rg-emblem` | Where: a space's one picture, in an arch |
 | `.rg-bar` | How much, in glass tiles |
 | `.rg-title`, `.rg-label`, `.rg-mark`, `.rg-band` | Heading, small label, the Null Colony wordmark, the head of a window |
@@ -66,7 +66,7 @@ cutFace(face, a, b, { mirror })   a line cuts every pane it crosses edge to edge
 paintPane(face, index, glass)     one pane takes another glass
 ```
 
-The arch is the frame: `.rg-face` is the stone, and its rounded inner box clips the panes, so the data stays a rectangle. With no framework, put `faceSvg(face)` inside `<span class="rg-face"><span>…</span></span>`.
+The arch is only its outline: `.rg-face` clips the panes to it, so the data stays a rectangle. There is no rim; colour, the light behind and the sheen carry it, and the lead is a hairline at every size. With no framework, put `faceSvg(face)` inside `<span class="rg-face"><span>…</span></span>`.
 
 ## Taking it into a site
 

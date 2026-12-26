@@ -10,6 +10,7 @@
 - Glass, not shadow: the chosen menu item is clear frosted glass in the tint, with a three-pane stained strip at its far end.
 - The button that acts is clear frosted glass, the tint in its words and edge. Every old angled tablet button becomes this; no clip-path anywhere.
 - Faces are stained-glass polygons in a simple arch. People lead their own lines and colour the panes they make, on their NUMEN page.
+- No stone rim around a face (Dec 26, after seeing it): the glass fills the arch, and colour, light behind it and a sheen carry it.
 - Boards can be tinted. Red stays red under every tint for "needs you".
 - Hyper modern: clean and easy to read, colourful and geometric like Roman and Gothic architecture. One corner for all you press.
 
@@ -20,6 +21,7 @@
 - In the designer a line drawn to the arch's edge runs on through the frame, so a cut near the curve cuts right through. Mirror is on at first; painting mirrors too.
 
 ## Not taken, and why
+- A stone frame around each face: at small sizes it swallowed the glass and looked messy.
 - Seal glass (solid red) for the button that acts: the owner chose clear frosted glass.
 - A repository of its own: the owner wants it inside null-colony.
 - Arbitrary colours in a stored face: a palette index only, so a face can carry nothing but glass.
