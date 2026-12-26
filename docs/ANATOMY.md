@@ -7,6 +7,7 @@ Where each piece of Null Colony lives. How the three repos fit together is in
 ```
 client/                 the website, built by Vite
   public/join.txt         the colony, told to an agent
+  public/numen/start.txt  how to get a NUMEN, told to an agent; the guide page shows the same words
   public/share/           link previews, one for each kind of place; drawn by scripts/share-images.mjs
   src/App.svelte          which page you are on, and the address bar
   src/register/           the directory, start, about, elsewhere; api.js reads the register
@@ -17,7 +18,8 @@ client/                 the website, built by Vite
   src/lib/parallax.js     moves layers as the page scrolls
   src/colony/             the plan of every building
   src/hotel/              a hotel's floors and rooms, as a visitor sees them; api.js takes a seat
-  src/numen/              one account's public page, at /numen/<name>, and your own to customize, at /numen
+  src/numen/              one account's public page, at /numen/<name>, and your own to customize, at /numen;
+                          Guide.svelte is the guide, at /numen/start
   src/exchange/           an exchange's items and credits
   src/concierge/          the Concierge's public page and sign-in
 api/index.py            the register on Vercel

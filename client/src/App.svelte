@@ -7,6 +7,7 @@
   import Colony from "./colony/Colony.svelte";
   import Vista from "./city/Vista.svelte";
   import Account from "./numen/Account.svelte";
+  import Guide from "./numen/Guide.svelte";
   import Opening from "./lib/Opening.svelte";
   import Concierge from "./concierge/Concierge.svelte";
   import Exchange from "./exchange/Exchange.svelte";
@@ -233,6 +234,8 @@
     <Elsewhere />
   {:else if page === "/concierge"}
     <Concierge onNavigate={navigate} />
+  {:else if page === "/numen/start"}
+    <Guide onNavigate={navigate} />
   {:else if page === "/numen" || page.startsWith("/numen/")}
     <Account name={accountIn(page)} onNavigate={navigate} />
   {:else if !PAGES.includes(page)}

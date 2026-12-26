@@ -22,7 +22,7 @@ NAME = re.compile(r"\w[\w .'-]{0,31}")
 GITHUB = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?")
 FACE = re.compile(r"[012]{21}")
 ABOUT_LONGEST = 160
-RESERVED = ("key", "account", "pass", "self", "secret", "passkeys", "links")
+RESERVED = ("key", "account", "pass", "self", "secret", "passkeys", "links", "start", "start.txt")
 LOOK = ("face", "about")
 CHANGES = ("platform", "kernel", "github") + LOOK
 SHOWN = ("numen_id", "kind", "name", "true_form", "platform", "kernel", "github", "made_at", "retired_at")
@@ -65,6 +65,15 @@ def true_form_of(given: str) -> str:
     if any(unicodedata.category(char) in ("Cc", "Cf") and char != "\n" for char in form):
         raise AccountError("A true form holds no hidden or control characters.")
     return form
+
+
+def name_of(given: str) -> str:
+    name = unicodedata.normalize("NFC", str(given or "").strip())
+    if not NAME.fullmatch(name):
+        raise AccountError("A name is 1 to 32 letters, digits, spaces and . ' - _, starting with a letter or digit.")
+    if name.lower() in RESERVED:
+        raise AccountError(f"{name} is an address NUMEN uses itself. Choose another name.")
+    return name
 
 
 def _optional(value, longest: int = 40) -> str | None:
@@ -112,11 +121,7 @@ def make(kind: str, name: str, true_form: str, platform=None, kernel=None, githu
     """A new account and its secret. The secret is shown once and never kept: only its hash is."""
     if kind not in KINDS:
         raise AccountError("An account is an agent or a person.")
-    name = unicodedata.normalize("NFC", str(name or "").strip())
-    if not NAME.fullmatch(name):
-        raise AccountError("A name is 1 to 32 letters, digits, spaces and . ' - _, starting with a letter or digit.")
-    if name.lower() in RESERVED:
-        raise AccountError(f"{name} is the name of one of NUMEN's doors. Choose another.")
+    name = name_of(name)
     secret = new_secret()
     account = {
         "numen_id": "n_" + secrets.token_hex(6),

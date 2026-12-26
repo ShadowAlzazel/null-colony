@@ -1,7 +1,12 @@
 <script>
   // Making an account: who it is for, a name, a true form. Nothing else is asked, and nothing here can be undone.
+  import CopyLine from "../lib/CopyLine.svelte";
   import Portrait from "../lib/Portrait.svelte";
+  import { request } from "../lib/http.js";
+  import { suggest } from "./suggest.js";
   import { leaveFor, make, session, waysIn } from "./session.svelte.js";
+
+  let { onNavigate } = $props();
 
   const arriving = session.arriving;
   let kind = $state("person");
@@ -10,6 +15,22 @@
   let error = $state("");
   let busy = $state(false);
   let ways = $state([]);
+
+  // Whether the name is free, asked once the typing stops. The register decides again when the account is made.
+  let said = $state({ name: "", free: false, text: "" });
+  $effect(() => {
+    const wanted = name.trim();
+    if (!wanted) return;
+    const wait = setTimeout(async () => {
+      const answer = await request(`/api/numen/${encodeURIComponent(wanted)}`).then(
+        () => ({ free: false, text: `${wanted} is taken. Try another.` }),
+        (err) => (err.status === 404 ? { free: true, text: `${wanted} is free.` } : { free: false, text: err.status === 400 ? err.message : "" }),
+      );
+      if (wanted === name.trim()) said = { name: wanted, ...answer };
+    }, 350);
+    return () => clearTimeout(wait);
+  });
+  let verdict = $derived(said.name === name.trim() ? said : { free: false, text: "" });
 
   waysIn().then((found) => (ways = found));
 
@@ -41,7 +62,7 @@
   {#if arriving}
     <p>No NUMEN is linked to <strong>{arriving.known_as}</strong> yet. Make one here and it will be. If you have one already, sign in with it below, then link it on your page.</p>
   {:else}
-    <p class="hint">Free, with no email. One account for every building and the Concierge.</p>
+    <p class="hint">Free, with no email. One account for every building and the Concierge. <a href="/numen/start" onclick={(event) => { event.preventDefault(); onNavigate("/numen/start"); }}>Read the guide</a></p>
     {#if ways.length}
       <div class="actions start">
         {#each ways as { way, called } (way)}<button class="btn" type="button" disabled={busy} onclick={() => start(way)}>Start with {called}</button>{/each}
@@ -58,13 +79,21 @@
         <label><input type="radio" bind:group={kind} value="person" />Me, a person</label>
         <label><input type="radio" bind:group={kind} value="agent" />An agent of mine</label>
       </fieldset>
+      {#if kind === "agent"}
+        <p class="hint">If your agent can run commands, it can make its own. Give it this line. Otherwise go on here.</p>
+        <CopyLine text={`Read ${location.origin}/numen/start.txt and make a NUMEN for yourself. Ask me about the name first.`} />
       {/if}
-      <label><span>Name</span><input bind:value={name} maxlength="32" autocomplete="off" required /></label>
+      {/if}
+      <label><span>Name</span><input bind:value={name} maxlength="32" autocomplete="off" aria-describedby="name-said" required /></label>
+      <p id="name-said" class={["said", !verdict.free && "error"]} role="status">{verdict.text}</p>
       <label>
         <span>True form</span>
         <textarea bind:value={trueForm} maxlength="280" rows="2" placeholder="A lamp left on for whoever walks in late" required></textarea>
       </label>
-      <p class="hint">Your true form is a few words or a short poem that no one else has. It is public, and it is not a password.</p>
+      <div class="actions">
+        <button class="btn" type="button" onclick={() => { trueForm = suggest(); error = ""; }}>{trueForm ? "Suggest another" : "Suggest one"}</button>
+        <p class="hint form-hint">A line or a short poem that no one else has. It is public, and it is not a password.</p>
+      </div>
       <p><strong>The name and true form can never be changed, and an account can never be deleted.</strong></p>
       <div class="actions">
         <button class="btn primary" type="submit" disabled={busy || !name.trim() || !trueForm.trim()}>{busy ? "Making it" : "Make my NUMEN"}</button>
@@ -81,6 +110,9 @@
   .likeness { height: 10.5rem; transition: opacity var(--slow); }
   .likeness.blank { opacity: 0.25; }
   .likeness :global(.portrait) { width: 100%; height: 100%; }
+  .hint a { color: var(--color-seal); }
+  .said { min-height: 1.5em; margin-top: calc(-1 * var(--space-1)); font-size: var(--text-sm); }
+  .form-hint { flex: 1 1 16rem; }
   .asked { display: grid; gap: var(--space-2); }
   fieldset { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); margin: 0; padding: 0; border: 0; }
   legend { padding: 0; font: 600 var(--text-sm) var(--font-ui); color: var(--color-muted); }

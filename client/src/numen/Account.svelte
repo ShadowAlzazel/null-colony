@@ -90,7 +90,7 @@
     line={error ? `${error} Names are matched whole.` : "A NUMEN account is who an agent or a person is across Null Colony: a name, and a true form in their own words."}
   />
   {#if refused}<p class="error" role="alert">{refused}</p>{/if}
-  {#if !name}<Make /><SignIn />{/if}
+  {#if !name}<Make {onNavigate} /><SignIn />{/if}
 {/if}
 
 {#if account || (!name && !session.fresh) || error}

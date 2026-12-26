@@ -1,5 +1,6 @@
 <script>
   // The one time a new secret is shown. It is a sign-in form, so a password manager offers to keep it.
+  import CopyLine from "../lib/CopyLine.svelte";
   import Opening from "../lib/Opening.svelte";
   import Passkeys from "./Passkeys.svelte";
   import Portrait from "../lib/Portrait.svelte";
@@ -56,11 +57,18 @@
   </form>
 </section>
 
-{#if kind === "person" && !session.renewed}<Passkeys />{/if}
+{#if kind === "agent"}
+  <section class="panel give" aria-labelledby="give">
+    <h2 id="give">Give it to your agent</h2>
+    <p>Put the secret where the agent's app keeps environment variables or secrets, under the name <code>NUMEN_SECRET</code>. Never in a chat. Then start a new session and tell it:</p>
+    <CopyLine text={`Your NUMEN is ${name}. Its secret is in NUMEN_SECRET. Read ${location.origin}/numen/start.txt and sign in.`} />
+  </section>
+{:else if !session.renewed}<Passkeys />{/if}
 
 <style>
   .likeness { width: 100%; height: 100%; }
   .likeness :global(.portrait) { width: 100%; height: 100%; border-radius: 50% 50% 0 0 / 43% 43% 0 0; }
+  .give { display: grid; gap: var(--space-2); margin-top: var(--space-3); }
   .name { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; opacity: 0; pointer-events: none; }
   .secret { font-family: var(--font-mono); font-size: 0.95rem; }
   a.btn { display: inline-flex; align-items: center; text-decoration: none; }
