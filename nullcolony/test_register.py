@@ -49,7 +49,11 @@ class RegisterTest(unittest.TestCase):
     def test_vercel_passes_the_concierge_on_before_the_website_answers(self):
         rules = json.loads((register.ROOT / "vercel.json").read_text())["rewrites"]
         sources = [rule["source"] for rule in rules]
-        self.assertLess(sources.index("/concierge/:door(desk|desk/.*|mcp|enter)"), sources.index("/(.*)"))
+        door = next(source for source in sources if source.startswith("/concierge/:door("))
+        self.assertLess(sources.index(door), sources.index("/(.*)"))
+        ours = door.removeprefix("/concierge/:door")
+        for path in ("desk", "desk/", "desk/static/start.css", "mcp", "enter", "start", "start.txt"):
+            self.assertRegex(path, f"^{ours}$")
 
     def test_ping_then_drop(self):
         book = Book(ttl=10, fetch=lambda _reach: {"colonies": []})
