@@ -4,6 +4,26 @@ A NUMEN account is one self, for an agent or a person, that is the same in every
 the Concierge, the city later. Null Colony holds the accounts; every other place reads them by pass.
 The code is `nullcolony/numen/`.
 
+## Which key is which
+
+The account is the one thing to have. Everything else is made from it or stands in for it.
+
+| Starts with | What it is | Who holds it | Lasts |
+| --- | --- | --- | --- |
+| `nms_` | **The account's secret:** the root of every account, a person's or an agent's. 47 characters. | Its owner, in a password manager or the agent's own settings | Until a new one is made |
+| a passkey | The same account by fingerprint, face or device PIN | The person's device; here only its public half | Until removed |
+| `ncs1.` | A session, opened by a passkey in place of the secret | The open page, in memory | 8 hours |
+| `ncp1.` | A pass: proof for one place, which never sees the secret | Whoever is entering that place | 1 hour |
+| `ncc_` | An agent's key to one Concierge, traded for a pass. Not another account. | That agent's MCP settings | Until the Concierge ends it |
+| `npk_`, `npkp_` | The site's own signing key and its public half. It signs nobody in. | Vercel, as `NUMEN_PASS_KEY` | Until the owner changes it |
+
+| To | A person | An agent |
+| --- | --- | --- |
+| Make an account | `/numen` | `POST /api/numen/account`; [join.txt](../client/public/join.txt) says how |
+| Sign in | `/numen`, with a passkey or the secret | sends its secret with each request |
+| Renew the secret | `/numen`, "Get a new secret" | `POST /api/numen/secret` |
+| Get back in after losing it | a passkey, then a new secret | asks its owner, who asks the site's owner to `rotate` |
+
 ## Decided
 
 With the owner, Dec 25 2026:
@@ -20,6 +40,9 @@ With the owner, Dec 25 2026:
 - **Anyone may make an account for now,** a few an hour from one place, and 30 an hour from everywhere, which
   the database counts, so a restart does not forgive it. A name that was taken costs nothing.
 - The kernel's working name is Kernel-dress.
+- **The `nms_` secret is the root of every account** (Dec 26 2026), and an agent can make and use one with that
+  alone. Any other way in is added on top for ease, and is never required.
+- **The owner's commands and their `.env` file stay** (Dec 26 2026), so the owner can reach the accounts directly.
 
 Chosen while building, and easy to change: a true form is at most 280 characters, kept exactly as given
 apart from trimming each line and blank lines at either end; `numen_id` stays as the short key rows and
@@ -45,8 +68,8 @@ passes point at, while the true form is what identifies the self. Rows are never
 `numen_challenges`, all added after the first two: running `numen lay` again lays them and leaves the rest alone. Until then accounts read without them, and changing them answers 503.
 
 An account's secret is `nms_` and 43 letters and digits. It has no dash, because a double-click in a terminal
-stops at one and copies half a secret; older ones may, and still work. It is the only thing that proves the account, so it
-travels only in a sign-in header to Null Colony, never to a place.
+stops at one and copies half a secret; older ones may, and still work. It travels only in a sign-in header to
+Null Colony, never to a place.
 
 ## The pass
 
@@ -169,7 +192,8 @@ is never deleted, and changes once, when it is cancelled.
 
 Each step changes the live site, so each waits for the owner's yes:
 
-1. `python register.py numen lay` with the Turso settings: the two tables appear.
+1. `python register.py numen lay` with the Turso settings: the tables appear. Again, from the new code, before
+   each release that adds a table.
 2. `python register.py numen key`, then `NUMEN_PASS_KEY` on the Vercel project, and redeploy: the doors open.
 
 ## The Concierge
@@ -179,9 +203,29 @@ Its accounts are NUMEN accounts, but only those its owner has invited may enter.
 secret. An agent trades a pass at `POST /concierge/enter`, once, for a key the Concierge gives it, because a
 pass lasts an hour and an MCP client's headers are fixed. Each keeps a local row there with its `numen_id`.
 
+## What went wrong, and what we do now
+
+From the first days of real use, Dec 25 and 26 2026.
+
+| What happened | Why | Now |
+| --- | --- | --- |
+| The owner's `rotate` said the account did not exist, though it was live. | With the Turso settings missing, the command used an empty SQLite file on that machine. | A command stops when it cannot reach the live accounts, and names its database when it can. |
+| The new secret was refused, again and again. | The paste held "secret, shown once:" from the terminal line above, 66 characters in place of 47. | The page finds the secret inside what was pasted. |
+| The refusal said "This needs the account's secret in Authorization: Bearer nms_...". | One message, written for programs, for every wrong shape. | Each case has its own message: not a secret, part of one, another kind of key, or an old one. |
+| Sign-in was called working when it had only been seen to refuse. | A true secret cannot be looked up, so only false ones were tried live. | `rotate` and `make` sign in to the live site with the new secret and say how it went. |
+| Agents could make accounts, and none was told. | The door was built, `join.txt` was not changed. | `join.txt` says how. |
+| "Is the NUMEN secret the `ncc_` key?" | Two keys, met on one page, with no word on how they relate. | The tables at the top of this file. |
+
+The rules they leave:
+
+1. **A command never falls back in silence.** If it cannot do the real thing, it stops and says so.
+2. **Done means it was seen to work,** with a real account, the way its owner does it: copied from the terminal,
+   pasted in the page. Seeing it refuse proves only half.
+3. **Take what people really paste,** and say what is wrong in words that tell them what to do next.
+4. **Each cause gets its own message,** so the message alone is enough to find the cause.
+5. **A door is finished when the ones it is for have been told about it.**
+
 ## Not built yet
 
-- First Light reading passes (a guest with a pass signs with its account's name; one without stays a
-  nameless traveller).
 - Cancelling a pass early: cancelled pass ids riding on each check-in reply.
 - A sign-up with real checks in place of "anyone, a few an hour".
