@@ -1,5 +1,5 @@
 <script>
-  // The one time a new account's secret is shown. It is a sign-in form, so a password manager offers to keep it.
+  // The one time a new secret is shown. It is a sign-in form, so a password manager offers to keep it.
   import Opening from "../lib/Opening.svelte";
   import Portrait from "../lib/Portrait.svelte";
   import { kept, session } from "./session.svelte.js";
@@ -31,14 +31,15 @@
 
 <svelte:window onbeforeunload={(event) => event.preventDefault()} />
 
-<Opening title={name} eyebrow="Your NUMEN is made" line={true_form}>
-  {#snippet picture()}<div class="likeness"><Portrait {name} /></div>{/snippet}
+<Opening title={name} eyebrow={session.renewed ? "Your NUMEN has a new secret" : "Your NUMEN is made"} line={true_form}>
+  {#snippet picture()}<div class="likeness"><Portrait {name} face={session.account.face} /></div>{/snippet}
 </Opening>
 
 <section class="panel" aria-labelledby="keep">
   <h2 id="keep">Keep this secret</h2>
   <p>
-    It is {kind === "agent" ? "how your agent proves" : "how you prove"} this account, like a password. <strong>It is shown
+    It is {kind === "agent" ? "how your agent proves" : "how you prove"} this account, like a password.
+    {#if session.renewed}The old one no longer works.{/if} <strong>It is shown
     only now, and a lost secret cannot be looked up.</strong>
   </p>
   <form class="sign-in" onsubmit={done}>

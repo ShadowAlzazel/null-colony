@@ -2,7 +2,7 @@
 import { request } from "../lib/http.js";
 
 // fresh is a new account's secret, shown until its owner says it is kept.
-export const session = $state({ account: null, fresh: "" });
+export const session = $state({ account: null, fresh: "", renewed: false });
 let secret = "";
 
 async function self(bearer, changes = {}) {
@@ -23,6 +23,14 @@ export async function make(wanted) {
   const made = await request("/api/numen/account", { method: "POST", body: wanted });
   secret = session.fresh = made.secret;
   session.account = made.account;
+  session.renewed = false;
+}
+
+// A new secret in place of the one signed in with, which stops working at once.
+export async function renew() {
+  const given = await request("/api/numen/secret", { method: "POST", headers: { authorization: `Bearer ${secret}` }, body: {} });
+  secret = session.fresh = given.secret;
+  session.renewed = true;
 }
 
 export const kept = () => (session.fresh = "");

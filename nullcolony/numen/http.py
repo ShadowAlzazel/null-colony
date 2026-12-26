@@ -4,6 +4,7 @@
     GET  /api/numen/<name>    one account as anyone may read it
     POST /api/numen/account   make an account: open to anyone for now, a few an hour from one place
     POST /api/numen/self      read your own account, or change it; Authorization: Bearer nms_...
+    POST /api/numen/secret    a new secret for your own account; the old one stops at once
     POST /api/numen/pass      a pass for one place; Authorization: Bearer nms_...
 
 NUMEN is open only where NUMEN_PASS_KEY is set. Until then every door says so, and nothing touches
@@ -60,6 +61,9 @@ class Numen:
                 return 201, self.make_account(body, source)
             if method == "POST" and parts == ["self"]:
                 return 200, self.own(body, bearer)
+            if method == "POST" and parts == ["secret"]:
+                return 200, {"secret": store.rotate(self.runner, self._wearer(bearer)["numen_id"]),
+                             "note": "Keep the secret. It is shown once, and the old one no longer works."}
             if method == "POST" and parts == ["pass"]:
                 return 200, self.give_pass(body, bearer)
             raise NumenError("Not found", 404)
