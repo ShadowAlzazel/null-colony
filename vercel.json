@@ -43,6 +43,10 @@
       "destination": "https://concierge.nullcolony.net/concierge/.well-known/oauth-authorization-server"
     },
     {
+      "source": "/.well-known/oauth-authorization-server/h/:address",
+      "destination": "/api/index?__path=/.well-known/oauth-authorization-server/h/:address"
+    },
+    {
       "source": "/numen/start",
       "destination": "/numen-start.html"
     },

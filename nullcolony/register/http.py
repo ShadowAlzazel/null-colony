@@ -6,6 +6,7 @@ An agent asks the register where a building is, then goes to the building itself
     GET  /h/<name>          one building by its registry link, listed or not
     POST /register          a building checks in: where it is, whether to list it, a small status
     /api/numen/...          NUMEN accounts and passes (nullcolony/numen/http.py)
+    /h/<name>/oauth/...     an app signing in to that building, such as Gemini (nullcolony/numen/apps.py)
 
 Null-Colony gives each building a name in the colony, such as first-light, the first time it checks in,
 with a claim: a secret the building keeps and shows to keep or move that name. A building that does not
@@ -20,6 +21,7 @@ The register runs in two ways:
 
 from __future__ import annotations
 
+import base64
 import html
 import ipaddress
 from collections import deque
@@ -34,10 +36,11 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
-from urllib.parse import parse_qsl, urlencode, urlparse
+from urllib.parse import parse_qsl, unquote, urlencode, urlparse
 
 from nullcolony import data, pnp, relay
 from nullcolony.listen import BodyHandler, open_to_all, serve as listen
+from nullcolony.numen.apps import DOOR
 from nullcolony.numen.http import Numen
 from nullcolony.register.ledger import FileLedger, Ledger, chosen, cloud_url, hashed
 
@@ -572,6 +575,9 @@ class Book:
         }
         if shown["kind"] not in FIRST_KINDS:
             shown["follows"] = list(follows(shown["kind"]))
+        if (entry.get("status") or {}).get("sign_in"):
+            # Where an app that takes an address and no key signs in, such as the Gemini app.
+            shown["sign_in"] = entry["public"] + DOOR
         if not entry.get("listed", True):
             shown["listed"] = False
         if lobbies is not None:
@@ -709,6 +715,14 @@ def mcp_target(parts: list[str]) -> str | None:
     return None
 
 
+def name_in_basic(given: str) -> str:
+    """Some apps send their id as a Basic login, though they were told they need no secret."""
+    try:
+        return unquote(base64.b64decode(given[6:]).decode("utf-8").partition(":")[0]) if given[:6].lower() == "basic " else ""
+    except ValueError:
+        return ""
+
+
 def hook_target(parts: list[str]) -> str | None:
     """An office's GitHub door, the one other path the register forwards. The office checks the signature."""
     if parts[:1] == ["h"] and len(parts) == 4 and parts[2:] == ["hooks", "github"]:
@@ -778,8 +792,17 @@ def known_place(place: str) -> bool:
     return place in OWN_PLACES or bool(BOOK.ledger.held_by(place) or BOOK.ledger.last(place))
 
 
+def signing_in(address: str) -> dict | None:
+    """A building whose door takes apps that sign in, as it said when it last checked in."""
+    held = BOOK.ledger.address(address) if SLUG.fullmatch(address) else None
+    last = BOOK.ledger.last(held["building"]) if held else None
+    if not last or last["address"] != address or not last["status"].get("sign_in"):
+        return None
+    return {"address": address, "place": last["id"], "name": last["name"], "door": last["public"] + DOOR}
+
+
 # Accounts and passes, on the register's own database. Open only where NUMEN_PASS_KEY is set.
-NUMEN = Numen.from_env(BOOK.ledger, known_place)
+NUMEN = Numen.from_env(BOOK.ledger, known_place, signing_in)
 
 
 class Handler(BodyHandler):
@@ -838,6 +861,9 @@ class Handler(BodyHandler):
                     return
                 self._json(200, found)
                 return
+            if parts[:3] == [".well-known", "oauth-authorization-server", "h"] and len(parts) == 4:
+                self._json(*NUMEN.oauth("", parts[3], {}))
+                return
             target = mcp_target(parts)
             if target:
                 self._forward(target, "GET")
@@ -877,6 +903,9 @@ class Handler(BodyHandler):
         if parts[:2] == ["api", "numen"]:
             self._numen("POST", parts[2:])
             return
+        if len(parts) == 4 and parts[0] == "h" and parts[2] == "oauth" and parts[3] in ("register", "token"):
+            self._oauth(parts[1], parts[3])
+            return
         if parts not in (["api", "hotels", "ping"], ["register"]):
             self._json(404, {"error": "Not found"})
             return
@@ -907,6 +936,20 @@ class Handler(BodyHandler):
         source = (self.headers.get("X-Forwarded-For") or "").split(",")[0].strip() or self.client_address[0]
         status, payload = NUMEN.answer(method, parts, body if isinstance(body, dict) else {}, bearer, source)
         self._json(status, payload)
+
+    def _oauth(self, address: str, step: str) -> None:
+        """An app signing in: it registers in JSON and asks for tokens with a form."""
+        try:
+            sent = (self.raw_body() or b"").decode("utf-8")
+            given = json.loads(sent or "{}") if step == "register" else dict(parse_qsl(sent))
+        except (ValueError, RecursionError):
+            given = None
+        if not isinstance(given, dict):
+            self._json(400, {"error": "invalid_request", "error_description": "Register with a JSON object; ask for tokens with a form."})
+            return
+        if step == "token":
+            given.setdefault("client_id", name_in_basic(self.headers.get("Authorization") or ""))
+        self._json(*NUMEN.oauth(step, address, given))
 
     def _here(self) -> bool:
         """Made on this machine, not passed on by Caddy or anything else. Never, in the cloud: there the
@@ -1053,16 +1096,17 @@ class Handler(BodyHandler):
 
     def _json(self, status: int, payload, shared: int = 0) -> None:
         body = json.dumps(payload).encode("utf-8")
-        self._send(status, body, "application/json; charset=utf-8", shared=shared)
+        self._send(status, body, "application/json; charset=utf-8", shared=shared, secret="access_token" in payload)
 
-    def _send(self, status: int, body: bytes, content_type: str, session: str | None = None, shared: int = 0) -> None:
+    def _send(self, status: int, body: bytes, content_type: str, session: str | None = None, shared: int = 0,
+              secret: bool = False) -> None:
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         if shared and status == 200 and in_cloud():
             self.send_header("Cache-Control", f"public, max-age=0, s-maxage={shared}, stale-while-revalidate={shared * 5}")
         else:
-            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Cache-Control", "no-store" if secret else "no-cache")
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Headers", "Content-Type, Accept, Mcp-Session-Id, Authorization")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")

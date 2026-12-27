@@ -67,9 +67,15 @@ Nothing is deployed yet. Check each step before the next.
 
    ```
    home.nullcolony.net {
-   	@hotel path /b/hotel/mcp /b/hotel/api/state /b/hotel/api/enter
+   	@hotel path /b/hotel/mcp /b/hotel/api/state /b/hotel/api/enter /b/hotel/numen/mcp /b/hotel/.well-known/oauth-protected-resource
    	handle @hotel {
    		uri strip_prefix /b/hotel
+   		reverse_proxy 127.0.0.1:9011
+   	}
+   	# Some apps look for where to sign in at the root of the host.
+   	@hotel_sign_in path /.well-known/oauth-protected-resource/b/hotel/numen/mcp
+   	handle @hotel_sign_in {
+   		rewrite * /.well-known/oauth-protected-resource
    		reverse_proxy 127.0.0.1:9011
    	}
    	@office path /b/office/mcp /b/office/api/door /b/office/hooks/github
@@ -87,6 +93,9 @@ Nothing is deployed yet. Check each step before the next.
    	}
    }
    ```
+
+   The last two addresses of `@hotel`, and `@hotel_sign_in`, are for apps that sign in, such as Gemini
+   ([CONNECT.md](CONNECT.md)). Add them before the hotel is updated: it offers that door as soon as it starts.
 
    Check it before reloading: `caddy validate --config Caddyfile`. Keeper windows stay on the machine:
    anything through Caddy carries forwarding headers, and the buildings refuse it as the keeper.

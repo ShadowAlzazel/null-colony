@@ -52,6 +52,7 @@ already running send today's form, so the register keeps accepting it.
 | An office's GitHub door, passed on as it came: `/h/<name>/hooks/github` | `register/http.py` `hook_target` | `kinds/office/http.py` |
 | A relayed visitor's signed address: `X-Colony-Client`, `X-Colony-Time`, `X-Colony-Sign` | `relay.py` | `building/relay.py` |
 | A NUMEN pass, and the public key at `/api/numen/key` | `numen/passes.py` | `building/passes.py` |
+| Apps that sign in: `sign_in` in the check-in's status, the building's `/numen/mcp`, and `/h/<name>` as who signs them in | `numen/apps.py`, `register/http.py` | `building/signin.py` |
 | A one-time pad's MAC on a check-in | `pnp.py` | `building/pnp.py` |
 
 ## What Null Colony and the Concierge agree on
