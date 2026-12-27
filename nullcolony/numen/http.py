@@ -1,6 +1,7 @@
 """NUMEN's doors on the register. The register's handler passes /api/numen/... here.
 
     GET  /api/numen/key       the pass key's public half, for a place to check passes with
+    GET  /api/numen/cancelled?place=<place>  pass ids cancelled for that place in the last hour
     GET  /api/numen/<name>    one account as anyone may read it
     POST /api/numen/account   make an account: open to anyone for now, a few an hour from one place
     POST /api/numen/self      read your own account, or change it; Authorization: Bearer nms_...
@@ -68,12 +69,15 @@ class Numen:
         return cls(runner, os.environ.get("NUMEN_PASS_KEY"), known_place,
                    os.environ.get("NUMEN_SITE") or passkeys.SITE, links.open_ways(os.environ), building=building)
 
-    def answer(self, method: str, parts: list[str], body: dict, bearer: str = "", source: str = "") -> tuple[int, dict]:
+    def answer(self, method: str, parts: list[str], body: dict, bearer: str = "", source: str = "",
+               query: dict | None = None) -> tuple[int, dict]:
         try:
             if not self.key:
                 raise NumenError("NUMEN is not open here yet.", 503)
             if method == "GET" and parts == ["key"]:
                 return 200, {"key": self.public}
+            if method == "GET" and parts == ["cancelled"]:
+                return 200, self.cancelled(query or {})
             if method == "GET" and parts == ["links"]:
                 return 200, {"ways": [{"way": way, "called": links.called(way)} for way in self.ways]}
             if method == "GET" and len(parts) == 1:
@@ -336,6 +340,20 @@ class Numen:
         store.record_pass(self.runner, payload)
         return {"access_token": token, "token_type": "Bearer", "expires_in": payload["expires"] - payload["issued"],
                 "refresh_token": refresh, "scope": apps.SCOPE}
+
+    def cancelled(self, query: dict) -> dict:
+        """Pass ids cancelled for one place in the last hour."""
+        place = str(query.get("place") or "").strip()
+        if not place:
+            raise NumenError("Name the place whose cancelled passes you want (?place=...).")
+        resolved = self.known_place(place)
+        targets = [resolved, place] if isinstance(resolved, str) and resolved != place else [place]
+        ids: list[str] = []
+        for one in targets:
+            for pass_id in store.cancelled_passes(self.runner, one):
+                if pass_id not in ids:
+                    ids.append(pass_id)
+        return {"cancelled": ids}
 
     def give_pass(self, body: dict, bearer: str) -> dict:
         wearer = self._wearer(bearer)

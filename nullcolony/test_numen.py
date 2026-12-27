@@ -275,6 +275,29 @@ class DoorsTest(unittest.TestCase):
         self.assertEqual(self.numen.answer("POST", ["pass"], {"place": "h_first"}, bearer="nms_wrong")[0], 401)
         self.assertEqual(self.numen.answer("POST", ["pass"], {"place": "h_first"})[0], 401)
 
+    def test_rotating_a_secret_and_retiring_cancel_live_passes_for_the_last_hour(self):
+        secret = self.make()[1]["secret"]
+        token = self.numen.answer("POST", ["pass"], {"place": "h_first"}, bearer=secret)[1]["pass"]
+        payload = passes.check(token, self.public, "h_first")
+        self.assertEqual(self.numen.answer("GET", ["cancelled"], {}, query={"place": "h_first"}), (200, {"cancelled": []}))
+        self.assertEqual(self.numen.answer("GET", ["cancelled"], {})[0], 400)
+
+        new_secret = self.numen.answer("POST", ["secret"], {}, bearer=secret)[1]["secret"]
+        cancelled = self.numen.answer("GET", ["cancelled"], {}, query={"place": "h_first"})[1]["cancelled"]
+        self.assertEqual(cancelled, [payload["pass"]])
+        with self.assertRaisesRegex(PassError, "cancelled"):
+            passes.check(token, self.public, "h_first", cancelled=set(cancelled))
+        self.assertEqual(self.numen.answer("GET", ["cancelled"], {}, query={"place": "h_other"})[1]["cancelled"], [])
+
+        after = self.numen.answer("POST", ["pass"], {"place": "h_first"}, bearer=new_secret)[1]["pass"]
+        after_id = passes.check(after, self.public, "h_first", cancelled=set(cancelled))["pass"]
+        store.retire(self.runner, payload["numen"])
+        cancelled = self.numen.answer("GET", ["cancelled"], {}, query={"place": "h_first"})[1]["cancelled"]
+        self.assertEqual(set(cancelled), {payload["pass"], after_id})
+        with self.assertRaisesRegex(PassError, "cancelled"):
+            passes.check(after, self.public, "h_first", cancelled=set(cancelled))
+        self.assertEqual(store.cancelled_passes(self.runner, "h_first", now=time.time() + passes.LONGEST + 1), [])
+
     def own(self, secret, **changes):
         return self.numen.answer("POST", ["self"], changes, bearer=secret)
 

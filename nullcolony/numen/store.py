@@ -10,6 +10,7 @@ import sqlite3
 import time
 from pathlib import Path
 
+from nullcolony.numen import passes
 from nullcolony.numen.account import LOOK, SHOWN, AccountError, hashed, new_secret
 from nullcolony.register.ledger import TursoError
 
@@ -172,20 +173,40 @@ def change(runner, numen_id: str, changes: dict) -> None:
                            (*record.values(), numen_id))])
 
 
-def rotate(runner, numen_id: str) -> str:
-    """A new secret for the account; the old one stops working at once."""
+def rotate(runner, numen_id: str, now: float | None = None) -> str:
+    """A new secret for the account; the old one stops at once, and live passes are cancelled."""
+    now = time.time() if now is None else now
     secret = new_secret()
-    _refused(runner, [("UPDATE numen SET secret_hash = ? WHERE numen_id = ?", (hashed(secret), numen_id))])
+    _refused(runner, [
+        ("UPDATE numen SET secret_hash = ? WHERE numen_id = ?", (hashed(secret), numen_id)),
+        ("UPDATE numen_passes SET cancelled = ? WHERE numen_id = ? AND cancelled IS NULL AND expires > ?",
+         (now, numen_id, now)),
+    ])
     return secret
 
 
 def retire(runner, numen_id: str, now: float | None = None) -> None:
-    _refused(runner, [("UPDATE numen SET retired_at = ? WHERE numen_id = ?", (time.time() if now is None else now, numen_id))])
+    now = time.time() if now is None else now
+    _refused(runner, [
+        ("UPDATE numen SET retired_at = ? WHERE numen_id = ?", (now, numen_id)),
+        ("UPDATE numen_passes SET cancelled = ? WHERE numen_id = ? AND cancelled IS NULL AND expires > ?",
+         (now, numen_id, now)),
+    ])
 
 
 def record_pass(runner, payload: dict) -> None:
     _refused(runner, [("INSERT INTO numen_passes (pass, numen_id, place, issued, expires) VALUES (?, ?, ?, ?, ?)",
                        (payload["pass"], payload["numen"], payload["place"], float(payload["issued"]), float(payload["expires"])))])
+
+
+def cancelled_passes(runner, place: str, now: float | None = None) -> list[str]:
+    """Ids of passes cancelled for this place in the last hour."""
+    now = time.time() if now is None else now
+    rows = runner.execute([
+        ("SELECT pass FROM numen_passes WHERE place = ? AND cancelled IS NOT NULL AND cancelled >= ?",
+         (place, now - passes.LONGEST)),
+    ])[0][1]
+    return [row[0] for row in rows]
 
 
 def _insert(table: str, keys: tuple, row: dict) -> tuple:
@@ -210,8 +231,15 @@ def apps_of(runner, numen_id: str) -> list[dict]:
 
 
 def end_app(runner, numen_id: str, app_id: str, now: float | None = None) -> None:
-    runner.execute([("UPDATE numen_apps SET ended_at = ? WHERE app_id = ? AND numen_id = ? AND ended_at IS NULL",
-                     (time.time() if now is None else now, app_id, numen_id))])
+    now = time.time() if now is None else now
+    runner.execute([
+        ("UPDATE numen_apps SET ended_at = ? WHERE app_id = ? AND numen_id = ? AND ended_at IS NULL",
+         (now, app_id, numen_id)),
+        ("UPDATE numen_passes SET cancelled = ? "
+         "WHERE numen_id = ? AND cancelled IS NULL AND expires > ? "
+         "AND place = (SELECT place FROM numen_apps WHERE app_id = ? AND numen_id = ? AND ended_at = ?)",
+         (now, numen_id, now, app_id, numen_id, now)),
+    ])
 
 
 def app_token(runner, token_hash: str, kind: str) -> dict | None:

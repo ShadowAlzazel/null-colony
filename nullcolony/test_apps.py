@@ -156,10 +156,16 @@ class TradeTest(Case):
 
         for stop in (lambda: self.door("remove", app_id=self.door()[1]["apps"][0]["app_id"]), new_secret,
                      lambda: store.retire(self.runner, self.account["numen_id"])):
-            token = self.trade(code=self.allow())[1]["refresh_token"]
+            given = self.trade(code=self.allow())[1]
+            token = given["refresh_token"]
+            pass_id = passes.check(given["access_token"], self.public, "h_first")["pass"]
             self.assertEqual([one["app"] for one in self.door()[1]["apps"]], ["Gemini"])
             stop()
             self.assertEqual(self.renew(token)[0], 400)
+            cancelled = self.numen.answer("GET", ["cancelled"], {}, query={"place": "h_first"})[1]["cancelled"]
+            self.assertIn(pass_id, cancelled)
+            with self.assertRaisesRegex(passes.PassError, "cancelled"):
+                passes.check(given["access_token"], self.public, "h_first", cancelled=set(cancelled))
 
     def test_someone_else_cannot_end_my_app(self):
         self.allow()
