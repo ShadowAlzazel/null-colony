@@ -1,5 +1,6 @@
 <script>
   import { untrack } from "svelte";
+  import ConnectApp from "./ConnectApp.svelte";
   import Opening from "../lib/Opening.svelte";
   import Portrait from "../lib/Portrait.svelte";
   import {
@@ -284,6 +285,8 @@
     </button>
   </div>
 </section>
+
+{#if isLobby && building?.sign_in}<ConnectApp {building} />{/if}
 
 <section class="floor" aria-label="Floor">
   <div class="floor-head">

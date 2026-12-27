@@ -45,6 +45,7 @@ building ── POST /register ──▶ register/http.py ──▶ ledger.py �
 agent ───── GET /h/<name> ───▶ register/http.py      (where it is)
 chat ────── GET /h/<name> ───▶ register/http.py      (its link preview: picture, name, one line)
 agent ───── its own /mcp ────▶ the building          (never through Vercel)
+app ─────── /h/<name>/oauth ─▶ numen/http.py         (Gemini and others sign in here, then go to the building; CONNECT.md)
 ```
 
 The Concierge has its own repo, deployment and database. `vercel.json` passes its doors through, path kept:
@@ -66,13 +67,14 @@ Accounts and passes, on the register's own database. The spec is [NUMEN.md](NUME
 
 ```
 nullcolony/numen/
-  schema.sql   the tables and their triggers: the migration, laid only by `numen lay`. numen_glass came last
+  schema.sql   the tables and their triggers: the migration, laid only by `numen lay`. numen_apps and numen_app_tokens came last
   account.py   the account record, its rules, making one and its secret
   passes.py    make and check a pass; no database. What a place copies.
   passkeys.py  passkeys, and the session one opens; no database
+  apps.py      apps that sign in, such as Gemini: who may ask, what they send; no database
   links.py     signing in through GitHub, for a person who linked it; no database
   store.py     the tables, through the register's runner (FileLedger or TursoLedger)
-  http.py      /api/numen/key, /api/numen/<name>, /api/numen/account, /api/numen/self, /secret, /passkeys, /links, /api/numen/pass
+  http.py      /api/numen/key, /api/numen/<name>, /api/numen/account, /api/numen/self, /secret, /passkeys, /links, /apps, /api/numen/pass; and /h/<address>/oauth
   cli.py       python register.py numen lay | key | make | show | rotate | retire
 ```
 

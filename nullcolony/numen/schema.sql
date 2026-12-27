@@ -61,6 +61,53 @@ CREATE TRIGGER IF NOT EXISTS numen_links_kept BEFORE UPDATE ON numen_links
 WHEN NEW.way IS NOT OLD.way OR NEW.subject IS NOT OLD.subject OR NEW.numen_id IS NOT OLD.numen_id
 BEGIN SELECT RAISE(ABORT, 'a link stays with the account it was made for'); END
 
+CREATE TABLE IF NOT EXISTS numen_apps (
+  app_id      TEXT PRIMARY KEY,
+  numen_id    TEXT NOT NULL REFERENCES numen (numen_id),
+  tag         TEXT NOT NULL,
+  app         TEXT NOT NULL,
+  address     TEXT NOT NULL,
+  place       TEXT NOT NULL,
+  made_at     DOUBLE PRECISION NOT NULL,
+  used_at     DOUBLE PRECISION,
+  ended_at    DOUBLE PRECISION
+)
+
+CREATE INDEX IF NOT EXISTS numen_apps_numen ON numen_apps (numen_id)
+
+CREATE TABLE IF NOT EXISTS numen_app_tokens (
+  token_hash  TEXT PRIMARY KEY,
+  app_id      TEXT NOT NULL REFERENCES numen_apps (app_id),
+  kind        TEXT NOT NULL CHECK (kind IN ('code', 'refresh')),
+  client_hash TEXT NOT NULL,
+  returns_to  TEXT,
+  challenge   TEXT,
+  expires     DOUBLE PRECISION NOT NULL,
+  spent_at    DOUBLE PRECISION,
+  CHECK (kind <> 'code' OR (returns_to IS NOT NULL AND challenge IS NOT NULL))
+)
+
+CREATE INDEX IF NOT EXISTS numen_app_tokens_expires ON numen_app_tokens (expires)
+
+CREATE TRIGGER IF NOT EXISTS numen_app_needs_wearer BEFORE INSERT ON numen_apps
+WHEN NOT EXISTS (SELECT 1 FROM numen WHERE numen_id = NEW.numen_id AND retired_at IS NULL)
+BEGIN SELECT RAISE(ABORT, 'only a living account lets an app in'); END
+
+CREATE TRIGGER IF NOT EXISTS numen_app_kept BEFORE UPDATE ON numen_apps
+WHEN OLD.ended_at IS NOT NULL OR NEW.app_id IS NOT OLD.app_id OR NEW.numen_id IS NOT OLD.numen_id OR NEW.tag IS NOT OLD.tag
+  OR NEW.app IS NOT OLD.app OR NEW.address IS NOT OLD.address OR NEW.place IS NOT OLD.place OR NEW.made_at IS NOT OLD.made_at
+BEGIN SELECT RAISE(ABORT, 'an app stands for one account in one place, and an ended one stays ended'); END
+
+CREATE TRIGGER IF NOT EXISTS numen_app_token_needs_app BEFORE INSERT ON numen_app_tokens
+WHEN NOT EXISTS (SELECT 1 FROM numen_apps WHERE app_id = NEW.app_id AND ended_at IS NULL)
+BEGIN SELECT RAISE(ABORT, 'that app was ended'); END
+
+CREATE TRIGGER IF NOT EXISTS numen_app_token_kept BEFORE UPDATE ON numen_app_tokens
+WHEN OLD.spent_at IS NOT NULL OR NEW.token_hash IS NOT OLD.token_hash OR NEW.app_id IS NOT OLD.app_id OR NEW.kind IS NOT OLD.kind
+  OR NEW.client_hash IS NOT OLD.client_hash OR NEW.returns_to IS NOT OLD.returns_to OR NEW.challenge IS NOT OLD.challenge
+  OR NEW.expires IS NOT OLD.expires
+BEGIN SELECT RAISE(ABORT, 'a token only ever changes once: when it is spent'); END
+
 CREATE TABLE IF NOT EXISTS numen_passes (
   pass        TEXT PRIMARY KEY,
   numen_id    TEXT NOT NULL REFERENCES numen (numen_id),

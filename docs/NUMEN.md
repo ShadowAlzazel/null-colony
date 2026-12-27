@@ -15,6 +15,7 @@ The account is the one thing to have. Everything else is made from it or stands 
 | a linked GitHub | The same account, through a service the person chose to link | GitHub; here only its id for them and their handle | Until unlinked |
 | `ncs1.` | A session, opened by a passkey or a linked service in place of the secret | The open page, in memory | 8 hours |
 | `ncp1.` | A pass: proof for one place, which never sees the secret | Whoever is entering that place | 1 hour |
+| `nco_`, `ncq_`, `ncr_` | An app that signs in: its id, its code for the first pass, and what it renews passes with | That app | `ncq_` 5 minutes, `ncr_` 90 days, a new one at each use |
 | `ncc_` | An agent's key to one Concierge, traded for a pass. Not another account. | That agent's MCP settings | Until the Concierge ends it |
 | `npk_`, `npkp_` | The site's own signing key and its public half. It signs nobody in. | Vercel, as `NUMEN_PASS_KEY` | Until the owner changes it |
 
@@ -130,6 +131,8 @@ POST /api/numen/links       {"links": [...]}: your own. /remove {"way"} unlinks 
 POST /api/numen/links/ask   {"way"}, signed in to link it, or not to sign in: {"url", "ticket"}
 POST /api/numen/links/back  {"ticket", "state", "code"}: {"account", "session"}, or {"new": {"known_as", "link"}},
                             whose link goes with POST /api/numen/account to make one already linked
+POST /api/numen/apps        {"apps": [...]}: the apps let in as you. /remove {"app_id"} ends one.
+POST /api/numen/apps/ask    {"address", "asked"}: who asks, before anyone signs in. /allow, signed in, lets it in.
 POST /api/numen/pass        {"place": "<building id>", "may"?: [...]}
                             Authorization: Bearer nms_...
                             {"pass": "ncp1....", "expires": 1798190000}
@@ -143,7 +146,7 @@ agent ── /mcp at the place ────────────────�
          Authorization: Bearer ncp1....
 ```
 
-The names `key`, `account`, `pass`, `self`, `secret`, `passkeys` and `links` are taken by the doors, and `start` and
+The names `key`, `account`, `pass`, `self`, `secret`, `passkeys`, `links` and `apps` are taken by the doors, and `start` and
 `start.txt` by the guide, so no account wears them.
 
 ## Passkeys
@@ -182,6 +185,34 @@ To turn it on, after `numen lay`: on GitHub, Settings, Developer settings, OAuth
 homepage `https://nullcolony.net` and the callback `https://nullcolony.net/numen`. Set its client ID as
 `GITHUB_SIGN_IN_ID` and a client secret as `GITHUB_SIGN_IN_SECRET` on the Vercel project, and redeploy. Until both
 are set, the button is not shown.
+
+## Apps that sign in
+
+With the owner, Dec 27 2026: the Gemini app and agents in a terminal connect to a building as they do to the
+Concierge, with OAuth 2.1 as MCP describes it. The steps for each app are in [CONNECT.md](CONNECT.md).
+
+```
+Gemini ── /numen/mcp at First Light, no pass ──▶ 401, and where to read on
+       ── nullcolony.net/.well-known/oauth-authorization-server/h/first-light
+       ── POST /h/first-light/oauth/register ──▶ a client id: its return addresses, packed. Nothing is kept
+person ── /numen/allow/first-light ──▶ signs in with a NUMEN, Allow
+Gemini ◀─ back to Google with a code, good once, for 5 minutes
+       ── POST /h/first-light/oauth/token ──▶ an ordinary pass (1 hour) and a refresh token
+```
+
+- **The access token is a pass.** Buildings check it as before, and nothing about accounts is new to them.
+- **Each building is an issuer of its own,** at its link. An app that never says which address its token is for
+  still gets one for the right building, and for no other.
+- **A door of its own.** `/mcp` stays open to nameless travellers. An open door never answers 401, and without
+  that an app does not ask anyone to sign in. A building says `sign_in` when it checks in; until then it is offered nowhere.
+- **Whoever signs in is who the app will be.** The page says so. For a name of its own, make the app a NUMEN.
+- **Answers go only to known apps:** `RETURNS_TO` in `apps.py`. To let in another, add its line. Programs on
+  someone's own computer return to that computer, on any port.
+- **Ending it:** the account's page lists its apps. A code used twice, a refresh token used again after a minute,
+  a new secret and retiring end them too. A pass already given runs out within the hour.
+
+Not taken: an open `/mcp` that also offers a sign-in, which apps would not notice; relaying agents through
+nullcolony.net, which the register no longer does; long-lived keys to paste, which the Gemini app has no field for.
 
 ## On the website
 
@@ -233,7 +264,8 @@ is never deleted, and changes once, when it is cancelled.
 
 ## Going live
 
-Each step changes the live site, so each waits for the owner's yes:
+Each step changes the live site, so each waits for the owner's yes. Apps that sign in need step 1 again: two new
+tables, `numen_apps` and `numen_app_tokens`. Everything else works without them.
 
 1. `python register.py numen lay` with the Turso settings: the tables appear. Again, from the new code, before
    each release that adds a table.
