@@ -232,8 +232,10 @@ Gemini ◀─ back to Google with a code, good once, for 5 minutes
 - **Whoever signs in is who the app will be.** The page says so. For a name of its own, make the app a NUMEN.
 - **Answers go only to known apps:** `RETURNS_TO` in `apps.py`. To let in another, add its line. Programs on
   someone's own computer return to that computer, on any port.
-- **Ending it:** the account's page lists its apps. A code used twice, a refresh token used again after a minute,
-  a new secret and retiring end them too. A pass already given runs out within the hour.
+- **Ending it:** the account's page lists its apps. A code used twice, a refresh token used again after a minute
+  (or after its child was already spent, or a superseded child from a retry within a minute),
+  a new secret and retiring end them too. At most one live refresh token exists per app (`numen_app_one_live_refresh`).
+  A pass already given runs out within the hour.
 
 Not taken: an open `/mcp` that also offers a sign-in, which apps would not notice; relaying agents through
 nullcolony.net, which the register no longer does; long-lived keys to paste, which the Gemini app has no field for.

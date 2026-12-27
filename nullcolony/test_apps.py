@@ -130,6 +130,26 @@ class TradeTest(Case):
             self.assertEqual(self.renew(first)[0], 400)
         self.assertIn("ended", self.renew(newest)[1]["error_description"])
 
+    def test_a_refresh_token_spent_twice_within_a_minute_leaves_only_one_chain(self):
+        first = self.trade(code=self.allow())[1]["refresh_token"]
+        second = self.renew(first)[1]["refresh_token"]
+        newest = self.renew(first)[1]["refresh_token"]
+        status, third = self.renew(newest)
+        self.assertEqual(status, 200)
+        status, refused = self.renew(second)
+        self.assertEqual(status, 400)
+        self.assertIn("used before", refused["error_description"])
+        self.assertIn("ended", self.renew(third["refresh_token"])[1]["error_description"])
+
+    def test_replaying_a_refresh_token_after_its_child_was_spent_ends_the_app_even_within_a_minute(self):
+        first = self.trade(code=self.allow())[1]["refresh_token"]
+        second = self.renew(first)[1]["refresh_token"]
+        third = self.renew(second)[1]["refresh_token"]
+        status, refused = self.renew(first)
+        self.assertEqual(status, 400)
+        self.assertIn("used before", refused["error_description"])
+        self.assertIn("ended", self.renew(third)[1]["error_description"])
+
     def test_ending_it_a_new_secret_and_retiring_each_stop_the_app(self):
         def new_secret():
             self.secret = store.rotate(self.runner, self.account["numen_id"])
@@ -159,6 +179,10 @@ class TradeTest(Case):
         for secret in (given["refresh_token"], given["access_token"]):
             self.assertNotIn(secret, kept)
         app = self.door()[1]["apps"][0]["app_id"]
+        with self.assertRaises(Exception):
+            self.runner.execute([(
+                "INSERT INTO numen_app_tokens (token_hash, app_id, kind, client_hash, expires) "
+                f"VALUES ('second_live', '{app}', 'refresh', 'c', 9e12)", ())])
         self.door("remove", app_id=app)
         for sql in ("UPDATE numen_apps SET ended_at = NULL", "UPDATE numen_app_tokens SET spent_at = NULL WHERE spent_at IS NOT NULL",
                     "UPDATE numen_app_tokens SET expires = 9e12", "INSERT INTO numen_app_tokens (token_hash, app_id, kind, client_hash, expires) "

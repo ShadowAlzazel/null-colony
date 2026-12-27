@@ -89,6 +89,9 @@ CREATE TABLE IF NOT EXISTS numen_app_tokens (
 
 CREATE INDEX IF NOT EXISTS numen_app_tokens_expires ON numen_app_tokens (expires)
 
+CREATE UNIQUE INDEX IF NOT EXISTS numen_app_one_live_refresh ON numen_app_tokens (app_id)
+  WHERE kind = 'refresh' AND spent_at IS NULL
+
 CREATE TRIGGER IF NOT EXISTS numen_app_needs_wearer BEFORE INSERT ON numen_apps
 WHEN NOT EXISTS (SELECT 1 FROM numen WHERE numen_id = NEW.numen_id AND retired_at IS NULL)
 BEGIN SELECT RAISE(ABORT, 'only a living account lets an app in'); END

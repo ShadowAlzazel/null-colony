@@ -325,8 +325,8 @@ class Numen:
             raise apps.Refused("invalid_grant", "That code or token is for another building.")
         if app["ended_at"] is not None or wearer["retired_at"] is not None or app["tag"] != passkeys._tag(wearer):
             raise apps.Refused("invalid_grant", "This app's way in was ended. Connect it again.")
-        before = store.spend_app_token(self.runner, held["token_hash"], now)
-        if before is not None and apps.used_too_late(held, before, now):
+        before, newer = store.spend_app_token(self.runner, app["app_id"], held["token_hash"], now)
+        if before is not None and (apps.used_too_late(held, before, now) or newer):
             store.end_app(self.runner, wearer["numen_id"], app["app_id"])
             raise apps.Refused("invalid_grant", "That was used before, so this app's way in is ended. Connect it again.")
         refresh = apps.new_token(apps.REFRESH)

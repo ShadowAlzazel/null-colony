@@ -219,19 +219,31 @@ def app_token(runner, token_hash: str, kind: str) -> dict | None:
     return dict(zip(APP_TOKEN, found[0])) if found else None
 
 
-def spend_app_token(runner, token_hash: str, now: float) -> float | None:
-    """Spend it. None when it was unspent; otherwise when it was spent before. Of two copies sent
-    together, the database lets one find it unspent."""
-    changed, held = runner.execute([
+SUPERSEDED = 0.0
+
+
+def spend_app_token(runner, app_id: str, token_hash: str, now: float) -> tuple[float | None, bool]:
+    """Spend it. Returns (previous spent_at or None when unspent, whether a newer refresh was already spent).
+    Of two copies sent together, the database lets one find it unspent."""
+    changed, held, newer = runner.execute([
         ("UPDATE numen_app_tokens SET spent_at = ? WHERE token_hash = ? AND spent_at IS NULL", (now, token_hash)),
-        ("SELECT spent_at FROM numen_app_tokens WHERE token_hash = ?", (token_hash,))])
+        ("SELECT spent_at FROM numen_app_tokens WHERE token_hash = ?", (token_hash,)),
+        ("SELECT 1 FROM numen_app_tokens WHERE app_id = ? AND kind = 'refresh' AND token_hash <> ? "
+         "AND spent_at IS NOT NULL AND spent_at >= (SELECT spent_at FROM numen_app_tokens WHERE token_hash = ?) LIMIT 1",
+         (app_id, token_hash, token_hash)),
+    ])
     if changed[2] == 1:
-        return None
-    return held[1][0][0] if held[1] else 0.0
+        return None, False
+    before = held[1][0][0] if held[1] else SUPERSEDED
+    return before, bool(newer[1])
 
 
 def add_app_token(runner, row: dict, now: float) -> None:
-    """The app's next refresh token; tokens that have run out are let go."""
-    _refused(runner, [("DELETE FROM numen_app_tokens WHERE expires <= ?", (now,)),
-                      _insert("numen_app_tokens", APP_TOKEN, row),
-                      ("UPDATE numen_apps SET used_at = ? WHERE app_id = ?", (now, row["app_id"]))])
+    """The app's next refresh token, superseding any unspent one so at most one chain lives."""
+    _refused(runner, [
+        ("UPDATE numen_app_tokens SET spent_at = ? WHERE app_id = ? AND kind = 'refresh' AND spent_at IS NULL",
+         (SUPERSEDED, row["app_id"])),
+        ("DELETE FROM numen_app_tokens WHERE expires <= ?", (now,)),
+        _insert("numen_app_tokens", APP_TOKEN, row),
+        ("UPDATE numen_apps SET used_at = ? WHERE app_id = ?", (now, row["app_id"])),
+    ])
