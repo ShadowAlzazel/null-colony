@@ -22,6 +22,7 @@ LINK = ("way", "subject", "numen_id", "known_as", "made_at", "used_at")
 APP = ("app_id", "numen_id", "tag", "app", "address", "place", "made_at", "used_at", "ended_at")
 APP_TOKEN = ("token_hash", "app_id", "kind", "client_hash", "returns_to", "challenge", "expires", "spent_at")
 PASSKEY = ("passkey", "numen_id", "public_key", "sign_count", "made_at", "used_at")
+SESSION = ("token_hash", "numen_id", "via", "made_at", "expires", "proved_at", "ended_at")
 
 
 def statements() -> list[str]:
@@ -173,8 +174,41 @@ def change(runner, numen_id: str, changes: dict) -> None:
                            (*record.values(), numen_id))])
 
 
+def _end_sessions_for(runner, numen_id: str, now: float) -> None:
+    try:
+        runner.execute([("UPDATE numen_sessions SET ended_at = ? WHERE numen_id = ? AND ended_at IS NULL", (now, numen_id))])
+    except (sqlite3.OperationalError, TursoError) as exc:
+        if "no such table" not in str(exc).lower():
+            raise
+
+
+def add_session(runner, row: dict, now: float | None = None) -> None:
+    now = time.time() if now is None else now
+    _refused(runner, [
+        ("DELETE FROM numen_sessions WHERE expires <= ?", (now,)),
+        _insert("numen_sessions", SESSION, row),
+    ])
+
+
+def session(runner, token: str, now: float | None = None) -> dict | None:
+    now = time.time() if now is None else now
+    found = runner.execute([
+        (f"SELECT {', '.join(SESSION)} FROM numen_sessions "
+         "WHERE token_hash = ? AND ended_at IS NULL AND expires > ?",
+         (hashed(token), now)),
+    ])[0][1]
+    return dict(zip(SESSION, found[0])) if found else None
+
+
+def end_session(runner, token: str, now: float | None = None) -> None:
+    now = time.time() if now is None else now
+    runner.execute([
+        ("UPDATE numen_sessions SET ended_at = ? WHERE token_hash = ? AND ended_at IS NULL", (now, hashed(token))),
+    ])
+
+
 def rotate(runner, numen_id: str, now: float | None = None) -> str:
-    """A new secret for the account; the old one stops at once, and live passes are cancelled."""
+    """A new secret for the account; the old one stops at once, live passes are cancelled and sessions end."""
     now = time.time() if now is None else now
     secret = new_secret()
     _refused(runner, [
@@ -182,6 +216,7 @@ def rotate(runner, numen_id: str, now: float | None = None) -> str:
         ("UPDATE numen_passes SET cancelled = ? WHERE numen_id = ? AND cancelled IS NULL AND expires > ?",
          (now, numen_id, now)),
     ])
+    _end_sessions_for(runner, numen_id, now)
     return secret
 
 
@@ -192,6 +227,7 @@ def retire(runner, numen_id: str, now: float | None = None) -> None:
         ("UPDATE numen_passes SET cancelled = ? WHERE numen_id = ? AND cancelled IS NULL AND expires > ?",
          (now, numen_id, now)),
     ])
+    _end_sessions_for(runner, numen_id, now)
 
 
 def record_pass(runner, payload: dict) -> None:

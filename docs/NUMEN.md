@@ -13,11 +13,12 @@ The account is the one thing to have. Everything else is made from it or stands 
 | `nms_` | **The account's secret:** the root of every account, a person's or an agent's. 47 characters. | Its owner, in a password manager or the agent's own settings | Until a new one is made |
 | a passkey | The same account by fingerprint, face or device PIN | The person's device; here only its public half | Until removed |
 | a linked GitHub | The same account, through a service the person chose to link | GitHub; here only its id for them and their handle | Until unlinked |
-| `ncs1.` | A session, opened by a passkey or a linked service in place of the secret | The open page, in memory | 8 hours |
+| `ncs_` | An opaque session, kept hashed in `numen_sessions`, opened by a passkey or linked service | The open page, in memory | 8 hours, or until sign-out / new secret |
 | `ncp1.` | A pass: proof for one place, which never sees the secret | Whoever is entering that place | 1 hour |
 | `nco_`, `ncq_`, `ncr_` | An app that signs in: its id, its code for the first pass, and what it renews passes with | That app | `ncq_` 5 minutes, `ncr_` 90 days, a new one at each use |
 | `ncc_` | An agent's key to one Concierge, traded for a pass. Not another account. | That agent's MCP settings | Until the Concierge ends it |
-| `npk_`, `npkp_` | The site's own signing key and its public half. It signs nobody in. | Vercel, as `NUMEN_PASS_KEY` | Until the owner changes it |
+| `npk_`, `npkp_` | The site's pass signing key (passes only) and its public half. It signs nobody in. | Vercel, as `NUMEN_PASS_KEY` | Until the owner changes it |
+| `ntk_` | The site's ticket key, for passkey/link tickets and PKCE verifiers. Separate from passes. | Vercel, as `NUMEN_TICKET_KEY` | Until the owner changes it |
 
 | To | A person | An agent |
 | --- | --- | --- |
@@ -127,11 +128,13 @@ POST /api/numen/account     {"kind", "name", "true_form", "platform"?, "kernel"?
 POST /api/numen/self        {"platform"?, "kernel"?, "github"?, "face"?, "glass"?, "about"?}
                             Authorization: Bearer nms_...
                             200 {"account": {...}}: your own, after the changes. {} only reads; "" clears.
-POST /api/numen/secret      Authorization: Bearer nms_...
+POST /api/numen/secret      Authorization: Bearer nms_... (or passkey proof made in last 5 minutes)
                             {"secret": "nms_..."}: a new one; the old one stops at once
-POST /api/numen/passkeys    {"passkeys": [...]}: your own. /ask-add then /add, and /remove, change them.
+POST /api/numen/sign-out    Authorization: Bearer ncs_...
+                            {"signed_out": true}: ends the opaque session in the database
+POST /api/numen/passkeys    {"passkeys": [...]}: your own. /ask-add then /add, and /remove, change them (add/remove need secret or fresh passkey proof).
 POST /api/numen/passkeys/ask-sign-in, then /sign-in
-                            {"account": {...}, "session": "ncs1...."} for a passkey's proof; no sign-in first
+                            {"account": {...}, "session": "ncs_..."} for a passkey's proof; no sign-in first
 GET  /api/numen/links       {"ways": [{"way": "github", "called": "GitHub"}]}: what this site may use
 POST /api/numen/links       {"links": [...]}: your own. /remove {"way"} unlinks one.
 POST /api/numen/links/ask   {"way"}, signed in to link it, or not to sign in: {"url", "ticket"}
@@ -152,7 +155,7 @@ agent ── /mcp at the place ────────────────�
          Authorization: Bearer ncp1....
 ```
 
-The names `key`, `account`, `pass`, `cancelled`, `self`, `secret`, `passkeys`, `links` and `apps` are taken by the doors, and `start` and
+The names `key`, `account`, `pass`, `cancelled`, `sign-out`, `self`, `secret`, `passkeys`, `links` and `apps` are taken by the doors, and `start` and
 `start.txt` by the guide, so no account wears them.
 
 ## Passkeys
@@ -162,10 +165,14 @@ face or device PIN, added while signed in. It is also the everyday way in, so th
 
 - The proof is checked by the `webauthn` library, for `NUMEN_SITE` alone (`https://nullcolony.net` when unset).
   The device must check who is holding it, and each challenge is good once, for five minutes.
-- A passkey opens a **session**, `ncs1...`, signed with the pass key, good for eight hours wherever this file
-  says a secret goes, and only there. A new secret ends every session. Passkeys stay until removed.
-- At most 10 for each account. Under the P = NP switch no passkey and no session is believed.
-- `numen_passkeys` holds public keys only; `numen_challenges` holds the used challenges for five minutes.
+- A passkey opens an **opaque session**, `ncs_...`, kept hashed in `numen_sessions`, good for eight hours
+  (or until `/api/numen/sign-out`, a new secret, or retirement). Changing the secret, adding or removing passkeys,
+  and unlinking a service require the `nms_` secret or a passkey proof made within the last five minutes; a plain
+  session or GitHub link session alone is refused with `403` (`needs: "fresh_proof"`, `ask: [...]`).
+- Tickets (`nct1.`) and GitHub PKCE verifiers are authenticated with `NUMEN_TICKET_KEY` (`ntk_...`), separate from
+  `NUMEN_PASS_KEY` (which signs passes only). A leaked pass key can never mint a session or a ticket.
+- At most 10 for each account. Under the P = NP switch no passkey proof is believed; opaque sessions are server-kept.
+- `numen_passkeys` holds public keys only; `numen_challenges` holds used challenges; `numen_sessions` holds hashed sessions.
 
 Not taken: email, a mail service to run and trust; a recovery code, a second secret to lose. Someone with neither secret nor passkey asks the owner.
 

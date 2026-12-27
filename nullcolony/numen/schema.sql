@@ -42,6 +42,27 @@ CREATE TABLE IF NOT EXISTS numen_challenges (
   expires     DOUBLE PRECISION NOT NULL
 )
 
+CREATE TABLE IF NOT EXISTS numen_sessions (
+  token_hash  TEXT PRIMARY KEY,
+  numen_id    TEXT NOT NULL REFERENCES numen (numen_id),
+  via         TEXT NOT NULL CHECK (via IN ('passkey', 'link')),
+  made_at     DOUBLE PRECISION NOT NULL,
+  expires     DOUBLE PRECISION NOT NULL,
+  proved_at   DOUBLE PRECISION,
+  ended_at    DOUBLE PRECISION
+)
+
+CREATE INDEX IF NOT EXISTS numen_sessions_numen ON numen_sessions (numen_id)
+
+CREATE TRIGGER IF NOT EXISTS numen_session_needs_wearer BEFORE INSERT ON numen_sessions
+WHEN NOT EXISTS (SELECT 1 FROM numen WHERE numen_id = NEW.numen_id AND retired_at IS NULL)
+BEGIN SELECT RAISE(ABORT, 'only a living account holds a session'); END
+
+CREATE TRIGGER IF NOT EXISTS numen_session_kept BEFORE UPDATE ON numen_sessions
+WHEN OLD.ended_at IS NOT NULL OR NEW.token_hash IS NOT OLD.token_hash OR NEW.numen_id IS NOT OLD.numen_id
+  OR NEW.via IS NOT OLD.via OR NEW.made_at IS NOT OLD.made_at OR NEW.expires IS NOT OLD.expires
+BEGIN SELECT RAISE(ABORT, 'a session stays with its account, and an ended one stays ended'); END
+
 CREATE TABLE IF NOT EXISTS numen_links (
   way         TEXT NOT NULL,
   subject     TEXT NOT NULL,

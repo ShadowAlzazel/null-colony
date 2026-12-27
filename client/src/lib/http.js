@@ -33,6 +33,7 @@ export async function request(path, options = {}) {
   if (!response.ok) {
     const refused = new Error(data.error || "The colony process refused that.");
     refused.status = response.status;
+    refused.data = data;
     throw refused;
   }
   return data;

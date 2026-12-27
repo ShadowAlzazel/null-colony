@@ -71,11 +71,11 @@ nullcolony/numen/
   schema.sql   the tables and their triggers: the migration, laid only by `numen lay`. numen_apps and numen_app_tokens came last
   account.py   the account record, its rules, making one and its secret
   passes.py    make and check a pass; no database. What a place copies.
-  passkeys.py  passkeys, and the session one opens; no database
+  passkeys.py  passkeys, opaque sessions (ncs_) and ticket MACs (NUMEN_TICKET_KEY); no database
   apps.py      apps that sign in, such as Gemini: who may ask, what they send; no database
   links.py     signing in through GitHub, for a person who linked it; no database
   store.py     the tables, through the register's runner (FileLedger or TursoLedger)
-  http.py      /api/numen/key, /api/numen/<name>, /api/numen/account, /api/numen/self, /secret, /passkeys, /links, /apps, /api/numen/pass; and /h/<address>/oauth
+  http.py      /api/numen/key, /cancelled, /<name>, /account, /self, /secret, /sign-out, /passkeys, /links, /apps, /pass; and /h/<address>/oauth
   cli.py       python register.py numen lay | key | make | show | rotate | retire
 ```
 
@@ -85,4 +85,4 @@ register/http.py ──▶ numen/http.py ──▶ store.py ──▶ register/l
                           └──▶ passes.py
 ```
 
-The doors answer only where `NUMEN_PASS_KEY` is set. The register never lays NUMEN's tables itself.
+The doors answer only where `NUMEN_PASS_KEY` is set (passes only); passkey and link tickets use `NUMEN_TICKET_KEY`. The register never lays NUMEN's tables itself.

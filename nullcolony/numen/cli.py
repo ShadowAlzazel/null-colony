@@ -103,8 +103,11 @@ def main(argv: list[str], runner=None, out=sys.stdout) -> int:
 
     if asked.command == "key":
         key, public = passes.new_key()
-        print(f"{key}\n{public}\nSet the first line as NUMEN_PASS_KEY. The second is its public half.\n"
-              "This is the site's key, not an account's: it signs nobody in. For a new secret, use rotate NAME.", file=out)
+        ticket = passkeys.new_ticket_key()
+        print(f"{key}\n{public}\n{ticket}\n"
+              "Set the first line as NUMEN_PASS_KEY (passes only). The second is its public half.\n"
+              "Set the third line as NUMEN_TICKET_KEY (passkey and link tickets).\n"
+              "These are the site's keys, not an account's: they sign nobody in. For a new secret, use rotate NAME.", file=out)
         return 0
     live = runner is None and not local
     if runner is None:

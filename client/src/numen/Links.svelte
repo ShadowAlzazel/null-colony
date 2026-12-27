@@ -7,17 +7,28 @@
   let held = $state([]);
   let error = $state("");
   let busy = $state(false);
+  let pendingWay = $state("");
+  let proofSecret = $state("");
 
-  async function run(action) {
+  async function run(action, wayForRetry = "") {
     error = "";
     busy = true;
     try {
       await action();
+      pendingWay = "";
+      proofSecret = "";
     } catch (err) {
+      if (err.data?.needs === "fresh_proof" && wayForRetry) pendingWay = wayForRetry;
       error = err.message;
     } finally {
       busy = false;
     }
+  }
+
+  function confirmUnlink(event) {
+    event.preventDefault();
+    const way = pendingWay;
+    run(async () => (held = await unlink(way, proofSecret)), way);
   }
 
   onMount(() => run(async () => {
@@ -37,13 +48,22 @@
         <li>
           <span><strong>{called}</strong>{linked ? `, as ${linked.known_as}` : ""}</span>
           {#if linked}
-            <button class="btn text" type="button" disabled={busy} onclick={() => run(async () => (held = await unlink(way)))}>Unlink {called}</button>
+            <button class="btn text" type="button" disabled={busy} onclick={() => run(async () => (held = await unlink(way)), way)}>Unlink {called}</button>
           {:else}
             <button class="btn" type="button" disabled={busy} onclick={() => run(() => leaveFor(way))}>Link {called}</button>
           {/if}
         </li>
       {/each}
     </ul>
+    {#if pendingWay}
+      <form onsubmit={confirmUnlink}>
+        <label><span>Confirm with your NUMEN secret</span><input type="password" autocomplete="current-password" placeholder="nms_..." bind:value={proofSecret} required /></label>
+        <div class="actions">
+          <button class="btn primary" type="submit" disabled={busy}>Confirm unlink</button>
+          <button class="btn text" type="button" disabled={busy} onclick={() => { pendingWay = ""; proofSecret = ""; error = ""; }}>Cancel</button>
+        </div>
+      </form>
+    {/if}
     {#if error}<p class="error" role="alert">{error}</p>{/if}
   </section>
 {/if}

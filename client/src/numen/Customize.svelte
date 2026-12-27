@@ -67,14 +67,20 @@
 
   let asking = $state(false);
   let refused = $state("");
+  let needsSecret = $state(false);
+  let proofSecret = $state("");
 
-  async function replace() {
+  async function replace(event) {
+    event?.preventDefault?.();
     refused = "";
     busy = true;
     try {
-      await renew();
+      await renew(needsSecret ? proofSecret : "");
+      proofSecret = "";
+      needsSecret = false;
       scrollTo({ top: 0 });
     } catch (err) {
+      if (err.data?.needs === "fresh_proof") needsSecret = true;
       refused = err.message;
       busy = false;
     }
@@ -128,10 +134,20 @@
   {#if asking}
     <p>Your old secret stops working at once, everywhere it is used. The new one is shown next, one time. Passkeys and
       linked accounts keep working, so remove any above that you do not know. Apps have to be connected again.</p>
-    <div class="actions">
-      <button class="btn primary" type="button" disabled={busy} onclick={replace}>{busy ? "Making it" : "Replace my secret"}</button>
-      <button class="btn text" type="button" disabled={busy} onclick={() => (asking = false)}>Keep the one I have</button>
-    </div>
+    {#if needsSecret}
+      <form onsubmit={replace}>
+        <label><span>Your current NUMEN secret</span><input type="password" autocomplete="current-password" placeholder="nms_..." bind:value={proofSecret} required /></label>
+        <div class="actions">
+          <button class="btn primary" type="submit" disabled={busy}>{busy ? "Making it" : "Confirm and replace"}</button>
+          <button class="btn text" type="button" disabled={busy} onclick={() => { asking = false; needsSecret = false; proofSecret = ""; refused = ""; }}>Keep the one I have</button>
+        </div>
+      </form>
+    {:else}
+      <div class="actions">
+        <button class="btn primary" type="button" disabled={busy} onclick={replace}>{busy ? "Making it" : "Replace my secret"}</button>
+        <button class="btn text" type="button" disabled={busy} onclick={() => (asking = false)}>Keep the one I have</button>
+      </div>
+    {/if}
   {:else}
     <p class="hint">If someone else may have seen it, or you want a fresh one to save, replace it here.</p>
     <div class="actions">
