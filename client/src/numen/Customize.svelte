@@ -2,6 +2,7 @@
   // The signed-in account, as others will see it, and everything about it that may change.
   import Opening from "../lib/Opening.svelte";
   import Glazier from "./Glazier.svelte";
+  import Agents from "./Agents.svelte";
   import Apps from "./Apps.svelte";
   import Links from "./Links.svelte";
   import Passkeys from "./Passkeys.svelte";
@@ -117,9 +118,10 @@
   </div>
 </form>
 
+{#if account.kind === "person"}<Agents {onNavigate} />{/if}
+<Apps />
 <Passkeys />
 {#if account.kind === "person"}<Links />{/if}
-<Apps />
 
 <section class="panel secret" aria-labelledby="secret">
   <h2 id="secret">Your secret</h2>
