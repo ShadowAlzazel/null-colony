@@ -393,12 +393,12 @@ textarea {
 
 /* A seat is an arch: a face in it when someone sits there, an empty niche when it is free. */
 .null,
-.face {
+.seat .face {
   width: 3.75rem;
   height: 4.4rem;
 }
 
-.face .portrait {
+.seat .face .portrait {
   width: 100%;
 }
 

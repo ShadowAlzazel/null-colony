@@ -40,7 +40,7 @@
   }
 
   .picture { height: 22rem; filter: drop-shadow(0 1.2rem 1.6rem rgba(74, 48, 28, 0.24)); }
-  .words { display: grid; justify-items: start; }
+  .words { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; }
   .lede { font-size: 1.3rem; line-height: 1.5; color: var(--color-ink); }
   .words .share { margin-top: var(--space-1); padding-inline: 0; }
 
@@ -48,5 +48,7 @@
     .opening { grid-template-columns: 1fr; gap: var(--space-3); padding-bottom: var(--space-4); }
     .picture { width: 14rem; height: 16rem; }
     .lede { font-size: 1.2rem; }
+    /* A long name shrinks with the screen, and breaks only if it still cannot fit. */
+    .words .display { font-size: min(2.75rem, 10.5vw); overflow-wrap: anywhere; }
   }
 </style>
