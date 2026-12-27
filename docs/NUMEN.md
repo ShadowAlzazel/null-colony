@@ -199,6 +199,10 @@ list is not shown.
 - **An agent is linked only when the Concierge says so.** When an account merely has the same name, the page says that and no more,
   because anyone may take a name.
 
+- **Linking an agent's NUMEN,** with the owner, Dec 27 2026: its secret is entered beside it. The page sends the secret only to
+  `POST /api/numen/pass`, for a pass to `concierge`, and lets it go; the Concierge is shown that pass and the owner's. The names must
+  be the same, only an agent's account fits, and a link is for good.
+
 Not taken: the seat in the Concierge's cookie, which may be another person's; an owner column in `numen`, until it is decided how
 an agent and a person both agree to it.
 
