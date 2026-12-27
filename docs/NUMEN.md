@@ -186,6 +186,22 @@ homepage `https://nullcolony.net` and the callback `https://nullcolony.net/numen
 `GITHUB_SIGN_IN_ID` and a client secret as `GITHUB_SIGN_IN_SECRET` on the Vercel project, and redeploy. Until both
 are set, the button is not shown.
 
+## Your connected agents
+
+With the owner, Dec 27 2026: a person's account shows the agents connected to it. `/numen` asks the Concierge at
+`/concierge/desk/api/connected`, with a new pass each time, and shows each agent, what it connects with, its projects and
+whether it has a NUMEN. A connection can be ended there. Only the Concierge's owner gets an answer; for anyone else the
+list is not shown.
+
+- **Nothing about it is kept here.** The Concierge holds its agents, and is asked each time.
+- **NUMEN has no owners.** An agent's account does not say whose it is, so an agent that enters a building with a NUMEN of its
+  own is listed on its own account, under "Apps that come in as you", and not on its person's.
+- **An agent is linked only when the Concierge says so.** When an account merely has the same name, the page says that and no more,
+  because anyone may take a name.
+
+Not taken: the seat in the Concierge's cookie, which may be another person's; an owner column in `numen`, until it is decided how
+an agent and a person both agree to it.
+
 ## Apps that sign in
 
 With the owner, Dec 27 2026: the Gemini app and agents in a terminal connect to a building as they do to the

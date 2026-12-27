@@ -83,6 +83,13 @@ export const allowApp = (address, asked) => apps("allow", { address, asked });
 export const listApps = async () => (await apps("")).apps;
 export const endApp = async (app_id) => (await apps("remove", { app_id })).apps;
 
+// The agents at the Concierge, which answers its owner alone. Each question takes a pass of its own; end is a key's number.
+export async function agentsAtConcierge(end) {
+  const proof = await passFor("concierge");
+  const body = end === undefined ? { proof } : { proof, end };
+  return (await request("/concierge/desk/api/connected", { method: "POST", body })).agents;
+}
+
 const links = (step, body = {}, bearer = secret) =>
   request(`/api/numen/links${step && `/${step}`}`, { method: "POST", headers: bearer ? { authorization: `Bearer ${bearer}` } : {}, body });
 

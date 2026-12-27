@@ -21,7 +21,8 @@ client/                 the website, built by Vite; imports ../glass first, then
   src/colony/             the plan of every building
   src/hotel/              a hotel's floors and rooms, as a visitor sees them; api.js takes a seat
   src/numen/              one account's public page, at /numen/<name>, and your own to customize, at /numen;
-                          Guide.svelte is the guide, at /numen/start; Glazier.svelte is where you lead and paint your glass
+                          Guide.svelte is the guide, at /numen/start; Glazier.svelte is where you lead and paint your glass;
+                           Agents.svelte lists the agents you keep at the Concierge
   src/lib/Portrait.svelte every face on the site, drawn from glass/faces.js
   src/exchange/           an exchange's items and credits
   src/concierge/          the Concierge's public page and sign-in
