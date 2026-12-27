@@ -340,10 +340,12 @@ class Numen:
     def give_pass(self, body: dict, bearer: str) -> dict:
         wearer = self._wearer(bearer)
         place = str(body.get("place") or "").strip()
-        if not place or not self.known_place(place):
+        resolved = self.known_place(place) if place else False
+        if not resolved:
             raise NumenError("The register does not know that place: a pass is only for a building it knows.", 404)
+        canonical = resolved if isinstance(resolved, str) else place
         may = body.get("may") if isinstance(body.get("may"), list) else passes.VERBS
-        token, payload = passes.make(self.key, wearer, place, may)
+        token, payload = passes.make(self.key, wearer, canonical, may)
         store.record_pass(self.runner, payload)
         return {"pass": token, "expires": payload["expires"]}
 

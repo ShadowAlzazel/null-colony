@@ -216,7 +216,11 @@ class RegisterTest(unittest.TestCase):
             "grant_type": "authorization_code", "code": parse_qs(urlsplit(to).query)["code"][0], "client_id": client["client_id"],
             "redirect_uri": GEMINI, "code_verifier": VERIFIER})
         self.assertEqual((status, headers["Cache-Control"]), (200, "no-store"))
-        self.assertEqual(passes.check(given["access_token"], self.public, "h_first")["name"], "Alo")
+        link = "https://nullcolony.net/h/first-light"
+        who = passes.check(given["access_token"], self.public, (link, "h_first"))
+        self.assertEqual((who["name"], who["place"]), ("Alo", link))
+        with self.assertRaisesRegex(passes.PassError, "another place"):
+            passes.check(given["access_token"], self.public, ("https://nullcolony.net/h/second-light", "h_first"))
 
     def test_the_directory_says_which_buildings_take_apps(self):
         self.assertEqual(self.ask("/h/first-light")[1]["sign_in"], "http://127.0.0.1:9011/numen/mcp")

@@ -213,6 +213,16 @@ class PassTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {pnp.ENV: "1"}), self.assertRaises(PassError):
             passes.check(token, self.public, "h_first", now=1001)
 
+    def test_a_pass_for_one_buildings_link_is_refused_at_another_with_the_same_id(self):
+        first_link = "https://nullcolony.net/h/first-light"
+        other_link = "https://nullcolony.net/h/second-light"
+        token, _ = passes.make(self.key, self.account, first_link, now=1000)
+        self.assertEqual(passes.check(token, self.public, (first_link, "h_same"), now=1001)["place"], first_link)
+        with self.assertRaisesRegex(PassError, "another place"):
+            passes.check(token, self.public, (other_link, "h_same"), now=1001)
+        legacy, _ = passes.make(self.key, self.account, "h_same", now=1000)
+        self.assertEqual(passes.check(legacy, self.public, (first_link, "h_same"), now=1001)["place"], "h_same")
+
 
 class Untouched:
     def execute(self, statements):

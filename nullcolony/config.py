@@ -22,6 +22,7 @@ KEYS = {
     ("register", "public"): "REGISTER_PUBLIC",
     ("register", "port"): "REGISTER_PORT",
     ("register", "gateway"): "REGISTER_GATEWAY",
+    ("numen", "concierges"): "NUMEN_CONCIERGES",
 }
 
 # A building's settings, read by null-campus. One file may hold both.

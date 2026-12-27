@@ -3,6 +3,7 @@
 import hashlib
 import hmac
 import json
+import os
 import re
 import threading
 import unittest
@@ -42,10 +43,51 @@ class RegisterTest(unittest.TestCase):
     def test_a_pass_can_be_for_the_concierge_and_no_building_can_pose_as_it(self):
         with mock.patch.object(register, "BOOK", Book(fetch=lambda _reach: {})):
             self.assertTrue(register.known_place("concierge"))
+            self.assertTrue(register.known_place("concierge:nullcolony.net"))
+            self.assertFalse(register.known_place("concierge:other.example"))
             self.assertFalse(register.known_place("h_nowhere"))
-            with self.assertRaisesRegex(RegisterError, "own places"):
-                register.BOOK.ping({"id": "concierge", "name": "Concierge", "reach": "http://127.0.0.1:9011",
-                                    "public": "http://127.0.0.1:9011"}, local=True)
+            for reserved in ("concierge", "concierge:a.example"):
+                with self.assertRaisesRegex(RegisterError, "own places"):
+                    register.BOOK.ping({"id": reserved, "name": "Concierge", "reach": "http://127.0.0.1:9011",
+                                        "public": "http://127.0.0.1:9011"}, local=True)
+
+    def test_known_place_accepts_configured_concierges_and_building_links(self):
+        from nullcolony.numen import account as accounts, passes, store
+        from nullcolony.numen.http import Numen
+
+        runner = FileLedger()
+        store.lay(runner)
+        book = Book(ledger=runner, fetch=lambda _reach: {})
+        book.ping({"id": "h_same", "name": "First Light", "reach": "http://127.0.0.1:9011",
+                   "public": "http://127.0.0.1:9011"}, local=True)
+        key, public = passes.new_key()
+        made, secret = accounts.make("agent", "Alo", "a lamp left on")
+        store.add(runner, made)
+        with mock.patch.object(register, "BOOK", book), mock.patch.dict(
+            os.environ, {"NUMEN_CONCIERGES": "a.example, https://b.example/concierge, bad host"}
+        ):
+            numen = Numen(runner, key, register.place_of)
+            self.assertEqual(register.place_of("concierge:a.example"), "concierge:a.example")
+            self.assertEqual(register.place_of("concierge:b.example"), "concierge:b.example")
+            self.assertIsNone(register.place_of("concierge:evil.example"))
+            self.assertIsNone(register.place_of("https://nullcolony.net/h/nowhere"))
+            link = "https://nullcolony.net/h/first-light"
+            self.assertEqual(register.place_of(link), link)
+            self.assertEqual(register.place_of("h_same"), link)
+
+            status, given = numen.answer("POST", ["pass"], {"place": "concierge:a.example"}, bearer=secret)
+            self.assertEqual(status, 200)
+            self.assertEqual(passes.check(given["pass"], public, "concierge:a.example")["place"], "concierge:a.example")
+            with self.assertRaisesRegex(passes.PassError, "another place"):
+                passes.check(given["pass"], public, "concierge:b.example")
+            self.assertEqual(numen.answer("POST", ["pass"], {"place": "concierge:evil.example"}, bearer=secret)[0], 404)
+
+            for asked in (link, "h_same"):
+                status, building_pass = numen.answer("POST", ["pass"], {"place": asked}, bearer=secret)
+                self.assertEqual(status, 200)
+                self.assertEqual(passes.check(building_pass["pass"], public, (link, "h_same"))["place"], link)
+                with self.assertRaisesRegex(passes.PassError, "another place"):
+                    passes.check(building_pass["pass"], public, ("https://nullcolony.net/h/other-light", "h_same"))
 
     def test_vercel_passes_the_concierge_on_before_the_website_answers(self):
         rules = json.loads((register.ROOT / "vercel.json").read_text())["rewrites"]

@@ -52,6 +52,33 @@ SLUG = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?")
 NEW_PER_HOUR = 6
 # Places a pass can be for that are not buildings, so they never check in. No building may use such an id.
 OWN_PLACES = ("concierge",)
+CONCIERGE_PREFIX = "concierge:"
+CONCIERGE_HOST = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*")
+
+
+def is_own_place(place: str) -> bool:
+    return place in OWN_PLACES or place.startswith(CONCIERGE_PREFIX)
+
+
+def _concierge_host(item: str) -> str:
+    raw = item.strip().lower()
+    if raw.startswith(("http://", "https://")):
+        host = (urlparse(raw).hostname or "").lower()
+    else:
+        host = raw.removeprefix(CONCIERGE_PREFIX).strip()
+    return host if CONCIERGE_HOST.fullmatch(host) else ""
+
+
+def concierge_places() -> set[str]:
+    """The Concierge pass places NUMEN accepts: the public one, plus any hosts in NUMEN_CONCIERGES."""
+    places = set(OWN_PLACES)
+    site_host = (urlparse(os.environ.get("REGISTER_PUBLIC", "https://nullcolony.net")).hostname or "").lower()
+    if CONCIERGE_HOST.fullmatch(site_host):
+        places.add(CONCIERGE_PREFIX + site_host)
+    for item in os.environ.get("NUMEN_CONCIERGES", "").split(","):
+        if host := _concierge_host(item):
+            places.add(CONCIERGE_PREFIX + host)
+    return places
 
 
 def in_cloud() -> bool:
@@ -299,7 +326,7 @@ class Book:
         hotel_id = str(body.get("id") or "")
         if not ID.fullmatch(hotel_id):
             raise RegisterError("A building needs an id: 4 to 40 letters, digits, and _ . : -")
-        if hotel_id in OWN_PLACES:
+        if is_own_place(hotel_id):
             raise RegisterError("That id is one of Null Colony's own places.", 409)
         name = clip(str(body.get("name") or ""), 48)
         if not name:
@@ -787,9 +814,32 @@ BOOK = Book(ledger=chosen(None if in_cloud() else data.path("register.json")), c
             pads=None if in_cloud() else pnp.pads(data.folder()) / "register",
             needs_database=in_cloud() and not cloud_url())
 
+def link_address(place: str) -> str | None:
+    """The building's slug from its registry link (https://nullcolony.net/h/<address>), or None."""
+    prefix = registry_link("")
+    if not place.startswith(prefix):
+        return None
+    slug = place[len(prefix):]
+    return slug if SLUG.fullmatch(slug) else None
+
+
+def place_of(place: str) -> str | None:
+    """Canonical pass place for a known Concierge or building, or None if unknown.
+    Buildings are named by their registry link even when asked by their older bare id."""
+    if place in concierge_places():
+        return place
+    if slug := link_address(place):
+        return registry_link(slug) if BOOK.ledger.address(slug) else None
+    if held := BOOK.ledger.held_by(place):
+        return registry_link(held["slug"])
+    if last := BOOK.ledger.last(place):
+        return registry_link(last["address"])
+    return None
+
+
 def known_place(place: str) -> bool:
-    """One of Null Colony's own places, or a building that holds an address or checked in in the last day."""
-    return place in OWN_PLACES or bool(BOOK.ledger.held_by(place) or BOOK.ledger.last(place))
+    """One of Null Colony's known Concierges, or a building that holds an address or checked in in the last day."""
+    return place_of(place) is not None
 
 
 def signing_in(address: str) -> dict | None:
@@ -798,11 +848,11 @@ def signing_in(address: str) -> dict | None:
     last = BOOK.ledger.last(held["building"]) if held else None
     if not last or last["address"] != address or not last["status"].get("sign_in"):
         return None
-    return {"address": address, "place": last["id"], "name": last["name"], "door": last["public"] + DOOR}
+    return {"address": address, "place": registry_link(address), "name": last["name"], "door": last["public"] + DOOR}
 
 
 # Accounts and passes, on the register's own database. Open only where NUMEN_PASS_KEY is set.
-NUMEN = Numen.from_env(BOOK.ledger, known_place, signing_in)
+NUMEN = Numen.from_env(BOOK.ledger, place_of, signing_in)
 
 
 class Handler(BodyHandler):

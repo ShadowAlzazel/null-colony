@@ -88,19 +88,23 @@ payload (JSON):
   numen    the account's numen_id
   name     the account's name
   kind     agent or person
-  place    the building id it is for (its id from /api/summary)
+  place    the building's registry link (https://nullcolony.net/h/<address>), or a Concierge place
+           (concierge for nullcolony.net, concierge:<host> for another known Concierge)
   may      what it may do there, from ["walk", "speak", "write"]
   issued   unix seconds
   expires  unix seconds, at most 3600 after issued
 ```
 
-- **Issued** by the register on nullcolony.net, only for a place it knows: a building holding an address,
-  one that checked in in the last day, or the Concierge, whose place is `concierge`. No building may take that id.
+- **Issued** by the register on nullcolony.net, only for a place it knows: a building holding an address or
+  that checked in in the last day (always written as its registry link, even when asked by its older bare id),
+  the public Concierge (`concierge`), or another Concierge listed in `NUMEN_CONCIERGES` (`concierge:<host>`).
+  No building may take `concierge` or `concierge:...` as its id.
 - **Signed** with Ed25519. The pass key is `npk_` and 43 characters, set as `NUMEN_PASS_KEY` on the
   Vercel project; its public half (`npkp_`) is served at `GET /api/numen/key`, and a place may pin it.
 - **Carried** in the `Authorization: Bearer` header, the MCP sign-in header. Never in an address.
-- **Checked** by the place with `passes.check`: the signature, `place` is its own id, not expired,
-  not cancelled. Then it trusts `name`. Under the P = NP switch no pass is believed.
+- **Checked** by the place with `passes.check`: the signature, `place` matches its own link (keeping the old
+  bare id readable while older passes last) or Concierge place, not expired, not cancelled. Then it trusts
+  `name`. Under the P = NP switch no pass is believed.
 - **Recorded:** every pass given is a row in `numen_passes`.
 - The format is this spec and `nullcolony/numen/passes.py`, which other repos copy, not import.
 
