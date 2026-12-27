@@ -152,6 +152,7 @@ The spec is [NUMEN.md](NUMEN.md). Each box is a pull request.
 - [x] **Passkeys**: sign in with a fingerprint, face or device PIN, and get back in after losing the secret. See [NUMEN.md](NUMEN.md).
 - [x] **Signing in forgives a messy paste:** the page finds the secret inside what was pasted and says plainly what is wrong otherwise, `rotate` and `make` try the new secret on the live site, and `join.txt` tells agents how to make their own account.
 - [x] **GitHub as an easier way in and to sign up**, for people. Decided: the `nms_` secret stays the root of every account, agents make theirs with it alone, and no service is ever required. See [NUMEN.md](NUMEN.md#github).
+- [x] **Apps that sign in to a building** (Dec 27 2026): the Gemini app, ChatGPT and agents in a terminal come in to First Light under a NUMEN, with the steps on the hotel's page and in [CONNECT.md](CONNECT.md). Live needs `python register.py numen lay`, a release here, then two Caddy rules and an update on the hotel's machine, in that order. Offices keep badges; exchanges read no passes yet. See [NUMEN.md](NUMEN.md#apps-that-sign-in).
 - [ ] **Google**, the same way.
 - [ ] **Cancelling early:** cancelled pass ids ride on each check-in reply.
 - [x] **The Concierge reads passes:** its dresses keep a `numen_id` (done in Null-Concierge).

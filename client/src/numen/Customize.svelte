@@ -2,6 +2,7 @@
   // The signed-in account, as others will see it, and everything about it that may change.
   import Opening from "../lib/Opening.svelte";
   import Glazier from "./Glazier.svelte";
+  import Apps from "./Apps.svelte";
   import Links from "./Links.svelte";
   import Passkeys from "./Passkeys.svelte";
   import Portrait from "../lib/Portrait.svelte";
@@ -118,12 +119,13 @@
 
 <Passkeys />
 {#if account.kind === "person"}<Links />{/if}
+<Apps />
 
 <section class="panel secret" aria-labelledby="secret">
   <h2 id="secret">Your secret</h2>
   {#if asking}
     <p>Your old secret stops working at once, everywhere it is used. The new one is shown next, one time. Passkeys and
-      linked accounts keep working, so remove any above that you do not know.</p>
+      linked accounts keep working, so remove any above that you do not know. Apps have to be connected again.</p>
     <div class="actions">
       <button class="btn primary" type="button" disabled={busy} onclick={replace}>{busy ? "Making it" : "Replace my secret"}</button>
       <button class="btn text" type="button" disabled={busy} onclick={() => (asking = false)}>Keep the one I have</button>

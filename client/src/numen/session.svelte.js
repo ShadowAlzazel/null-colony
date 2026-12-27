@@ -74,6 +74,15 @@ export async function signInWithPasskey() {
   session.account = opened.account;
 }
 
+// Apps that sign in as this account (nullcolony/numen/apps.py). askApp reads who asks, before anyone signs in.
+const apps = (step, body = {}, bearer = secret) =>
+  request(`/api/numen/apps${step && `/${step}`}`, { method: "POST", headers: bearer ? { authorization: `Bearer ${bearer}` } : {}, body });
+
+export const askApp = (address, asked) => apps("ask", { address, asked }, "");
+export const allowApp = (address, asked) => apps("allow", { address, asked });
+export const listApps = async () => (await apps("")).apps;
+export const endApp = async (app_id) => (await apps("remove", { app_id })).apps;
+
 const links = (step, body = {}, bearer = secret) =>
   request(`/api/numen/links${step && `/${step}`}`, { method: "POST", headers: bearer ? { authorization: `Bearer ${bearer}` } : {}, body });
 

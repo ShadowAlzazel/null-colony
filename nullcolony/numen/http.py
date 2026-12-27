@@ -10,6 +10,9 @@
     POST /api/numen/passkeys/ask-sign-in, .../sign-in    a session for a passkey's proof
     GET  /api/numen/links     which outside services may be used here
     POST /api/numen/links     yours; .../ask then .../back go through one, and .../remove unlinks it
+    POST /api/numen/apps      the apps let in as you; .../remove ends one, .../ask and .../allow let one in
+
+    /h/<address>/oauth        a building's sign-in for apps, and /register and /token under it (apps.py)
 
 Where a secret is asked for, a session (ncs1...) from a passkey or a linked service does as well.
 
@@ -20,13 +23,15 @@ the database: setting the key is the owner's switch, after the tables are laid.
 from __future__ import annotations
 
 import os
+import secrets
 import sqlite3
 import threading
 import time
 from collections import deque
 from urllib.parse import unquote
 
-from nullcolony.numen import account as accounts, links, passes, passkeys, store
+from nullcolony import pnp
+from nullcolony.numen import account as accounts, apps, links, passes, passkeys, store
 from nullcolony.register.ledger import TursoError
 
 NEW_PER_HOUR = 3  # from one place
@@ -45,7 +50,7 @@ class NumenError(Exception):
 
 class Numen:
     def __init__(self, runner, key: str | None, known_place, site: str = passkeys.SITE,
-                 ways: dict | None = None, fetch=links._asked):
+                 ways: dict | None = None, fetch=links._asked, building=lambda _address: None):
         self.runner = runner
         self.key = (key or "").strip() or None
         self.public = passes.public_of(self.key) if self.key else None
@@ -53,13 +58,15 @@ class Numen:
         self.site = site.rstrip("/")
         self.ways = ways or {}
         self.fetch = fetch
+        # building(address) -> {address, place, name, door}, for a building whose door takes sign-ins
+        self.building = building
         self._new: dict[str, deque] = {}
         self._lock = threading.Lock()
 
     @classmethod
-    def from_env(cls, runner, known_place) -> "Numen":
+    def from_env(cls, runner, known_place, building=lambda _address: None) -> "Numen":
         return cls(runner, os.environ.get("NUMEN_PASS_KEY"), known_place,
-                   os.environ.get("NUMEN_SITE") or passkeys.SITE, links.open_ways(os.environ))
+                   os.environ.get("NUMEN_SITE") or passkeys.SITE, links.open_ways(os.environ), building=building)
 
     def answer(self, method: str, parts: list[str], body: dict, bearer: str = "", source: str = "") -> tuple[int, dict]:
         try:
@@ -85,10 +92,12 @@ class Numen:
                 return 200, self.passkeys(parts[1] if len(parts) == 2 else "", body, bearer)
             if method == "POST" and parts[:1] == ["links"] and len(parts) <= 2:
                 return 200, self.links(parts[1] if len(parts) == 2 else "", body, bearer)
+            if method == "POST" and parts[:1] == ["apps"] and len(parts) <= 2:
+                return 200, self.apps(parts[1] if len(parts) == 2 else "", body, bearer)
             if method == "POST" and parts == ["pass"]:
                 return 200, self.give_pass(body, bearer)
             raise NumenError("Not found", 404)
-        except (accounts.AccountError, passkeys.PasskeyError, links.LinkError) as exc:
+        except (accounts.AccountError, passkeys.PasskeyError, links.LinkError, apps.Refused) as exc:
             return 400, {"error": str(exc)}
         except NumenError as exc:
             return exc.status, {"error": str(exc)}
@@ -230,6 +239,103 @@ class Numen:
         store.spend(self.runner, used)
         store.use_passkey(self.runner, held["passkey"], count)
         return {"account": self._shown(wearer), "session": passkeys.session(self.key, wearer)}
+
+    # Apps that sign in. Each building is an issuer of its own, so an app that never says which address its
+    # token is for still gets one for the right building.
+
+    def _building(self, address: str) -> dict:
+        found = self.building(address)
+        if not found or pnp.on():
+            raise NumenError("No building there takes apps that sign in now.", 404)
+        return found
+
+    def _issuer(self, address: str) -> str:
+        return f"{self.site}/h/{address}"
+
+    def apps(self, step: str, body: dict, bearer: str) -> dict:
+        if step in ("ask", "allow"):
+            there = self._building(str(body.get("address") or ""))
+            given = body.get("asked") if isinstance(body.get("asked"), dict) else {}
+            asked = {str(key): str(value) for key, value in given.items()}
+            app = apps.check_ask(asked, there["door"])
+            issuer = self._issuer(there["address"])
+            if step == "ask":
+                return {"app": app, "building": there["name"], "no": apps.way_back(asked, issuer, error="access_denied")}
+            return {"to": apps.way_back(asked, issuer, code=self._let_in(self._wearer(bearer), app, there, asked))}
+        wearer = self._wearer(bearer)
+        if step == "remove":
+            store.end_app(self.runner, wearer["numen_id"], str(body.get("app_id") or ""))
+        elif step:
+            raise NumenError("Not found", 404)
+        # A new secret ends every app let in before it, as it ends every session.
+        return {"apps": [{key: one[key] for key in ("app_id", "app", "address", "made_at", "used_at")}
+                         for one in store.apps_of(self.runner, wearer["numen_id"]) if one["tag"] == passkeys._tag(wearer)]}
+
+    def _let_in(self, wearer: dict, app: str, there: dict, asked: dict) -> str:
+        now, code = time.time(), apps.new_token(apps.CODE)
+        row = {"app_id": "a_" + secrets.token_hex(6), "numen_id": wearer["numen_id"], "tag": passkeys._tag(wearer), "app": app,
+               "address": there["address"], "place": there["place"], "made_at": now}
+        store.add_app(self.runner, row, {
+            "token_hash": apps.hashed(code), "app_id": row["app_id"], "kind": "code", "client_hash": apps.hashed(asked["client_id"]),
+            "returns_to": asked["redirect_uri"], "challenge": asked["code_challenge"], "expires": now + apps.CODE_LASTS})
+        return code
+
+    def oauth(self, step: str, address: str, given: dict) -> tuple[int, dict]:
+        """What an app itself calls, in OAuth's own shapes. given is what it sent."""
+        try:
+            if not self.key:
+                raise NumenError("NUMEN is not open here yet.", 503)
+            if step == "token":
+                return 200, self._trade(address, given)
+            there = self._building(address)
+            if step == "register":
+                client, addresses = apps.register(given.get("redirect_uris"))
+                named = {"client_name": given["client_name"]} if isinstance(given.get("client_name"), str) else {}
+                return 201, {"client_id": client, "redirect_uris": addresses, "token_endpoint_auth_method": "none",
+                             "grant_types": ["authorization_code", "refresh_token"], "response_types": ["code"],
+                             "scope": apps.SCOPE, **named}
+            if step == "":
+                return 200, apps.about(self._issuer(there["address"]), f"{self.site}/numen/allow/{there['address']}")
+            raise NumenError("Not found", 404)
+        except apps.Refused as exc:
+            return 400, {"error": exc.code, "error_description": str(exc)}
+        except NumenError as exc:
+            return exc.status, {"error": "temporarily_unavailable" if exc.status == 503 else "invalid_request", "error_description": str(exc)}
+        except (accounts.AccountError, sqlite3.Error, TursoError):
+            return 503, {"error": "temporarily_unavailable", "error_description": "NUMEN's database did not answer. Are its tables laid?"}
+
+    def _trade(self, address: str, asked: dict) -> dict:
+        """A pass for a code or a refresh token. One that is stolen and used again ends the app's way in."""
+        if pnp.on():
+            raise apps.Refused("invalid_grant", pnp.SAID + " No pass is believed.")
+        kinds = {"authorization_code": ("code", "code"), "refresh_token": ("refresh", "refresh_token")}
+        if asked.get("grant_type") not in kinds:
+            raise apps.Refused("unsupported_grant_type", "Send grant_type authorization_code or refresh_token.")
+        kind, field = kinds[asked["grant_type"]]
+        # A building that is resting says nothing of its door, and its apps keep their way in all the same.
+        if there := self.building(address):
+            apps.check_door(asked, there["door"])
+        now = time.time()
+        held = store.app_token(self.runner, apps.hashed(asked.get(field, "")), kind)
+        if why := apps.why_cannot_trade(held, asked, now):
+            raise apps.Refused("invalid_grant", why)
+        app = store.app(self.runner, held["app_id"])
+        wearer = store.by_id(self.runner, app["numen_id"])
+        if app["address"] != address:
+            raise apps.Refused("invalid_grant", "That code or token is for another building.")
+        if app["ended_at"] is not None or wearer["retired_at"] is not None or app["tag"] != passkeys._tag(wearer):
+            raise apps.Refused("invalid_grant", "This app's way in was ended. Connect it again.")
+        before = store.spend_app_token(self.runner, held["token_hash"], now)
+        if before is not None and apps.used_too_late(held, before, now):
+            store.end_app(self.runner, wearer["numen_id"], app["app_id"])
+            raise apps.Refused("invalid_grant", "That was used before, so this app's way in is ended. Connect it again.")
+        refresh = apps.new_token(apps.REFRESH)
+        store.add_app_token(self.runner, {"token_hash": apps.hashed(refresh), "app_id": app["app_id"], "kind": "refresh",
+                                          "client_hash": held["client_hash"], "expires": now + apps.REFRESH_LASTS}, now)
+        token, payload = passes.make(self.key, wearer, app["place"], now=now)
+        store.record_pass(self.runner, payload)
+        return {"access_token": token, "token_type": "Bearer", "expires_in": payload["expires"] - payload["issued"],
+                "refresh_token": refresh, "scope": apps.SCOPE}
 
     def give_pass(self, body: dict, bearer: str) -> dict:
         wearer = self._wearer(bearer)

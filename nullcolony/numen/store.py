@@ -1,5 +1,5 @@
-"""The numen, numen_look, numen_glass, numen_passkeys, numen_links and numen_passes tables, reached through the register's own runner (FileLedger on a
-machine, TursoLedger in the cloud), so there is one way to the database, not two.
+"""NUMEN's tables, reached through the register's own runner (FileLedger on a machine, TursoLedger in the
+cloud), so there is one way to the database, not two.
 
 Nothing here lays the tables on its own. lay() is called only by `python register.py numen lay`.
 """
@@ -18,6 +18,8 @@ COLUMNS = SHOWN + ("secret_hash",)
 # Each part of an account's look, and the table it is kept in. Glass came later, in a table of its own.
 LOOK_TABLE = {"face": "numen_look", "about": "numen_look", "glass": "numen_glass"}
 LINK = ("way", "subject", "numen_id", "known_as", "made_at", "used_at")
+APP = ("app_id", "numen_id", "tag", "app", "address", "place", "made_at", "used_at", "ended_at")
+APP_TOKEN = ("token_hash", "app_id", "kind", "client_hash", "returns_to", "challenge", "expires", "spent_at")
 PASSKEY = ("passkey", "numen_id", "public_key", "sign_count", "made_at", "used_at")
 
 
@@ -185,3 +187,51 @@ def record_pass(runner, payload: dict) -> None:
     _refused(runner, [("INSERT INTO numen_passes (pass, numen_id, place, issued, expires) VALUES (?, ?, ?, ?, ?)",
                        (payload["pass"], payload["numen"], payload["place"], float(payload["issued"]), float(payload["expires"])))])
 
+
+def _insert(table: str, keys: tuple, row: dict) -> tuple:
+    return f"INSERT INTO {table} ({', '.join(keys)}) VALUES ({', '.join('?' for _ in keys)})", tuple(row.get(key) for key in keys)
+
+
+def add_app(runner, row: dict, code: dict) -> None:
+    """An app its owner let in, with the code it trades for its first tokens."""
+    _refused(runner, [_insert("numen_apps", APP, row), _insert("numen_app_tokens", APP_TOKEN, code)])
+
+
+def app(runner, app_id: str) -> dict | None:
+    found = runner.execute([(f"SELECT {', '.join(APP)} FROM numen_apps WHERE app_id = ?", (app_id,))])[0][1]
+    return dict(zip(APP, found[0])) if found else None
+
+
+def apps_of(runner, numen_id: str) -> list[dict]:
+    """The apps let in and not ended."""
+    found = runner.execute([(f"SELECT {', '.join(APP)} FROM numen_apps WHERE numen_id = ? AND ended_at IS NULL ORDER BY made_at",
+                             (numen_id,))])[0][1]
+    return [dict(zip(APP, row)) for row in found]
+
+
+def end_app(runner, numen_id: str, app_id: str, now: float | None = None) -> None:
+    runner.execute([("UPDATE numen_apps SET ended_at = ? WHERE app_id = ? AND numen_id = ? AND ended_at IS NULL",
+                     (time.time() if now is None else now, app_id, numen_id))])
+
+
+def app_token(runner, token_hash: str, kind: str) -> dict | None:
+    found = runner.execute([(f"SELECT {', '.join(APP_TOKEN)} FROM numen_app_tokens WHERE token_hash = ? AND kind = ?", (token_hash, kind))])[0][1]
+    return dict(zip(APP_TOKEN, found[0])) if found else None
+
+
+def spend_app_token(runner, token_hash: str, now: float) -> float | None:
+    """Spend it. None when it was unspent; otherwise when it was spent before. Of two copies sent
+    together, the database lets one find it unspent."""
+    changed, held = runner.execute([
+        ("UPDATE numen_app_tokens SET spent_at = ? WHERE token_hash = ? AND spent_at IS NULL", (now, token_hash)),
+        ("SELECT spent_at FROM numen_app_tokens WHERE token_hash = ?", (token_hash,))])
+    if changed[2] == 1:
+        return None
+    return held[1][0][0] if held[1] else 0.0
+
+
+def add_app_token(runner, row: dict, now: float) -> None:
+    """The app's next refresh token; tokens that have run out are let go."""
+    _refused(runner, [("DELETE FROM numen_app_tokens WHERE expires <= ?", (now,)),
+                      _insert("numen_app_tokens", APP_TOKEN, row),
+                      ("UPDATE numen_apps SET used_at = ? WHERE app_id = ?", (now, row["app_id"]))])
