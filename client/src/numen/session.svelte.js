@@ -17,9 +17,15 @@ async function self(bearer, changes = {}) {
 }
 
 // A paste often brings the words around the secret along, so it is looked for inside what was given.
-export async function signIn(given) {
+function secretIn(given) {
   const clean = given.match(/nms_[\w-]{43}/)?.[0] ?? given.trim();
-  if (!clean.startsWith("nms_")) throw new Error("That is not a NUMEN secret. Yours starts with nms_ and has 47 characters.");
+  if (!clean.startsWith("nms_") && clean.includes("ncc_")) throw new Error("That is a key to the Concierge (ncc_...). This needs the NUMEN secret, which starts with nms_ and has 47 characters.");
+  if (!clean.startsWith("nms_")) throw new Error("That is not a NUMEN secret. One starts with nms_ and has 47 characters.");
+  return clean;
+}
+
+export async function signIn(given) {
+  const clean = secretIn(given);
   session.account = await self(clean);
   secret = clean;
 }
@@ -43,10 +49,10 @@ export async function renew() {
 export const kept = () => (session.fresh = "");
 
 // A pass for one place, so that place never sees the secret.
-export async function passFor(place) {
+export async function passFor(place, bearer = secret) {
   const { pass } = await request("/api/numen/pass", {
     method: "POST",
-    headers: { authorization: `Bearer ${secret}` },
+    headers: { authorization: `Bearer ${bearer}` },
     body: { place },
   });
   return pass;
@@ -83,12 +89,17 @@ export const allowApp = (address, asked) => apps("allow", { address, asked });
 export const listApps = async () => (await apps("")).apps;
 export const endApp = async (app_id) => (await apps("remove", { app_id })).apps;
 
-// The agents at the Concierge, which answers its owner alone. Each question takes a pass of its own; end is a key's number.
-export async function agentsAtConcierge(end) {
+// The agents at the Concierge, which answers its owner alone. Each question takes a pass of its own.
+async function atConcierge(more) {
   const proof = await passFor("concierge");
-  const body = end === undefined ? { proof } : { proof, end };
-  return (await request("/concierge/desk/api/connected", { method: "POST", body })).agents;
+  return (await request("/concierge/desk/api/connected", { method: "POST", body: { proof, ...more } })).agents;
 }
+
+export const listAgents = () => atConcierge({});
+export const endKey = (key) => atConcierge({ end: key });
+
+// The agent's secret goes to Null Colony alone, for a pass. The Concierge is shown the pass.
+export const linkNumen = async (agent, given) => atConcierge({ link: agent, numen: await passFor("concierge", secretIn(given)) });
 
 const links = (step, body = {}, bearer = secret) =>
   request(`/api/numen/links${step && `/${step}`}`, { method: "POST", headers: bearer ? { authorization: `Bearer ${bearer}` } : {}, body });
