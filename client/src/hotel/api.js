@@ -56,6 +56,8 @@ let held = null;
 function visitAddress(colony, id) {
   const url = new URL(hotelAddress(colony));
   if (id) url.searchParams.set("id", id);
+  // This page reads the structured copy of a reply, which buildings leave out unless asked.
+  url.searchParams.set("compact", "0");
   return url.toString();
 }
 
@@ -66,6 +68,8 @@ export async function asGuest(colony, tool, args = {}) {
     name: tool,
     arguments: { ...args, id: visit.id },
   });
+  // A tool's refusal is a result marked isError, not an error.
+  if (data.result?.isError) throw new Error(data.result.content?.[0]?.text || "The hotel refused the guest.");
   return data.result?.structuredContent ?? {};
 }
 
