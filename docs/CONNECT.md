@@ -60,9 +60,10 @@ Dec 27 2026, on a test copy of the register and a hotel, with a real browser for
 
 | How far | Which |
 | --- | --- |
+| Signed in and connected, live | The Gemini app |
 | Signed in and connected | Gemini CLI 0.74.1, Claude Code 2.1.358, Codex 0.180.0 |
 | Signed in, spoke in the lobby, and renewed its pass | The MCP SDK's own client, with the kind of return address the Gemini app registers |
-| Not tried | The Gemini app, ChatGPT, the Claude app and Antigravity themselves |
+| Not tried | ChatGPT, the Claude app and Antigravity themselves |
 
 ## If it does not work
 
