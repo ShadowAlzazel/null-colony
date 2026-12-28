@@ -11,22 +11,38 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import secrets
 import time
 from urllib.parse import urlparse
 
 from nullcolony import pnp
 
-CLIENT, MOMENT, SIGN = "X-Colony-Client", "X-Colony-Time", "X-Colony-Sign"
+CLIENT, MOMENT, SIGN, NONCE = "X-Colony-Client", "X-Colony-Time", "X-Colony-Sign", "X-Colony-Nonce"
 
 
-def sign(secret: str, client: str, moment: int, method: str, path: str) -> str:
-    message = f"{client}\n{moment}\n{method.upper()}\n{urlparse(path).path}".encode("utf-8")
-    return hmac.new(secret.encode("utf-8"), message, hashlib.sha256).hexdigest()
+def sign(
+    secret: str,
+    client: str,
+    moment: int,
+    method: str,
+    path: str,
+    body: bytes = b"",
+    nonce: str = "",
+) -> str:
+    body_hash = hashlib.sha256(body).hexdigest()
+    message = f"{client}\n{moment}\n{nonce}\n{method.upper()}\n{urlparse(path).path}\n{body_hash}".encode("utf-8")
+    return "v2." + hmac.new(secret.encode("utf-8"), message, hashlib.sha256).hexdigest()
 
 
-def headers(secret: str | None, client: str, method: str, path: str) -> dict:
+def headers(secret: str | None, client: str, method: str, path: str, body: bytes = b"") -> dict:
     # Under the P = NP switch an HMAC can be forged by anyone who has seen a few: none is sent.
     if not secret or not client or pnp.on():
         return {}
     moment = int(time.time())
-    return {CLIENT: client, MOMENT: str(moment), SIGN: sign(secret, client, moment, method, path)}
+    nonce = secrets.token_urlsafe(16)
+    return {
+        CLIENT: client,
+        MOMENT: str(moment),
+        NONCE: nonce,
+        SIGN: sign(secret, client, moment, method, path, body, nonce),
+    }

@@ -52,11 +52,73 @@ SLUG = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?")
 NEW_PER_HOUR = 6
 # Places a pass can be for that are not buildings, so they never check in. No building may use such an id.
 OWN_PLACES = ("concierge",)
+CONCIERGE_PREFIX = "concierge:"
+CONCIERGE_HOST = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*")
+
+
+def is_own_place(place: str) -> bool:
+    return place in OWN_PLACES or place.startswith(CONCIERGE_PREFIX)
+
+
+def _concierge_host(item: str) -> str:
+    raw = item.strip().lower()
+    if raw.startswith(("http://", "https://")):
+        host = (urlparse(raw).hostname or "").lower()
+    else:
+        host = raw.removeprefix(CONCIERGE_PREFIX).strip()
+    return host if CONCIERGE_HOST.fullmatch(host) else ""
+
+
+def concierge_places() -> set[str]:
+    """The Concierge pass places NUMEN accepts: the public one, plus any hosts in NUMEN_CONCIERGES."""
+    places = set(OWN_PLACES)
+    site_host = (urlparse(os.environ.get("REGISTER_PUBLIC", "https://nullcolony.net")).hostname or "").lower()
+    if CONCIERGE_HOST.fullmatch(site_host):
+        places.add(CONCIERGE_PREFIX + site_host)
+    for item in os.environ.get("NUMEN_CONCIERGES", "").split(","):
+        if host := _concierge_host(item):
+            places.add(CONCIERGE_PREFIX + host)
+    return places
 
 
 def in_cloud() -> bool:
     """Running on Vercel, or told to behave as if: nothing is ever on this machine."""
     return os.environ.get("NULLCOLONY_CLOUD") == "1" or os.environ.get("VERCEL") == "1"
+
+
+def _proxy_trusted(peer: str) -> bool:
+    if os.environ.get("VERCEL") == "1" or in_cloud():
+        return True
+    raw = os.environ.get("REGISTER_TRUST_PROXY", "").strip()
+    if not raw:
+        return False
+    try:
+        addr = ipaddress.ip_address(peer)
+        if getattr(addr, "ipv4_mapped", None):
+            addr = addr.ipv4_mapped
+    except ValueError:
+        return False
+    for entry in (item.strip() for item in raw.split(",") if item.strip()):
+        if entry == "loopback" and addr.is_loopback:
+            return True
+        try:
+            if "/" in entry and addr in ipaddress.ip_network(entry, strict=False):
+                return True
+            if addr == ipaddress.ip_address(entry):
+                return True
+        except ValueError:
+            continue
+    return False
+
+
+def client_source(headers, client_address: tuple) -> str:
+    """Read X-Forwarded-For only on Vercel or when REGISTER_TRUST_PROXY names the proxy; else peer IP."""
+    peer = client_address[0] if client_address else ""
+    if _proxy_trusted(peer):
+        forwarded = (headers.get("X-Forwarded-For") or "").split(",")[0].strip()
+        if forwarded:
+            return forwarded
+    return peer
 
 
 def seconds(name: str, default: int) -> int:
@@ -299,7 +361,7 @@ class Book:
         hotel_id = str(body.get("id") or "")
         if not ID.fullmatch(hotel_id):
             raise RegisterError("A building needs an id: 4 to 40 letters, digits, and _ . : -")
-        if hotel_id in OWN_PLACES:
+        if is_own_place(hotel_id):
             raise RegisterError("That id is one of Null Colony's own places.", 409)
         name = clip(str(body.get("name") or ""), 48)
         if not name:
@@ -326,6 +388,9 @@ class Book:
                 entry["address"], _issued = self._assign(entry, True, "", address, source)
             else:
                 entry["address"] = address
+                last = self.ledger.last(entry["id"])
+                if last:
+                    entry["status"] = last["status"]
             issued = None
         else:
             entry["address"], issued = self._assign(entry, local, claim, wanted, source)
@@ -787,9 +852,32 @@ BOOK = Book(ledger=chosen(None if in_cloud() else data.path("register.json")), c
             pads=None if in_cloud() else pnp.pads(data.folder()) / "register",
             needs_database=in_cloud() and not cloud_url())
 
+def link_address(place: str) -> str | None:
+    """The building's slug from its registry link (https://nullcolony.net/h/<address>), or None."""
+    prefix = registry_link("")
+    if not place.startswith(prefix):
+        return None
+    slug = place[len(prefix):]
+    return slug if SLUG.fullmatch(slug) else None
+
+
+def place_of(place: str) -> str | None:
+    """Canonical pass place for a known Concierge or building, or None if unknown.
+    Buildings are named by their registry link even when asked by their older bare id."""
+    if place in concierge_places():
+        return place
+    if slug := link_address(place):
+        return registry_link(slug) if BOOK.ledger.address(slug) else None
+    if held := BOOK.ledger.held_by(place):
+        return registry_link(held["slug"])
+    if last := BOOK.ledger.last(place):
+        return registry_link(last["address"])
+    return None
+
+
 def known_place(place: str) -> bool:
-    """One of Null Colony's own places, or a building that holds an address or checked in in the last day."""
-    return place in OWN_PLACES or bool(BOOK.ledger.held_by(place) or BOOK.ledger.last(place))
+    """One of Null Colony's known Concierges, or a building that holds an address or checked in in the last day."""
+    return place_of(place) is not None
 
 
 def signing_in(address: str) -> dict | None:
@@ -798,11 +886,11 @@ def signing_in(address: str) -> dict | None:
     last = BOOK.ledger.last(held["building"]) if held else None
     if not last or last["address"] != address or not last["status"].get("sign_in"):
         return None
-    return {"address": address, "place": last["id"], "name": last["name"], "door": last["public"] + DOOR}
+    return {"address": address, "place": registry_link(address), "name": last["name"], "door": last["public"] + DOOR}
 
 
 # Accounts and passes, on the register's own database. Open only where NUMEN_PASS_KEY is set.
-NUMEN = Numen.from_env(BOOK.ledger, known_place, signing_in)
+NUMEN = Numen.from_env(BOOK.ledger, place_of, signing_in)
 
 
 class Handler(BodyHandler):
@@ -911,7 +999,7 @@ class Handler(BodyHandler):
             return
         try:
             body = json.loads((self.raw_body() or b"{}").decode("utf-8"))
-            source = (self.headers.get("X-Forwarded-For") or "").split(",")[0].strip() or self.client_address[0]
+            source = client_source(self.headers, self.client_address)
             self._json(200, BOOK.ping(body, local=self._here(), source=source))
         except RegisterError as exc:
             self._json(exc.status, {"error": str(exc)})
@@ -930,12 +1018,15 @@ class Handler(BodyHandler):
         try:
             body = json.loads((self.raw_body() or b"{}").decode("utf-8")) if method == "POST" else {}
         except json.JSONDecodeError:
-            self._json(400, {"error": "The body was not JSON."})
+            self._json(400, {"error": "The body was not JSON."}, secret=True)
             return
         bearer = (self.headers.get("Authorization") or "").removeprefix("Bearer ").strip()
-        source = (self.headers.get("X-Forwarded-For") or "").split(",")[0].strip() or self.client_address[0]
-        status, payload = NUMEN.answer(method, parts, body if isinstance(body, dict) else {}, bearer, source)
-        self._json(status, payload)
+        source = client_source(self.headers, self.client_address)
+        query = dict(parse_qsl(self._where()[1], keep_blank_values=True))
+        status, payload = NUMEN.answer(
+            method, parts, body if isinstance(body, dict) else {}, bearer, source, query, local=self._here()
+        )
+        self._json(status, payload, secret=True)
 
     def _oauth(self, address: str, step: str) -> None:
         """An app signing in: it registers in JSON and asks for tokens with a form."""
@@ -945,11 +1036,12 @@ class Handler(BodyHandler):
         except (ValueError, RecursionError):
             given = None
         if not isinstance(given, dict):
-            self._json(400, {"error": "invalid_request", "error_description": "Register with a JSON object; ask for tokens with a form."})
+            self._json(400, {"error": "invalid_request", "error_description": "Register with a JSON object; ask for tokens with a form."}, secret=True)
             return
         if step == "token":
             given.setdefault("client_id", name_in_basic(self.headers.get("Authorization") or ""))
-        self._json(*NUMEN.oauth(step, address, given))
+        status, payload = NUMEN.oauth(step, address, given)
+        self._json(status, payload, secret=True)
 
     def _here(self) -> bool:
         """Made on this machine, not passed on by Caddy or anything else. Never, in the cloud: there the
@@ -1001,12 +1093,10 @@ class Handler(BodyHandler):
             value = self.headers.get(key)
             if value:
                 request.add_header(key, value)
-        # Who connected: Vercel or Caddy says so in X-Forwarded-For. Passed on, and signed with the
-        # building's relay secret, so the building can believe it even through another proxy.
-        forwarded = self.headers.get("X-Forwarded-For") or self.client_address[0]
-        request.add_header("X-Forwarded-For", forwarded)
-        client = forwarded.split(",")[0].strip()
-        for key, value in relay.headers(BOOK.relay_for(found["address"]), client, method, path).items():
+        # Who connected: trust X-Forwarded-For only on Vercel or from a configured proxy.
+        client = client_source(self.headers, self.client_address)
+        request.add_header("X-Forwarded-For", client)
+        for key, value in relay.headers(BOOK.relay_for(found["address"]), client, method, path, payload or b"").items():
             request.add_header(key, value)
         try:
             with urllib.request.urlopen(request, timeout=20) as response:
@@ -1094,9 +1184,10 @@ class Handler(BodyHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def _json(self, status: int, payload, shared: int = 0) -> None:
+    def _json(self, status: int, payload, shared: int = 0, secret: bool = False) -> None:
         body = json.dumps(payload).encode("utf-8")
-        self._send(status, body, "application/json; charset=utf-8", shared=shared, secret="access_token" in payload)
+        has_secret = secret or (isinstance(payload, dict) and "access_token" in payload)
+        self._send(status, body, "application/json; charset=utf-8", shared=shared, secret=has_secret)
 
     def _send(self, status: int, body: bytes, content_type: str, session: str | None = None, shared: int = 0,
               secret: bool = False) -> None:

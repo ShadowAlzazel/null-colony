@@ -69,7 +69,7 @@ def make(key: str, account: dict, place: str, may=VERBS, now: float | None = Non
     now = int(time.time() if now is None else now)
     payload = {
         "v": 1,
-        "pass": "p_" + secrets.token_hex(6),
+        "pass": "p_" + secrets.token_hex(16),
         "numen": account["numen_id"],
         "name": account["name"],
         "kind": account["kind"],
@@ -83,7 +83,7 @@ def make(key: str, account: dict, place: str, may=VERBS, now: float | None = Non
     return f"{head}.{_b64(signature)}", payload
 
 
-def check(token: str, public: str, place: str, now: float | None = None, cancelled=()) -> dict:
+def check(token: str, public: str, place: str | tuple[str, ...] | list[str] | set[str], now: float | None = None, cancelled=()) -> dict:
     """The pass's payload, if it is good here and now. Otherwise PassError says why."""
     if pnp.on():
         raise PassError(pnp.SAID + " No pass is believed.")
@@ -101,7 +101,8 @@ def check(token: str, public: str, place: str, now: float | None = None, cancell
     now = time.time() if now is None else now
     if not isinstance(payload, dict) or payload.get("v") != 1:
         raise PassError("That pass is of a version this place does not read.")
-    if payload.get("place") != place:
+    allowed = (place,) if isinstance(place, str) else tuple(place)
+    if payload.get("place") not in allowed:
         raise PassError("That pass is for another place.")
     issued, expires = payload.get("issued"), payload.get("expires")
     if not (isinstance(issued, int) and isinstance(expires, int)) or expires - issued > LONGEST or issued > now + SKEW:

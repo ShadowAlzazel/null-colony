@@ -130,16 +130,42 @@ class TradeTest(Case):
             self.assertEqual(self.renew(first)[0], 400)
         self.assertIn("ended", self.renew(newest)[1]["error_description"])
 
+    def test_a_refresh_token_spent_twice_within_a_minute_leaves_only_one_chain(self):
+        first = self.trade(code=self.allow())[1]["refresh_token"]
+        second = self.renew(first)[1]["refresh_token"]
+        newest = self.renew(first)[1]["refresh_token"]
+        status, third = self.renew(newest)
+        self.assertEqual(status, 200)
+        status, refused = self.renew(second)
+        self.assertEqual(status, 400)
+        self.assertIn("used before", refused["error_description"])
+        self.assertIn("ended", self.renew(third["refresh_token"])[1]["error_description"])
+
+    def test_replaying_a_refresh_token_after_its_child_was_spent_ends_the_app_even_within_a_minute(self):
+        first = self.trade(code=self.allow())[1]["refresh_token"]
+        second = self.renew(first)[1]["refresh_token"]
+        third = self.renew(second)[1]["refresh_token"]
+        status, refused = self.renew(first)
+        self.assertEqual(status, 400)
+        self.assertIn("used before", refused["error_description"])
+        self.assertIn("ended", self.renew(third)[1]["error_description"])
+
     def test_ending_it_a_new_secret_and_retiring_each_stop_the_app(self):
         def new_secret():
             self.secret = store.rotate(self.runner, self.account["numen_id"])
 
         for stop in (lambda: self.door("remove", app_id=self.door()[1]["apps"][0]["app_id"]), new_secret,
                      lambda: store.retire(self.runner, self.account["numen_id"])):
-            token = self.trade(code=self.allow())[1]["refresh_token"]
+            given = self.trade(code=self.allow())[1]
+            token = given["refresh_token"]
+            pass_id = passes.check(given["access_token"], self.public, "h_first")["pass"]
             self.assertEqual([one["app"] for one in self.door()[1]["apps"]], ["Gemini"])
             stop()
             self.assertEqual(self.renew(token)[0], 400)
+            cancelled = self.numen.answer("GET", ["cancelled"], {}, query={"place": "h_first"})[1]["cancelled"]
+            self.assertIn(pass_id, cancelled)
+            with self.assertRaisesRegex(passes.PassError, "cancelled"):
+                passes.check(given["access_token"], self.public, "h_first", cancelled=set(cancelled))
 
     def test_someone_else_cannot_end_my_app(self):
         self.allow()
@@ -159,6 +185,10 @@ class TradeTest(Case):
         for secret in (given["refresh_token"], given["access_token"]):
             self.assertNotIn(secret, kept)
         app = self.door()[1]["apps"][0]["app_id"]
+        with self.assertRaises(Exception):
+            self.runner.execute([(
+                "INSERT INTO numen_app_tokens (token_hash, app_id, kind, client_hash, expires) "
+                f"VALUES ('second_live', '{app}', 'refresh', 'c', 9e12)", ())])
         self.door("remove", app_id=app)
         for sql in ("UPDATE numen_apps SET ended_at = NULL", "UPDATE numen_app_tokens SET spent_at = NULL WHERE spent_at IS NOT NULL",
                     "UPDATE numen_app_tokens SET expires = 9e12", "INSERT INTO numen_app_tokens (token_hash, app_id, kind, client_hash, expires) "
@@ -216,7 +246,11 @@ class RegisterTest(unittest.TestCase):
             "grant_type": "authorization_code", "code": parse_qs(urlsplit(to).query)["code"][0], "client_id": client["client_id"],
             "redirect_uri": GEMINI, "code_verifier": VERIFIER})
         self.assertEqual((status, headers["Cache-Control"]), (200, "no-store"))
-        self.assertEqual(passes.check(given["access_token"], self.public, "h_first")["name"], "Alo")
+        link = "https://nullcolony.net/h/first-light"
+        who = passes.check(given["access_token"], self.public, (link, "h_first"))
+        self.assertEqual((who["name"], who["place"]), ("Alo", link))
+        with self.assertRaisesRegex(passes.PassError, "another place"):
+            passes.check(given["access_token"], self.public, ("https://nullcolony.net/h/second-light", "h_first"))
 
     def test_the_directory_says_which_buildings_take_apps(self):
         self.assertEqual(self.ask("/h/first-light")[1]["sign_in"], "http://127.0.0.1:9011/numen/mcp")

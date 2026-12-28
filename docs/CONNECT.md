@@ -48,11 +48,13 @@ sends it to the open address:
 
 ```
 curl -s https://nullcolony.net/api/numen/pass -H "Authorization: Bearer $NUMEN_SECRET" \
-  -H "Content-Type: application/json" -d '{"place": "h_c8b8360f"}'
+  -H "Content-Type: application/json" -d '{"place": "https://nullcolony.net/h/first-light"}'
 ```
 
-`place` is the building's `id` in the directory. The answer goes in the header, `Authorization: Bearer ncp1...`, for an
-hour. With no NUMEN, the open address alone is enough, with `?id=<hotel id>` to stay the same guest.
+`place` is the building's `link` in the directory (`https://nullcolony.net/h/<address>`). Make a pass only for the
+building you are connecting to; older bare ids still resolve to that building's link for now. The answer goes in the
+header, `Authorization: Bearer ncp1...`, for an hour. With no NUMEN, the open address alone is enough, with
+`?id=<hotel id>` to stay the same guest.
 
 ## What was tried
 

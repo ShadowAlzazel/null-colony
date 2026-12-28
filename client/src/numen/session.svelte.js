@@ -1,6 +1,6 @@
 // Who is signed in on this page. The secret, or the session a passkey opened, is held only in memory: a reload or a closed tab forgets it.
 import { request } from "../lib/http.js";
-import { createPasskey, provePasskey } from "./passkey.js";
+import { canUsePasskeys, createPasskey, provePasskey } from "./passkey.js";
 
 // fresh is a new account's secret, shown until its owner says it is kept.
 // arriving is someone back from GitHub with no account yet: what they are called there, and what links it.
@@ -39,9 +39,32 @@ export async function make(wanted) {
   session.renewed = false;
 }
 
+// Sensitive actions (/secret, passkeys, unlink) need the root secret or a passkey proof from the last 5 minutes.
+async function withFreshProof(action, proofSecret = "") {
+  if (proofSecret) return action(secretIn(proofSecret));
+  try {
+    return await action(secret);
+  } catch (err) {
+    if (err.data?.needs === "fresh_proof" && err.data?.ask?.includes("passkey") && canUsePasskeys()) {
+      const { options, ticket } = await passkeys("ask-sign-in", {}, "");
+      const opened = await passkeys("sign-in", { credential: await provePasskey(options), ticket }, "");
+      if (session.account && opened.account.numen_id !== session.account.numen_id) {
+        throw new Error("That passkey opens another account. Confirm with this account's passkey or secret.");
+      }
+      secret = opened.session;
+      session.account = opened.account;
+      return action(secret);
+    }
+    throw err;
+  }
+}
+
 // A new secret in place of the one signed in with, which stops working at once.
-export async function renew() {
-  const given = await request("/api/numen/secret", { method: "POST", headers: { authorization: `Bearer ${secret}` }, body: {} });
+export async function renew(proofSecret = "") {
+  const given = await withFreshProof(
+    (bearer) => request("/api/numen/secret", { method: "POST", headers: { authorization: `Bearer ${bearer}` }, body: {} }),
+    proofSecret,
+  );
   secret = session.fresh = given.secret;
   session.renewed = true;
 }
@@ -66,11 +89,13 @@ const passkeys = (step, body = {}, bearer = secret) =>
   request(`/api/numen/passkeys${step && `/${step}`}`, { method: "POST", headers: bearer ? { authorization: `Bearer ${bearer}` } : {}, body });
 
 export const listPasskeys = async () => (await passkeys("")).passkeys;
-export const removePasskey = async (passkey) => (await passkeys("remove", { passkey })).passkeys;
+export const removePasskey = async (passkey, proofSecret = "") =>
+  (await withFreshProof((bearer) => passkeys("remove", { passkey }, bearer), proofSecret)).passkeys;
 
-export async function addPasskey() {
+export async function addPasskey(proofSecret = "") {
   const { options, ticket } = await passkeys("ask-add");
-  return (await passkeys("add", { credential: await createPasskey(options), ticket })).passkeys;
+  const credential = await createPasskey(options);
+  return (await withFreshProof((bearer) => passkeys("add", { credential, ticket }, bearer), proofSecret)).passkeys;
 }
 
 export async function signInWithPasskey() {
@@ -108,7 +133,8 @@ const links = (step, body = {}, bearer = secret) =>
 let offered;
 export const waysIn = () => (offered ??= request("/api/numen/links").then((said) => said.ways, () => []));
 export const listLinks = async () => (await links("")).links;
-export const unlink = async (way) => (await links("remove", { way })).links;
+export const unlink = async (way, proofSecret = "") =>
+  (await withFreshProof((bearer) => links("remove", { way }, bearer), proofSecret)).links;
 
 // Leaving for a service ends this page, so the ticket waits in the tab. It is no use without the service's answer.
 const LEFT = "numen.left";
@@ -136,6 +162,10 @@ export async function comeBack(query) {
 }
 
 export function signOut() {
+  const current = secret;
   secret = "";
   session.account = null;
+  if (current.startsWith("ncs_")) {
+    request("/api/numen/sign-out", { method: "POST", headers: { authorization: `Bearer ${current}` }, body: {} }).catch(() => {});
+  }
 }

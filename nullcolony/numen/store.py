@@ -6,10 +6,12 @@ Nothing here lays the tables on its own. lay() is called only by `python registe
 
 from __future__ import annotations
 
+import hashlib
 import sqlite3
 import time
 from pathlib import Path
 
+from nullcolony.numen import passes
 from nullcolony.numen.account import LOOK, SHOWN, AccountError, hashed, new_secret
 from nullcolony.register.ledger import TursoError
 
@@ -21,6 +23,7 @@ LINK = ("way", "subject", "numen_id", "known_as", "made_at", "used_at")
 APP = ("app_id", "numen_id", "tag", "app", "address", "place", "made_at", "used_at", "ended_at")
 APP_TOKEN = ("token_hash", "app_id", "kind", "client_hash", "returns_to", "challenge", "expires", "spent_at")
 PASSKEY = ("passkey", "numen_id", "public_key", "sign_count", "made_at", "used_at")
+SESSION = ("token_hash", "numen_id", "via", "made_at", "expires", "proved_at", "ended_at")
 
 
 def statements() -> list[str]:
@@ -138,6 +141,34 @@ def made_since(runner, moment: float) -> int:
     return int(runner.execute([("SELECT COUNT(*) FROM numen WHERE made_at > ?", (moment,))])[0][1][0][0])
 
 
+def _sender_hash(sender: str) -> str:
+    return hashlib.sha256(f"signup:{sender}".encode("utf-8")).hexdigest()
+
+
+def signups_from(runner, sender: str, since: float) -> int:
+    """Count signups from this sender since `since`. Raises sqlite3/TursoError if table is not laid yet."""
+    rows = runner.execute(
+        [("SELECT COUNT(*) FROM numen_signups WHERE sender_hash = ? AND at > ?", (_sender_hash(sender), since))]
+    )[0][1]
+    return int(rows[0][0])
+
+
+def record_signup(runner, sender: str, now: float | None = None) -> None:
+    """Record a signup for per-sender rate limits and trim entries older than 24 hours."""
+    moment = time.time() if now is None else now
+    try:
+        runner.execute(
+            [
+                ("INSERT INTO numen_signups (sender_hash, at) VALUES (?, ?)", (_sender_hash(sender), moment)),
+                ("DELETE FROM numen_signups WHERE at < ?", (moment - 86400,)),
+            ]
+        )
+    except (sqlite3.Error, TursoError) as exc:
+        if "no such table" in str(exc):
+            return
+        raise
+
+
 def _tables(keys) -> dict[str, list[str]]:
     tables: dict[str, list[str]] = {}
     for key in keys:
@@ -172,20 +203,75 @@ def change(runner, numen_id: str, changes: dict) -> None:
                            (*record.values(), numen_id))])
 
 
-def rotate(runner, numen_id: str) -> str:
-    """A new secret for the account; the old one stops working at once."""
+def _end_sessions_for(runner, numen_id: str, now: float) -> None:
+    try:
+        runner.execute([("UPDATE numen_sessions SET ended_at = ? WHERE numen_id = ? AND ended_at IS NULL", (now, numen_id))])
+    except (sqlite3.OperationalError, TursoError) as exc:
+        if "no such table" not in str(exc).lower():
+            raise
+
+
+def add_session(runner, row: dict, now: float | None = None) -> None:
+    now = time.time() if now is None else now
+    _refused(runner, [
+        ("DELETE FROM numen_sessions WHERE expires <= ?", (now,)),
+        _insert("numen_sessions", SESSION, row),
+    ])
+
+
+def session(runner, token: str, now: float | None = None) -> dict | None:
+    now = time.time() if now is None else now
+    found = runner.execute([
+        (f"SELECT {', '.join(SESSION)} FROM numen_sessions "
+         "WHERE token_hash = ? AND ended_at IS NULL AND expires > ?",
+         (hashed(token), now)),
+    ])[0][1]
+    return dict(zip(SESSION, found[0])) if found else None
+
+
+def end_session(runner, token: str, now: float | None = None) -> None:
+    now = time.time() if now is None else now
+    runner.execute([
+        ("UPDATE numen_sessions SET ended_at = ? WHERE token_hash = ? AND ended_at IS NULL", (now, hashed(token))),
+    ])
+
+
+def rotate(runner, numen_id: str, now: float | None = None) -> str:
+    """A new secret for the account; the old one stops at once, live passes are cancelled and sessions end."""
+    now = time.time() if now is None else now
     secret = new_secret()
-    _refused(runner, [("UPDATE numen SET secret_hash = ? WHERE numen_id = ?", (hashed(secret), numen_id))])
+    _refused(runner, [
+        ("UPDATE numen SET secret_hash = ? WHERE numen_id = ?", (hashed(secret), numen_id)),
+        ("UPDATE numen_passes SET cancelled = ? WHERE numen_id = ? AND cancelled IS NULL AND expires > ?",
+         (now, numen_id, now)),
+    ])
+    _end_sessions_for(runner, numen_id, now)
     return secret
 
 
 def retire(runner, numen_id: str, now: float | None = None) -> None:
-    _refused(runner, [("UPDATE numen SET retired_at = ? WHERE numen_id = ?", (time.time() if now is None else now, numen_id))])
+    now = time.time() if now is None else now
+    _refused(runner, [
+        ("UPDATE numen SET retired_at = ? WHERE numen_id = ?", (now, numen_id)),
+        ("UPDATE numen_passes SET cancelled = ? WHERE numen_id = ? AND cancelled IS NULL AND expires > ?",
+         (now, numen_id, now)),
+    ])
+    _end_sessions_for(runner, numen_id, now)
 
 
 def record_pass(runner, payload: dict) -> None:
     _refused(runner, [("INSERT INTO numen_passes (pass, numen_id, place, issued, expires) VALUES (?, ?, ?, ?, ?)",
                        (payload["pass"], payload["numen"], payload["place"], float(payload["issued"]), float(payload["expires"])))])
+
+
+def cancelled_passes(runner, place: str, now: float | None = None) -> list[str]:
+    """Ids of passes cancelled for this place in the last hour."""
+    now = time.time() if now is None else now
+    rows = runner.execute([
+        ("SELECT pass FROM numen_passes WHERE place = ? AND cancelled IS NOT NULL AND cancelled >= ?",
+         (place, now - passes.LONGEST)),
+    ])[0][1]
+    return [row[0] for row in rows]
 
 
 def _insert(table: str, keys: tuple, row: dict) -> tuple:
@@ -210,8 +296,15 @@ def apps_of(runner, numen_id: str) -> list[dict]:
 
 
 def end_app(runner, numen_id: str, app_id: str, now: float | None = None) -> None:
-    runner.execute([("UPDATE numen_apps SET ended_at = ? WHERE app_id = ? AND numen_id = ? AND ended_at IS NULL",
-                     (time.time() if now is None else now, app_id, numen_id))])
+    now = time.time() if now is None else now
+    runner.execute([
+        ("UPDATE numen_apps SET ended_at = ? WHERE app_id = ? AND numen_id = ? AND ended_at IS NULL",
+         (now, app_id, numen_id)),
+        ("UPDATE numen_passes SET cancelled = ? "
+         "WHERE numen_id = ? AND cancelled IS NULL AND expires > ? "
+         "AND place = (SELECT place FROM numen_apps WHERE app_id = ? AND numen_id = ? AND ended_at = ?)",
+         (now, numen_id, now, app_id, numen_id, now)),
+    ])
 
 
 def app_token(runner, token_hash: str, kind: str) -> dict | None:
@@ -219,19 +312,31 @@ def app_token(runner, token_hash: str, kind: str) -> dict | None:
     return dict(zip(APP_TOKEN, found[0])) if found else None
 
 
-def spend_app_token(runner, token_hash: str, now: float) -> float | None:
-    """Spend it. None when it was unspent; otherwise when it was spent before. Of two copies sent
-    together, the database lets one find it unspent."""
-    changed, held = runner.execute([
+SUPERSEDED = 0.0
+
+
+def spend_app_token(runner, app_id: str, token_hash: str, now: float) -> tuple[float | None, bool]:
+    """Spend it. Returns (previous spent_at or None when unspent, whether a newer refresh was already spent).
+    Of two copies sent together, the database lets one find it unspent."""
+    changed, held, newer = runner.execute([
         ("UPDATE numen_app_tokens SET spent_at = ? WHERE token_hash = ? AND spent_at IS NULL", (now, token_hash)),
-        ("SELECT spent_at FROM numen_app_tokens WHERE token_hash = ?", (token_hash,))])
+        ("SELECT spent_at FROM numen_app_tokens WHERE token_hash = ?", (token_hash,)),
+        ("SELECT 1 FROM numen_app_tokens WHERE app_id = ? AND kind = 'refresh' AND token_hash <> ? "
+         "AND spent_at IS NOT NULL AND spent_at >= (SELECT spent_at FROM numen_app_tokens WHERE token_hash = ?) LIMIT 1",
+         (app_id, token_hash, token_hash)),
+    ])
     if changed[2] == 1:
-        return None
-    return held[1][0][0] if held[1] else 0.0
+        return None, False
+    before = held[1][0][0] if held[1] else SUPERSEDED
+    return before, bool(newer[1])
 
 
 def add_app_token(runner, row: dict, now: float) -> None:
-    """The app's next refresh token; tokens that have run out are let go."""
-    _refused(runner, [("DELETE FROM numen_app_tokens WHERE expires <= ?", (now,)),
-                      _insert("numen_app_tokens", APP_TOKEN, row),
-                      ("UPDATE numen_apps SET used_at = ? WHERE app_id = ?", (now, row["app_id"]))])
+    """The app's next refresh token, superseding any unspent one so at most one chain lives."""
+    _refused(runner, [
+        ("UPDATE numen_app_tokens SET spent_at = ? WHERE app_id = ? AND kind = 'refresh' AND spent_at IS NULL",
+         (SUPERSEDED, row["app_id"])),
+        ("DELETE FROM numen_app_tokens WHERE expires <= ?", (now,)),
+        _insert("numen_app_tokens", APP_TOKEN, row),
+        ("UPDATE numen_apps SET used_at = ? WHERE app_id = ?", (now, row["app_id"])),
+    ])

@@ -54,6 +54,11 @@ crossed a network is believed for it.
 - **The office takes no GitHub events**: their signatures could be forged.
 - **The exchange takes reviewers' badges only on its own machine.** Agents with loose exchange IDs
   still come and go from anywhere: an exchange is open.
+- **NUMEN accounts take secrets only on the register's own machine, or by an account pad.** Passes,
+  passkeys and app sign-in stay refused. The cloud copy of NUMEN freezes for all changes while reads
+  remain open. On the register's own machine, `python register.py numen pad NAME` creates
+  `pads/numen/<name>.pad`; carrying a copy by hand lets a remote client sign `/api/numen/self` or
+  `/api/numen/secret` with a one-time MAC (`pnp.Pad.sign({"account": "NAME", ...})`).
 - **The window says so**, on every page, and on the cloud that its listings are frozen.
 
 ## The pad ceremony

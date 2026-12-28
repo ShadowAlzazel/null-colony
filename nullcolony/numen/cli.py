@@ -7,6 +7,7 @@
     show NAME                   an account as anyone may read it
     rotate NAME                 a new secret; the old one stops at once
     retire NAME                 retire an account for good
+    pad NAME [--mb N] [--from F]  make a one-time pad for an account under the P = NP switch
 
 They change the live accounts, on Turso, and say so. The settings come from the environment, or from a
 .env file beside register.py, written once and never committed:
@@ -27,7 +28,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from nullcolony import data
+from nullcolony import data, pnp
 from nullcolony.numen import account as accounts, passes, passkeys, store
 from nullcolony.register.ledger import TursoLedger, chosen
 
@@ -97,14 +98,21 @@ def main(argv: list[str], runner=None, out=sys.stdout) -> int:
         make.add_argument(f"--{flag}")
     for command in ("show", "rotate", "retire"):
         commands.add_parser(command).add_argument("name")
+    pad = commands.add_parser("pad")
+    pad.add_argument("name")
+    pad.add_argument("--mb", type=int, default=1)
+    pad.add_argument("--from", dest="source")
     parser.add_argument("--local", action="store_true")
     local = "--local" in argv
     asked = parser.parse_args([word for word in argv if word != "--local"])
 
     if asked.command == "key":
         key, public = passes.new_key()
-        print(f"{key}\n{public}\nSet the first line as NUMEN_PASS_KEY. The second is its public half.\n"
-              "This is the site's key, not an account's: it signs nobody in. For a new secret, use rotate NAME.", file=out)
+        ticket = passkeys.new_ticket_key()
+        print(f"{key}\n{public}\n{ticket}\n"
+              "Set the first line as NUMEN_PASS_KEY (passes only). The second is its public half.\n"
+              "Set the third line as NUMEN_TICKET_KEY (passkey and link tickets).\n"
+              "These are the site's keys, not an account's: they sign nobody in. For a new secret, use rotate NAME.", file=out)
         return 0
     live = runner is None and not local
     if runner is None:
@@ -138,7 +146,14 @@ def main(argv: list[str], runner=None, out=sys.stdout) -> int:
         elif asked.command == "retire":
             store.retire(runner, _wearer(runner, asked.name)["numen_id"])
             print(f"{asked.name} is retired.", file=out)
-    except accounts.AccountError as exc:
+        elif asked.command == "pad":
+            wearer = _wearer(runner, asked.name)
+            size = max(1, asked.mb) << 20
+            target = pnp.pads(data.folder()) / "numen" / f"{pnp.pad_name(wearer['name'])}.pad"
+            made = pnp.make(target, size, Path(asked.source) if asked.source else None)
+            print(f"Made {made} ({size // pnp.KEY_BYTES:,} proven requests).\n"
+                  "Carry a copy by hand (never over a network) to the machine that speaks for this account.", file=out)
+    except (accounts.AccountError, FileExistsError, ValueError, OSError) as exc:
         print(exc, file=out)
         return 1
     return 0

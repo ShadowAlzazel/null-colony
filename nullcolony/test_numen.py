@@ -213,6 +213,16 @@ class PassTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {pnp.ENV: "1"}), self.assertRaises(PassError):
             passes.check(token, self.public, "h_first", now=1001)
 
+    def test_a_pass_for_one_buildings_link_is_refused_at_another_with_the_same_id(self):
+        first_link = "https://nullcolony.net/h/first-light"
+        other_link = "https://nullcolony.net/h/second-light"
+        token, _ = passes.make(self.key, self.account, first_link, now=1000)
+        self.assertEqual(passes.check(token, self.public, (first_link, "h_same"), now=1001)["place"], first_link)
+        with self.assertRaisesRegex(PassError, "another place"):
+            passes.check(token, self.public, (other_link, "h_same"), now=1001)
+        legacy, _ = passes.make(self.key, self.account, "h_same", now=1000)
+        self.assertEqual(passes.check(legacy, self.public, (first_link, "h_same"), now=1001)["place"], "h_same")
+
 
 class Untouched:
     def execute(self, statements):
@@ -245,13 +255,20 @@ class DoorsTest(unittest.TestCase):
         self.assertEqual(self.make("Sable", "a fourth", "1.2.3.4")[0], 429)
         self.assertEqual(self.make("Sable", "a fourth", "5.6.7.8")[0], 201)
 
-    def test_accounts_from_many_places_are_limited_together_even_after_a_restart(self):
+    def test_one_sender_is_stopped_across_restarts_while_others_are_slowed_not_blocked(self):
+        for number in range(3):
+            self.assertEqual(self.make(f"Spam {number}", f"spam poem {number}", source="1.2.3.4")[0], 201)
+        restarted = Numen(self.runner, self.key, lambda _p: True)
+        self.assertEqual(restarted.answer("POST", ["account"], {"kind": "agent", "name": "Spam 3", "true_form": "x"}, source="1.2.3.4")[0], 429)
         for number in range(30):
             alo(self.runner, name=f"Guest {number}", true_form=f"poem {number}")
-        restarted = Numen(self.runner, self.key, lambda _p: True)
-        status, _ = restarted.answer("POST", ["account"], {"kind": "agent", "name": "Late", "true_form": "x"}, source="9.9.9.9")
-        self.assertEqual(status, 429)
-        self.assertIsNone(store.by_name(self.runner, "Late"))
+        waited = []
+        slowed = Numen(self.runner, self.key, lambda _p: True, pause=waited.append)
+        status, _ = slowed.answer("POST", ["account"], {"kind": "agent", "name": "Honest", "true_form": "fresh poem"}, source="9.9.9.9")
+        self.assertEqual(status, 201)
+        self.assertEqual(len(waited), 1)
+        self.assertGreater(waited[0], 0)
+        self.assertIsNotNone(store.by_name(self.runner, "Honest"))
 
     def test_a_pass_comes_for_a_secret_and_a_known_place(self):
         secret = self.make()[1]["secret"]
@@ -264,6 +281,29 @@ class DoorsTest(unittest.TestCase):
         self.assertEqual(self.numen.answer("POST", ["pass"], {"place": "h_nowhere"}, bearer=secret)[0], 404)
         self.assertEqual(self.numen.answer("POST", ["pass"], {"place": "h_first"}, bearer="nms_wrong")[0], 401)
         self.assertEqual(self.numen.answer("POST", ["pass"], {"place": "h_first"})[0], 401)
+
+    def test_rotating_a_secret_and_retiring_cancel_live_passes_for_the_last_hour(self):
+        secret = self.make()[1]["secret"]
+        token = self.numen.answer("POST", ["pass"], {"place": "h_first"}, bearer=secret)[1]["pass"]
+        payload = passes.check(token, self.public, "h_first")
+        self.assertEqual(self.numen.answer("GET", ["cancelled"], {}, query={"place": "h_first"}), (200, {"cancelled": []}))
+        self.assertEqual(self.numen.answer("GET", ["cancelled"], {})[0], 400)
+
+        new_secret = self.numen.answer("POST", ["secret"], {}, bearer=secret)[1]["secret"]
+        cancelled = self.numen.answer("GET", ["cancelled"], {}, query={"place": "h_first"})[1]["cancelled"]
+        self.assertEqual(cancelled, [payload["pass"]])
+        with self.assertRaisesRegex(PassError, "cancelled"):
+            passes.check(token, self.public, "h_first", cancelled=set(cancelled))
+        self.assertEqual(self.numen.answer("GET", ["cancelled"], {}, query={"place": "h_other"})[1]["cancelled"], [])
+
+        after = self.numen.answer("POST", ["pass"], {"place": "h_first"}, bearer=new_secret)[1]["pass"]
+        after_id = passes.check(after, self.public, "h_first", cancelled=set(cancelled))["pass"]
+        store.retire(self.runner, payload["numen"])
+        cancelled = self.numen.answer("GET", ["cancelled"], {}, query={"place": "h_first"})[1]["cancelled"]
+        self.assertEqual(set(cancelled), {payload["pass"], after_id})
+        with self.assertRaisesRegex(PassError, "cancelled"):
+            passes.check(after, self.public, "h_first", cancelled=set(cancelled))
+        self.assertEqual(store.cancelled_passes(self.runner, "h_first", now=time.time() + passes.LONGEST + 1), [])
 
     def own(self, secret, **changes):
         return self.numen.answer("POST", ["self"], changes, bearer=secret)
@@ -380,14 +420,17 @@ class DoorsTest(unittest.TestCase):
                                              headers={"content-type": "application/json"})
             with urllib.request.urlopen(request, timeout=5) as reply:
                 self.assertEqual(reply.status, 201)
+                self.assertEqual(reply.headers.get("Cache-Control"), "no-store")
                 secret = json.loads(reply.read())["secret"]
             request = urllib.request.Request(f"{base}/pass", data=b'{"place": "h_first"}', method="POST",
                                              headers={"Authorization": f"Bearer {secret}"})
             with urllib.request.urlopen(request, timeout=5) as reply:
+                self.assertEqual(reply.headers.get("Cache-Control"), "no-store")
                 self.assertEqual(passes.check(json.loads(reply.read())["pass"], self.public, "h_first")["name"], "Wawa")
             with self.assertRaises(urllib.error.HTTPError) as caught:
                 urllib.request.urlopen(f"{base}/Nobody", timeout=5)
             self.assertEqual(caught.exception.code, 404)
+            self.assertEqual(caught.exception.headers.get("Cache-Control"), "no-store")
 
 
 class Device:
@@ -519,7 +562,7 @@ class LinkTest(unittest.TestCase):
         wanted = {"kind": "person", "name": "Bo", "true_form": "b", "link": asked["ticket"]}
         self.assertEqual(self.numen.answer("POST", ["account"], wanted)[0], 400)
         with self.assertRaises(passkeys.PasskeyError):
-            links.came_back(self.numen.public, asked["ticket"], "s", now=time.time() + links.ASKED_LASTS + 1)
+            links.came_back(self.numen.ticket_key, asked["ticket"], "s", now=time.time() + links.ASKED_LASTS + 1)
 
     def test_a_new_secret_ends_a_link_that_was_under_way(self):
         asked = self.door("ask", self.secret, way="github")[1]
@@ -624,23 +667,87 @@ class PasskeyTest(unittest.TestCase):
         self.assertEqual(self.door("sign-in", credential={}, ticket="")[0], 401)
 
     def test_tickets_sessions_and_passes_run_out_and_never_stand_in_for_each_other(self):
-        key, public = self.numen.key, self.numen.public
-        opened = passkeys.session(key, self.alo, now=1000)
-        self.assertEqual(passkeys.read_session(public, opened, lambda _id: self.alo, now=1001)["name"], "Alo")
-        asked = passkeys.ask_to_sign_in(key, now=1000)
-        for call in (lambda: passkeys.read_session(public, opened, lambda _id: self.alo, now=1000 + 8 * 3600),
-                     lambda: passkeys.read_session(public, asked["ticket"], lambda _id: self.alo, now=1001),
-                     lambda: passkeys.signed_in(public, {}, {}, asked["ticket"], now=1301),
-                     lambda: passkeys.signed_in(public, {}, {}, opened, now=1001)):
+        key, public, tkey = self.numen.key, self.numen.public, self.numen.ticket_key
+        self.add(self.device)
+        opened = self.enter(self.device)[1]["session"]
+        self.assertTrue(opened.startswith(passkeys.SESSION))
+        self.assertEqual(self.numen.answer("POST", ["self"], {}, bearer=opened)[0], 200)
+
+        # Sign-out ends the opaque session in the database; afterwards it stops working.
+        self.assertEqual(self.numen.answer("POST", ["sign-out"], {}, bearer=opened), (200, {"signed_out": True}))
+        self.assertEqual(self.numen.answer("POST", ["self"], {}, bearer=opened)[0], 401)
+
+        # A session expires after eight hours and is never stored in plain text.
+        token, row = passkeys.new_session(self.alo, "passkey", now=1000)
+        store.add_session(self.runner, row, now=1000)
+        kept = json.dumps(self.runner.execute([("SELECT * FROM numen_sessions", ())]))
+        self.assertNotIn(token, kept)
+        self.assertIsNotNone(store.session(self.runner, token, now=1001))
+        self.assertIsNone(store.session(self.runner, token, now=1000 + passkeys.SESSION_LASTS))
+
+        # A pass key alone can no longer mint a session or a ticket.
+        head = f"ncs1.{passes._b64(json.dumps({'numen': self.alo['numen_id'], 'tag': passkeys._tag(self.alo), 'expires': int(time.time()) + 3600}).encode())}"
+        sig = passes._ed25519().Ed25519PrivateKey.from_private_bytes(passes._raw(passes.KEY, key)).sign(head.encode("ascii"))
+        forged_session = f"{head}.{passes._b64(sig)}"
+        self.assertEqual(self.numen.answer("POST", ["self"], {}, bearer=forged_session)[0], 401)
+        asked = passkeys.ask_to_sign_in(tkey, now=1000)
+        for call in (lambda: passkeys.signed_in(tkey, {}, {}, asked["ticket"], now=1301),
+                     lambda: passkeys.signed_in(tkey, {}, {}, opened, now=1001),
+                     lambda: passkeys.signed_in(key, {}, {}, asked["ticket"], now=1001)):
             with self.assertRaises(passkeys.PasskeyError):
                 call()
         with self.assertRaises(PassError):
             passes.check(opened, public, "h_first", now=1001)
         given, _ = passes.make(key, self.alo, "h_first")
         self.assertEqual(self.numen.answer("POST", ["self"], {}, bearer=given)[0], 401)
+        no_ticket_key = Numen(self.runner, key, lambda _p: True, ticket_key="")
+        self.assertEqual(no_ticket_key.answer("POST", ["passkeys", "ask-sign-in"], {})[0], 503)
+        self.assertEqual(no_ticket_key.answer("POST", ["pass"], {"place": "h_first"}, bearer=self.secret)[0], 200)
         with mock.patch.dict(os.environ, {pnp.ENV: "1"}):
             self.assertEqual(self.door("ask-sign-in")[0], 400)
-            self.assertEqual(self.numen.answer("POST", ["self"], {}, bearer=passkeys.session(key, self.alo))[0], 401)
+
+    def test_sensitive_changes_need_the_secret_or_a_fresh_passkey_proof(self):
+        # Plain GitHub link session cannot rotate secret, add/remove passkeys, or unlink.
+        github = GitHub()
+        numen = Numen(self.runner, passes.new_key()[0], lambda _p: True, ways={"github": ("client", "shh")}, fetch=github.fetch)
+        marlo, msecret = accounts.make("person", "Marlo", "rain on the ledger")
+        store.add(self.runner, marlo)
+        asked = numen.answer("POST", ["links", "ask"], {"way": "github"}, bearer=msecret)[1]
+        link_session = numen.answer("POST", ["links", "back"], {"ticket": asked["ticket"], **github.agree(asked["url"])})[1]["session"]
+        self.assertEqual(numen.answer("POST", ["self"], {}, bearer=link_session)[0], 200)
+
+        for path, body in ((["secret"], {}), (["links", "remove"], {"way": "github"})):
+            status, said = numen.answer("POST", path, body, bearer=link_session)
+            self.assertEqual((status, said["needs"], said["ask"]), (403, "fresh_proof", ["secret"]))
+        add_asked = numen.answer("POST", ["passkeys", "ask-add"], {}, bearer=link_session)[1]
+        dev1 = Device()
+        status, said = numen.answer("POST", ["passkeys", "add"], {"credential": dev1.create(add_asked["options"]), "ticket": add_asked["ticket"]}, bearer=link_session)
+        self.assertEqual((status, said["needs"], said["ask"]), (403, "fresh_proof", ["secret"]))
+
+        # Adding a passkey with the root secret succeeds.
+        status, added = numen.answer("POST", ["passkeys", "add"], {"credential": dev1.create(add_asked["options"]), "ticket": add_asked["ticket"]}, bearer=msecret)
+        self.assertEqual(status, 200)
+        key_id = added["passkeys"][0]["passkey"]
+        # Now that Marlo has a passkey, the link session is told it may confirm with passkey or secret.
+        status, said = numen.answer("POST", ["passkeys", "remove"], {"passkey": key_id}, bearer=link_session)
+        self.assertEqual((status, said["needs"], said["ask"]), (403, "fresh_proof", ["passkey", "secret"]))
+
+        # A fresh passkey proof (within 5 minutes) works; an older one (>5 minutes) is refused.
+        sign_asked = numen.answer("POST", ["passkeys", "ask-sign-in"], {})[1]
+        pk_session = numen.answer("POST", ["passkeys", "sign-in"], {"credential": dev1.prove(sign_asked["options"]), "ticket": sign_asked["ticket"]})[1]["session"]
+        self.runner.execute([("UPDATE numen_sessions SET proved_at = ? WHERE token_hash = ?", (time.time() - passkeys.FRESH_PROOF_LASTS - 1, accounts.hashed(pk_session)))])
+        for path, body in ((["secret"], {}), (["passkeys", "remove"], {"passkey": key_id}), (["links", "remove"], {"way": "github"})):
+            status, said = numen.answer("POST", path, body, bearer=pk_session)
+            self.assertEqual((status, said["needs"], said["ask"]), (403, "fresh_proof", ["passkey", "secret"]))
+
+        # Re-proving with the passkey succeeds for add, remove, unlink, and rotate.
+        sign_asked2 = numen.answer("POST", ["passkeys", "ask-sign-in"], {})[1]
+        fresh_pk = numen.answer("POST", ["passkeys", "sign-in"], {"credential": dev1.prove(sign_asked2["options"]), "ticket": sign_asked2["ticket"]})[1]["session"]
+        add_asked2 = numen.answer("POST", ["passkeys", "ask-add"], {}, bearer=fresh_pk)[1]
+        dev2 = Device()
+        self.assertEqual(numen.answer("POST", ["passkeys", "add"], {"credential": dev2.create(add_asked2["options"]), "ticket": add_asked2["ticket"]}, bearer=fresh_pk)[0], 200)
+        self.assertEqual(numen.answer("POST", ["links", "remove"], {"way": "github"}, bearer=fresh_pk)[0], 200)
+        self.assertEqual(numen.answer("POST", ["secret"], {}, bearer=fresh_pk)[0], 200)
 
     def test_a_retired_account_is_opened_by_no_passkey(self):
         self.add(self.device)
