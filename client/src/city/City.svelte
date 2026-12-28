@@ -19,13 +19,8 @@
   // The buildings share this stretch of road, and shrink together when they would not fit.
   const FROM = 628, TO = 1412, MOST = 4, GAP = 12;
 
-  // Where each kind stands along the road, left to right: the guild takes the big building at the end.
-  const ROAD = ["hotel", "workshop", "building", "exchange", "office", "guild"];
-  const placeOf = (entry) => ROAD.indexOf(facadeOf(kindOf(entry)));
-
   let standing = $derived.by(() => {
-    const picked = [...buildings].sort((a, b) => (kindOf(b) === "guild") - (kindOf(a) === "guild")).slice(0, MOST);
-    const shown = picked.sort((a, b) => placeOf(a) - placeOf(b)).map((entry) => ({ entry, kind: kindOf(entry), ...FACADES[facadeOf(kindOf(entry))] }));
+    const shown = buildings.slice(0, MOST).map((entry) => ({ entry, kind: kindOf(entry), ...FACADES[facadeOf(kindOf(entry))] }));
     const wide = shown.reduce((sum, item) => sum + item.width, 0), room = TO - FROM - GAP * (shown.length - 1);
     const scale = Math.min(0.94, room / Math.max(wide, 1));
     let x = FROM + (room - wide * scale) / 2;

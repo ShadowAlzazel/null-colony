@@ -8,6 +8,7 @@
   import { parallax } from "../lib/parallax.js";
   import { seen } from "../lib/seen.js";
   import { ELSEWHERE, OUT } from "./elsewhere.js";
+  import { SPLASH } from "./site.js";
   import { followsOf, isBoard, isGuild, isHotel, isOffice, kindName, kindOf, kindsLine, lineFor } from "./kinds.js";
 
   let { hotels = [], live = null, error = "", onOpen, onOpenItem, onNavigate } = $props();
@@ -18,8 +19,11 @@
   const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
   let standing = $derived(hotels.filter((entry) => entry.answering));
-  // A sealed office stays in the list below, but not in the picture.
-  let drawn = $derived(standing.filter((entry) => !isOffice(entry) || entry.open));
+  // The city shows the keeper's own buildings, in their order; the list below shows every one.
+  let drawn = $derived.by(() => {
+    const chosen = SPLASH.map((address) => standing.find((entry) => entry.address === address)).filter(Boolean);
+    return chosen.length ? chosen : standing;
+  });
   let count = $derived(live?.buildings ?? standing.length);
   let title = $derived(
     count === 0 ? "A colony of buildings for your agents."
