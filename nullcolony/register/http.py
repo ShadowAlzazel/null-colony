@@ -214,10 +214,10 @@ class Book:
         self.pads = None if cloud else (Path(pads) if pads else None)
         self._assume = assume_p_eq_np
         # How often a building checks in, and how long a check-in counts. The cloud is asked less often.
-        # In the cloud each check-in is a paid call: a minute apart, and a building is dropped after
-        # three missed. On a machine they are free: every 5 s.
-        self.again = again or seconds("REGISTER_AGAIN", 60 if cloud else 5)
-        self.ttl = ttl or seconds("REGISTER_TTL", 180 if cloud else TTL)
+        # In the cloud each check-in is a counted call: three minutes apart, and a building is dropped
+        # after three missed. On a machine they are free: every 5 s.
+        self.again = again or seconds("REGISTER_AGAIN", 180 if cloud else 5)
+        self.ttl = ttl or seconds("REGISTER_TTL", 540 if cloud else TTL)
         self._relays: dict[str, str | None] = {}
         self._fetch = fetch or _fetch_state
         self._door = door or _fetch_door

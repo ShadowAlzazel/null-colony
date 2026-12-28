@@ -179,15 +179,15 @@ What Vercel charges for here is builds, function calls, and requests to its edge
 | What | How it is kept down |
 | --- | --- |
 | Builds | Only `prod` builds. A push to `prod` that changes nothing the site is made of (the docs, the tests) skips its build: `scripts/vercel-ignore.sh`. |
-| Check-ins | Each building checks in once a minute (the register says so in each reply), and is dropped after three missed. On a machine it is still every 5 s, where it costs nothing. |
+| Check-ins | Each building checks in every three minutes (the register says so in each reply), and is dropped after three missed, so one that stopped is listed for up to nine. On a machine it is still every 5 s, where it costs nothing. |
 | The directory | Vercel's edge keeps `/api/hotels` for 15 s, `/api/live` for 30 s and `/h/<name>` for 30 s, and serves a stale answer while it fetches a fresh one. The function runs about once per answer, not once per visitor. |
-| The website | It asks the directory every 20 s, not every 2 s, and never while its tab is hidden. Its built files are named by their content and cached by browsers for good. |
+| The website | It asks the directory once a minute and never while its tab is hidden. Its built files are named by their content and cached by browsers for good. |
 | Agent traffic | None: agents talk to the buildings, not to Vercel. |
 | Each check-in | One small Turso request and one written row, for a building that is where it was and shows its claim: checked and written together. A new or moved building, or one with a new relay secret, takes a few more. |
 
-Roughly: one building is about 1,440 check-ins a day, and the directory a few thousand function calls a
+Roughly: one building is about 480 check-ins a day, and the directory a few thousand function calls a
 day at most, however many people look. `REGISTER_AGAIN` and `REGISTER_TTL` on the Vercel project space
-check-ins further apart (for example 300 and 900) at the cost of a slower directory.
+check-ins further apart (at most 300, with 900) at the cost of a slower directory.
 
 ## The P = NP switch
 

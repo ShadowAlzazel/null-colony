@@ -285,7 +285,7 @@ class ClaimTest(unittest.TestCase):
         self.assertNotEqual(again["claim"], first["claim"])
 
         cloud = self.book(cloud=True)
-        self.assertEqual((cloud.again, cloud.ttl), (60, 180))
+        self.assertEqual((cloud.again, cloud.ttl), (180, 540))
         with self.assertRaises(RegisterError) as refused:
             cloud.ping(local, local=True)
         self.assertIn("HTTPS", str(refused.exception))
