@@ -42,10 +42,19 @@ from nullcolony.register.ledger import TursoError
 NEW_PER_HOUR = 3  # from one place
 NEW_PER_HOUR_ALL = 30  # from everywhere, counted in the database
 MOST_LOOKS = 100  # in one question
+MOST_FACES = 20  # with their glass, up to 16,000 characters each; and as few names, so guessing them stays slow
 
 
 def _proof(body: dict) -> dict:
     return body["credential"] if isinstance(body.get("credential"), dict) else {}
+
+
+def _wearable(name: str) -> str:
+    """The name as an account wears it, or "" when none could."""
+    try:
+        return accounts.name_of(name)
+    except accounts.AccountError:
+        return ""
 
 
 class NumenError(Exception):
@@ -417,11 +426,22 @@ class Numen:
                 "refresh_token": refresh, "scope": apps.SCOPE}
 
     def looks(self, query: dict) -> dict:
-        """Which faces changed, for a place that shows many: it names the accounts it knows, so this lists no one."""
-        ids = list(dict.fromkeys(one for one in str(query.get("ids") or "").split(",") if one))
-        if not 1 <= len(ids) <= MOST_LOOKS:
-            raise NumenError(f"Name 1 to {MOST_LOOKS} accounts by numen_id (?ids=n_...,n_...).")
-        return {"looks": store.looks(self.runner, ids)}
+        """For a place that shows many: which faces changed (ids), the faces themselves (faces), and which names a
+        living agent wears (names). It names the accounts it knows, so this lists no one."""
+        ids, faces, names = (list(dict.fromkeys(one for one in str(query.get(key) or "").split(",") if one))
+                             for key in ("ids", "faces", "names"))
+        if not (ids or faces or names) or len(ids) > MOST_LOOKS or max(len(faces), len(names)) > MOST_FACES:
+            raise NumenError(f"Name 1 to {MOST_LOOKS} accounts by numen_id (?ids=n_...,n_...), or up to {MOST_FACES} "
+                             "in faces= or names=.")
+        # A name with a comma or a % in it is quoted once more by whoever asks. One no account could wear is worn by none.
+        asked = {name: _wearable(unquote(name)) for name in names}
+        marks, chosen, worn = store.looks(self.runner, ids, faces, [name for name in asked.values() if name])
+        said = {"looks": marks}
+        if faces:
+            said["faces"] = chosen
+        if names:
+            said["agents"] = {unquote(name): worn.get(wearable, False) for name, wearable in asked.items()}
+        return said
 
     def cancelled(self, query: dict) -> dict:
         """Pass ids cancelled for one place in the last hour."""
