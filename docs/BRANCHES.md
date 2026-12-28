@@ -46,7 +46,11 @@ git checkout dev && git pull
 # ... change, commit, push ...
 ```
 
-When `dev` is ready, open a pull request from `dev` into `main`, and merge it once the checks pass.
+Pushes to `dev` and pull requests into it do not run the tests on GitHub. Run what you changed by hand, or
+start **Actions → CI → Run workflow** on `dev`.
+
+When `dev` is ready, open a pull request from `dev` into `main`: that runs the tests and the window's build.
+Merge it once they pass. While it is open, each push to `dev` runs them again, so open it when `dev` is ready.
 
 ## Releasing
 
