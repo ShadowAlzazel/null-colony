@@ -32,9 +32,10 @@ import sqlite3
 import threading
 import time
 from collections import deque
+from pathlib import Path
 from urllib.parse import unquote
 
-from nullcolony import pnp
+from nullcolony import data, pnp
 from nullcolony.numen import account as accounts, apps, links, passes, passkeys, store
 from nullcolony.register.ledger import TursoError
 
@@ -56,7 +57,8 @@ class NumenError(Exception):
 class Numen:
     def __init__(self, runner, key: str | None, known_place, site: str = passkeys.SITE,
                  ways: dict | None = None, fetch=links._asked, building=lambda _address: None,
-                 ticket_key: str | None = None, pause=time.sleep):
+                 ticket_key: str | None = None, pause=time.sleep, pads: Path | None = None,
+                 cloud: bool | None = None):
         self.runner = runner
         self.key = (key or "").strip() or None
         self.public = passes.public_of(self.key) if self.key else None
@@ -68,6 +70,8 @@ class Numen:
         # building(address) -> {address, place, name, door}, for a building whose door takes sign-ins
         self.building = building
         self.pause = pause
+        self.pads = Path(pads) if pads is not None else pnp.pads(data.folder()) / "numen"
+        self.cloud = bool(os.environ.get("VERCEL")) if cloud is None else cloud
         self._new: dict[str, deque] = {}
         self._lock = threading.Lock()
 
@@ -83,10 +87,12 @@ class Numen:
         return self.ticket_key
 
     def answer(self, method: str, parts: list[str], body: dict, bearer: str = "", source: str = "",
-               query: dict | None = None) -> tuple[int, dict]:
+               query: dict | None = None, local: bool = False) -> tuple[int, dict]:
         try:
             if not self.key:
                 raise NumenError("NUMEN is not open here yet.", 503)
+            if pnp.on() and method == "POST" and self.cloud:
+                raise NumenError("This cloud copy of NUMEN is frozen under the P = NP switch. Use the register on your own machine.", 403)
             if method == "GET" and parts == ["key"]:
                 return 200, {"key": self.public}
             if method == "GET" and parts == ["cancelled"]:
@@ -99,24 +105,24 @@ class Numen:
                     raise NumenError("No account wears that name.", 404)
                 return 200, {"account": self._shown(found)}
             if method == "POST" and parts == ["account"]:
-                return 201, self.make_account(body, source)
+                return 201, self.make_account(body, source, local=local)
             if method == "POST" and parts == ["self"]:
-                return 200, self.own(body, bearer)
+                return 200, self.own(body, bearer, local=local)
             if method == "POST" and parts == ["secret"]:
-                return 200, {"secret": store.rotate(self.runner, self._fresh_wearer(bearer)["numen_id"]),
+                return 200, {"secret": store.rotate(self.runner, self._fresh_wearer(bearer, body=body, local=local)["numen_id"]),
                              "note": "Keep the secret. It is shown once, and the old one no longer works."}
             if method == "POST" and parts == ["sign-out"]:
                 if bearer.startswith(passkeys.SESSION):
                     store.end_session(self.runner, bearer)
                 return 200, {"signed_out": True}
             if method == "POST" and parts[:1] == ["passkeys"] and len(parts) <= 2:
-                return 200, self.passkeys(parts[1] if len(parts) == 2 else "", body, bearer)
+                return 200, self.passkeys(parts[1] if len(parts) == 2 else "", body, bearer, local=local)
             if method == "POST" and parts[:1] == ["links"] and len(parts) <= 2:
-                return 200, self.links(parts[1] if len(parts) == 2 else "", body, bearer)
+                return 200, self.links(parts[1] if len(parts) == 2 else "", body, bearer, local=local)
             if method == "POST" and parts[:1] == ["apps"] and len(parts) <= 2:
-                return 200, self.apps(parts[1] if len(parts) == 2 else "", body, bearer)
+                return 200, self.apps(parts[1] if len(parts) == 2 else "", body, bearer, local=local)
             if method == "POST" and parts == ["pass"]:
-                return 200, self.give_pass(body, bearer)
+                return 200, self.give_pass(body, bearer, local=local)
             raise NumenError("Not found", 404)
         except (accounts.AccountError, passkeys.PasskeyError, links.LinkError, apps.Refused) as exc:
             return 400, {"error": str(exc)}
@@ -125,7 +131,9 @@ class Numen:
         except (sqlite3.Error, TursoError):
             return 503, {"error": "NUMEN's database did not answer. Are its tables laid?"}
 
-    def make_account(self, body: dict, source: str) -> dict:
+    def make_account(self, body: dict, source: str, local: bool = False) -> dict:
+        if pnp.on() and not local:
+            raise NumenError(f"{pnp.SAID} Make new accounts on the register's own machine.", 403)
         held = self._gently(source)
         person = links.made_with(self._ticket_key(), str(body["link"])) if body.get("link") else None
         if person and str(body.get("kind") or "") != "person":
@@ -152,7 +160,28 @@ class Numen:
         store.add_session(self.runner, row)
         return token
 
-    def _wearer_auth(self, bearer: str) -> tuple[dict, dict | None]:
+    def _pad_wearer(self, body: dict) -> dict:
+        who = str(body.get("account") or body.get("name") or "").strip()
+        if not who:
+            raise NumenError("Name the account alongside its pad signature.", 401)
+        wearer = store.by_name(self.runner, accounts.name_of(who))
+        if not wearer or wearer["retired_at"] is not None:
+            raise NumenError("That pad opens no living account here.", 401)
+        pad = pnp.Pad(self.pads / f"{pnp.pad_name(wearer['name'])}.pad")
+        if not pad.exists():
+            raise NumenError(f"No pad for {wearer['name']} on this machine. Make one with: python register.py numen pad {wearer['name']}", 401)
+        if not pad.accept(body):
+            raise NumenError("That pad signature is wrong or already spent.", 401)
+        return wearer
+
+    def _wearer_auth(self, bearer: str, body: dict | None = None, local: bool = False) -> tuple[dict, dict | None]:
+        if pnp.on():
+            if self.cloud:
+                raise NumenError("This cloud copy of NUMEN is frozen under the P = NP switch.", 403)
+            if not local:
+                if isinstance(body, dict) and isinstance(body.get("pad"), dict):
+                    return self._pad_wearer(body), None
+                raise NumenError(f"{pnp.SAID} Send from this machine, or sign with your account's pad.", 401)
         if bearer.startswith(passkeys.SESSION):
             sess = store.session(self.runner, bearer)
             if not sess:
@@ -168,12 +197,12 @@ class Numen:
             raise NumenError("That secret opens no living account. If a newer one was made since, only the newest works.", 401)
         return wearer, None
 
-    def _wearer(self, bearer: str) -> dict:
-        return self._wearer_auth(bearer)[0]
+    def _wearer(self, bearer: str, body: dict | None = None, local: bool = False) -> dict:
+        return self._wearer_auth(bearer, body=body, local=local)[0]
 
-    def _fresh_wearer(self, bearer: str) -> dict:
-        """Needs the nms_ secret, or a passkey proof made in the last five minutes."""
-        wearer, sess = self._wearer_auth(bearer)
+    def _fresh_wearer(self, bearer: str, body: dict | None = None, local: bool = False) -> dict:
+        """Needs the nms_ secret, a passkey proof made in the last five minutes, or a one-time pad MAC."""
+        wearer, sess = self._wearer_auth(bearer, body=body, local=local)
         if sess is None or passkeys.is_fresh(sess):
             return wearer
         has_passkeys = bool(store.passkeys_of(self.runner, wearer["numen_id"]))
@@ -181,20 +210,21 @@ class Numen:
         how = "your passkey or your NUMEN secret" if has_passkeys else "your NUMEN secret"
         raise NumenError(f"Confirm with {how} before making this change.", 403, {"needs": "fresh_proof", "ask": ask})
 
-    def own(self, body: dict, bearer: str) -> dict:
-        """The account the secret opens, after any changes sent. Sent nothing, it only reads."""
-        wearer = self._wearer(bearer)
-        changes = accounts.changes_of(body)
+    def own(self, body: dict, bearer: str, local: bool = False) -> dict:
+        """The account the secret (or pad, under P = NP) opens, after any changes sent. Sent nothing, it only reads."""
+        wearer = self._wearer(bearer, body=body, local=local)
+        edits = {k: v for k, v in body.items() if k not in ("pad", "account")} if (pnp.on() and isinstance(body.get("pad"), dict)) else body
+        changes = accounts.changes_of(edits)
         if changes:
             store.change(self.runner, wearer["numen_id"], changes)
         return {"account": self._shown(wearer | {key: changes[key] for key in changes if key in wearer})}
 
-    def passkeys(self, step: str, body: dict, bearer: str) -> dict:
+    def passkeys(self, step: str, body: dict, bearer: str, local: bool = False) -> dict:
         if step == "ask-sign-in":
             return passkeys.ask_to_sign_in(self._ticket_key(), self.site)
         if step == "sign-in":
             return self._sign_in(body)
-        wearer = self._fresh_wearer(bearer) if step in ("add", "remove") else self._wearer(bearer)
+        wearer = self._fresh_wearer(bearer, body=body, local=local) if step in ("add", "remove") else self._wearer(bearer, body=body, local=local)
         numen_id = wearer["numen_id"]
         held = store.passkeys_of(self.runner, numen_id)
         if step == "ask-add":
@@ -213,16 +243,20 @@ class Numen:
             held = store.passkeys_of(self.runner, numen_id)
         return {"passkeys": [{key: one[key] for key in ("passkey", "made_at", "used_at")} for one in held]}
 
-    def links(self, step: str, body: dict, bearer: str) -> dict:
+    def links(self, step: str, body: dict, bearer: str, local: bool = False) -> dict:
         if step == "back":
             return self._came_back(body)
         if step == "ask":
             way = self._way(str(body.get("way") or ""))
-            wearer = self._wearer(bearer) if bearer else None
+            wearer = self._wearer(bearer, body=body, local=local) if bearer else None
             if wearer and (why := self._why_cannot_link(wearer, way)):
                 raise NumenError(why)
             return links.ask(self._ticket_key(), way, self.ways[way][0], self.site, wearer)
-        numen_id = (self._fresh_wearer(bearer) if step == "remove" else self._wearer(bearer))["numen_id"]
+        numen_id = (
+            self._fresh_wearer(bearer, body=body, local=local)
+            if step == "remove"
+            else self._wearer(bearer, body=body, local=local)
+        )["numen_id"]
         if step == "remove":
             store.remove_link(self.runner, numen_id, str(body.get("way") or ""))
         elif step:
@@ -294,7 +328,7 @@ class Numen:
     def _issuer(self, address: str) -> str:
         return f"{self.site}/h/{address}"
 
-    def apps(self, step: str, body: dict, bearer: str) -> dict:
+    def apps(self, step: str, body: dict, bearer: str, local: bool = False) -> dict:
         if step in ("ask", "allow"):
             there = self._building(str(body.get("address") or ""))
             given = body.get("asked") if isinstance(body.get("asked"), dict) else {}
@@ -303,8 +337,8 @@ class Numen:
             issuer = self._issuer(there["address"])
             if step == "ask":
                 return {"app": app, "building": there["name"], "no": apps.way_back(asked, issuer, error="access_denied")}
-            return {"to": apps.way_back(asked, issuer, code=self._let_in(self._wearer(bearer), app, there, asked))}
-        wearer = self._wearer(bearer)
+            return {"to": apps.way_back(asked, issuer, code=self._let_in(self._wearer(bearer, body=body, local=local), app, there, asked))}
+        wearer = self._wearer(bearer, body=body, local=local)
         if step == "remove":
             store.end_app(self.runner, wearer["numen_id"], str(body.get("app_id") or ""))
         elif step:
@@ -393,8 +427,10 @@ class Numen:
                     ids.append(pass_id)
         return {"cancelled": ids}
 
-    def give_pass(self, body: dict, bearer: str) -> dict:
-        wearer = self._wearer(bearer)
+    def give_pass(self, body: dict, bearer: str, local: bool = False) -> dict:
+        wearer = self._wearer(bearer, body=body, local=local)
+        if pnp.on():
+            raise NumenError(f"{pnp.SAID} No pass is issued while the switch is on.", 403)
         place = str(body.get("place") or "").strip()
         resolved = self.known_place(place) if place else False
         if not resolved:

@@ -1023,7 +1023,9 @@ class Handler(BodyHandler):
         bearer = (self.headers.get("Authorization") or "").removeprefix("Bearer ").strip()
         source = client_source(self.headers, self.client_address)
         query = dict(parse_qsl(self._where()[1], keep_blank_values=True))
-        status, payload = NUMEN.answer(method, parts, body if isinstance(body, dict) else {}, bearer, source, query)
+        status, payload = NUMEN.answer(
+            method, parts, body if isinstance(body, dict) else {}, bearer, source, query, local=self._here()
+        )
         self._json(status, payload, secret=True)
 
     def _oauth(self, address: str, step: str) -> None:

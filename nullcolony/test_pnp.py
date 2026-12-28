@@ -174,5 +174,92 @@ class PadCommandTest(unittest.TestCase):
             self.assertEqual(made.read_bytes(), held)
 
 
+class SwitchedNumenTest(unittest.TestCase):
+    def setUp(self):
+        from nullcolony.numen import account as accounts, passes, store
+        from nullcolony.numen.http import Numen
+        from nullcolony.register.ledger import FileLedger
+
+        self.tmp = TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.runner = FileLedger()
+        store.lay(self.runner)
+        self.key, _ = passes.new_key()
+        self.pads = Path(self.tmp.name) / "pads" / "numen"
+        self.numen = Numen(self.runner, self.key, lambda place: place == "h_first", pads=self.pads, cloud=False)
+        self.alo, self.secret = accounts.make("agent", "Alo", "rain on the ledger")
+        store.add(self.runner, self.alo)
+
+    def test_numen_self_refused_remotely_accepted_locally_and_with_account_pad(self):
+        import json
+        import threading
+        import urllib.error
+        import urllib.request
+        from http.server import ThreadingHTTPServer
+        from nullcolony.numen import cli
+
+        with mock.patch.dict(os.environ, {"NULLCOLONY_DATA": self.tmp.name}), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(cli.main(["pad", "Alo", "--mb", "1"], runner=self.runner, out=io.StringIO()), 0)
+            # Refuses to overwrite an existing pad.
+            self.assertEqual(cli.main(["pad", "Alo", "--mb", "1"], runner=self.runner, out=io.StringIO()), 1)
+        server_pad = self.pads / "alo.pad"
+        self.assertTrue(server_pad.is_file())
+        client_copy = Path(self.tmp.name) / "carried.pad"
+        client_copy.write_bytes(server_pad.read_bytes())
+        client_pad = pnp.Pad(client_copy)
+
+        with mock.patch.dict(os.environ, SWITCH):
+            # Remote request with nms_ secret alone is refused (401).
+            self.assertEqual(self.numen.answer("POST", ["self"], {}, bearer=self.secret, local=False)[0], 401)
+            # Loopback request with nms_ secret is accepted (200).
+            status, said = self.numen.answer("POST", ["self"], {"about": "At home"}, bearer=self.secret, local=True)
+            self.assertEqual((status, said["account"]["about"]), (200, "At home"))
+            # Remote request with a one-time pad MAC is accepted once, and replay/tampering is refused.
+            signed = client_pad.sign({"account": "Alo", "about": "By pad"})
+            status, said = self.numen.answer("POST", ["self"], signed, local=False)
+            self.assertEqual((status, said["account"]["about"]), (200, "By pad"))
+            self.assertEqual(self.numen.answer("POST", ["self"], signed, local=False)[0], 401)
+            tampered = client_pad.sign({"account": "Alo", "about": "Honest"}) | {"about": "Forged"}
+            self.assertEqual(self.numen.answer("POST", ["self"], tampered, local=False)[0], 401)
+            # Passes are refused even over loopback.
+            self.assertEqual(self.numen.answer("POST", ["pass"], {"place": "h_first"}, bearer=self.secret, local=True)[0], 403)
+            # Cloud copy is frozen for mutations while reads stay open.
+            from nullcolony.numen.http import Numen
+
+            cloud = Numen(self.runner, self.key, lambda _p: True, pads=self.pads, cloud=True)
+            self.assertEqual(cloud.answer("POST", ["self"], {}, bearer=self.secret, local=True)[0], 403)
+            self.assertEqual(cloud.answer("GET", ["Alo"], {})[0], 200)
+
+            # Over HTTP: direct loopback works, X-Forwarded-For (remote) is refused unless signed with the pad.
+            server = ThreadingHTTPServer(("127.0.0.1", 0), register.Handler)
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            self.addCleanup(server.server_close)
+            self.addCleanup(server.shutdown)
+            url = f"http://127.0.0.1:{server.server_address[1]}/api/numen/self"
+            with mock.patch.object(register, "NUMEN", self.numen):
+                req_local = urllib.request.Request(
+                    url, data=b"{}", method="POST",
+                    headers={"Authorization": f"Bearer {self.secret}", "Content-Type": "application/json"},
+                )
+                with urllib.request.urlopen(req_local, timeout=5) as reply:
+                    self.assertEqual(reply.status, 200)
+                req_remote = urllib.request.Request(
+                    url, data=b"{}", method="POST",
+                    headers={"Authorization": f"Bearer {self.secret}", "X-Forwarded-For": "198.51.100.7",
+                             "Content-Type": "application/json"},
+                )
+                with self.assertRaises(urllib.error.HTTPError) as caught:
+                    urllib.request.urlopen(req_remote, timeout=5)
+                self.assertEqual(caught.exception.code, 401)
+                pad_body = json.dumps(client_pad.sign({"account": "Alo", "about": "Over wire"})).encode("utf-8")
+                req_pad = urllib.request.Request(
+                    url, data=pad_body, method="POST",
+                    headers={"X-Forwarded-For": "198.51.100.7", "Content-Type": "application/json"},
+                )
+                with urllib.request.urlopen(req_pad, timeout=5) as reply:
+                    self.assertEqual(reply.status, 200)
+                    self.assertEqual(json.loads(reply.read())["account"]["about"], "Over wire")
+
+
 if __name__ == "__main__":
     unittest.main()
