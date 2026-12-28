@@ -23,6 +23,9 @@
 - "You can add some Jade": the jewel, the default tint, is jade, a milky blue-green paler than the templates' emerald. Board tints still swap it.
 - "Night and day can have different colorized buttons" (after the preview): with no board tint, night's jewel is lamplight amber, for the desk "with the lamp left on". A board's tint stays the same day and night.
 
+## Decided (owner, Dec 28 2026, after a day of use: NULY-12)
+- "The white glass should maybe be a little more opaque, just slightly, and maybe golden": clear glass by day goes from about a quarter to under half opaque, in honey rather than white, with a gold glow along its foot. Night's glass was already warm and stays.
+
 ## Chosen while building
 - Fonts are in a file of their own, with Latin Extended, so a site that bundles its own fonts skips them and names like Jīnyào Yú keep their marks.
 - Old 21-tile faces are drawn as 42 square panes (`fromTiles`), and become the start of a person's glass. No migration of the database.
@@ -32,6 +35,7 @@
 - The jewel is made from the tint with color-mix, so a board's tint makes its own jewel.
 - The three-pane strip on the chosen row is gone: the jewel says "you are here" alone.
 - Faces keep their arch with no shine (Dec 26), though the templates' lancets shine.
+- On a phone the hills are seen from further right, past the houses: behind text their blurred roofs looked like a stain.
 
 ## Not taken, and why
 - Shine on faces (a sheen band, a glint, light behind, bright edge lines): the owner didn't like the shine and wants the glass about half transparent.

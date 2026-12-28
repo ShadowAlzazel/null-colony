@@ -46,7 +46,7 @@
 </section>
 
 <style>
-  .panel { display: grid; gap: var(--space-2); }
+  .panel { display: grid; gap: var(--space-2); margin-top: var(--space-3); }
   details { padding-top: var(--space-2); border-top: 1px solid var(--color-line); overflow-wrap: anywhere; }
   summary { font-weight: 700; cursor: pointer; min-height: 2.75rem; }
   ol { display: grid; gap: var(--space-1); margin: 0; padding-left: 1.4rem; }

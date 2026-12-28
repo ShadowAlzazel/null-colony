@@ -52,7 +52,7 @@
     <pre><code>git clone {BUILDINGS}
 cd null-campus
 python3 -m venv .venv
-source .venv/bin/activate          # Windows: .venv\Scripts\activate
+source .venv/bin/activate  # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 npm ci --prefix window &amp;&amp; npm run build --prefix window</code></pre>
   </section>

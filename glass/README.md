@@ -1,6 +1,6 @@
 # Glass: Stained Liquid Glass over parchment
 
-The one look of the Null Colony sites: nullcolony.net, the Concierge desk and null-campus. Warm parchment and nearly clear glass in front of misty hills, by day and by night, with jewels of stained liquid glass for what matters. This folder is the source. Other repositories keep a copy of it, never edited.
+The one look of the Null Colony sites: nullcolony.net, the Concierge desk and null-campus. Warm parchment and honeyed, half clear glass in front of misty hills, by day and by night, with jewels of stained liquid glass for what matters. This folder is the source. Other repositories keep a copy of it, never edited.
 
 | File | What it is |
 |---|---|
@@ -12,7 +12,7 @@ The one look of the Null Colony sites: nullcolony.net, the Concierge desk and nu
 
 ## Rules
 
-- **Two tiers of glass.** At rest, clear glass: nearly see-through, no border, a bright rim and a soft shadow (sidebar, drawer, cards, fields, quiet buttons). What matters is a jewel: liquid stained glass in the tint (the selected card, where you are, the button that acts, done, how much is done).
+- **Two tiers of glass.** At rest, clear glass: a little golden, about half see-through, no border, a bright rim and a soft shadow (sidebar, drawer, cards, fields, quiet buttons). What matters is a jewel: liquid stained glass in the tint (the selected card, where you are, the button that acts, done, how much is done).
 - **Jade by day, amber by night.** With no board tint the jewel is jade by day and lamplight amber by night. A board may choose another of the six, the same day and night; nothing else changes with it.
 - **Burgundy means it needs you.** `--rg-seal` and `.rg-urgent` stay burgundy under every tint: counts that wait on you, stuck, warnings. Nothing else.
 - **No borders.** Edges are light and shadow, never a line around a pane. Buttons are droplets: pills.

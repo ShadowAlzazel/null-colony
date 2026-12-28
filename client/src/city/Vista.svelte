@@ -34,4 +34,9 @@
     height: 108%;
     filter: blur(7px);
   }
+
+  /* A tall screen looks past the houses: blurred behind text, their roofs read as a stain. */
+  @media (max-width: 620px) {
+    .vista { left: auto; right: 0; width: auto; aspect-ratio: 8 / 5; }
+  }
 </style>

@@ -746,7 +746,7 @@ span.latch {
   position: sticky;
   z-index: 20;
   top: 0;
-  background: linear-gradient(180deg, rgba(250, 244, 230, 0.72), rgba(248, 241, 226, 0.5));
+  background: linear-gradient(180deg, rgba(253, 246, 228, 0.84), rgba(250, 239, 212, 0.66));
   -webkit-backdrop-filter: blur(12px) saturate(1.2);
   backdrop-filter: blur(12px) saturate(1.2);
   box-shadow: 0 10px 24px -20px rgba(29, 22, 17, 0.4), inset 0 -1px 0 rgba(255, 255, 255, 0.55);
@@ -802,19 +802,64 @@ span.latch {
   box-shadow: inset 0 -2.5px var(--rg-tint-mid);
 }
 
+.nav-open,
+.nav-words {
+  display: none;
+}
+
+/* On a phone every page is behind one button, so none is out of sight past the edge. */
 @media (max-width: 800px) {
   .site-nav {
-    padding-right: 0;
-    padding-left: 1rem;
+    padding: 0 0.5rem 0 1rem;
   }
 
-  /* On a phone the links slide sideways, and the header stays one line tall. */
+  .nav-open {
+    display: block;
+    min-height: 2.75rem;
+    padding: 0 0.75rem;
+    border: 0;
+    background: none;
+    color: var(--color-ink);
+    font: 600 1.05rem/1 var(--font-ui);
+  }
+
   .site-links {
-    overflow-x: auto;
-    scrollbar-width: none;
-    -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent);
-    mask-image: linear-gradient(90deg, #000 88%, transparent);
-    padding-right: 2.5rem;
+    display: none;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    padding: 0.4rem 1rem 0.9rem;
+    background: var(--rg-glass-strong), var(--rg-ground);
+    box-shadow: 0 24px 30px -20px rgba(29, 22, 17, 0.4);
+  }
+
+  .site-links.open {
+    display: grid;
+  }
+
+  .site-links a {
+    padding: 0;
+    gap: 0.6rem;
+    font-size: 1.15rem;
+  }
+
+  .site-links a + a {
+    border-top: 1px solid var(--color-line);
+  }
+
+  .site-links a.here {
+    box-shadow: none;
+    color: var(--color-seal);
+    font-weight: 600;
+  }
+
+  .nav-self span {
+    max-width: 100%;
+  }
+
+  .nav-words {
+    display: inline;
   }
 }
 
@@ -981,6 +1026,19 @@ span.latch {
 @media (max-width: 800px) {
   .kinds {
     grid-template-columns: 1fr;
+  }
+
+  /* The numeral hangs beside a title of two lines, and a command wraps instead of running off the edge. */
+  .steps h2:has(> .step) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+  }
+
+  .prose pre {
+    padding: var(--space-2);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
 
   .kinds dd {
@@ -1828,6 +1886,23 @@ button.link {
 }
 
 @media (max-width: 560px) {
+  /* What a building is doing goes under its name, not beside it. */
+  .hotel-row {
+    flex-wrap: wrap;
+    gap: 0.25rem var(--space-2);
+    padding: var(--space-2);
+  }
+
+  .hotel-row .row-main {
+    flex: 1 1 100%;
+  }
+
+  .hotel-row .row-state {
+    margin-left: calc(3.6rem + var(--space-2));
+    justify-items: start;
+    text-align: left;
+  }
+
   .room-row {
     grid-template-columns: 1fr;
     gap: 0.3rem;

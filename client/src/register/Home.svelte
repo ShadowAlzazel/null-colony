@@ -459,8 +459,8 @@
   .tried { text-align: right; font: 700 1rem/1.3 var(--font-ui); }
 
   .gem { width: 0.85rem; height: 0.85rem; margin: 0 0.25rem; transform: rotate(45deg); border: 2px solid #a08f74; background: linear-gradient(135deg, #fff, transparent 60%); }
-  .gem.untried, .gem.high { border-color: #a5483a; background: linear-gradient(135deg, #fff4ea, #d9a593 70%); }
-  .gem.highest { border-color: var(--color-seal); background: linear-gradient(135deg, #e08a76, #7b1e1a 60%); }
+  .gem.untried, .gem.high { border-color: #9c3448; background: linear-gradient(135deg, #fff4ea, #d9a593 70%); }
+  .gem.highest { border-color: transparent; background: var(--slg-burgundy-bg); }
 
   .steps-in { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14.5rem), 1fr)); gap: 1.5rem; margin: 0.5rem 0 0; padding: 0; list-style: none; }
   .steps-in li { display: flex; gap: 0.9rem; }
@@ -513,7 +513,7 @@
     .desk { grid-template-columns: 1fr; }
     table, tbody, tr, tbody th, tbody td { display: block; }
     thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-    tbody tr { padding: 0.9rem 1rem; background: rgba(255, 252, 242, 0.55); border-bottom: 1px solid var(--color-line); }
+    tbody tr { padding: 1.1rem 0; border-top: 1px solid var(--color-line); }
     tbody th, tbody td { padding: 0.25rem 0; border: 0; background: none; }
     tbody td[data-label] { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); }
     tbody td[data-label]::before { content: attr(data-label); grid-row: span 2; color: var(--color-muted); }

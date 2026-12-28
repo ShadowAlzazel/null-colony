@@ -46,7 +46,9 @@
 
   @media (max-width: 800px) {
     .opening { grid-template-columns: 1fr; gap: var(--space-3); padding-bottom: var(--space-4); }
-    .picture { width: 14rem; height: 16rem; }
+    /* A wide, low window, so the name is on the first screen. */
+    .picture { height: 11.5rem; }
+    .picture :global(.emblem) { border-radius: 6rem 6rem var(--rg-radius) var(--rg-radius); }
     .lede { font-size: 1.2rem; }
     /* A long name shrinks with the screen, and breaks only if it still cannot fit. */
     .words .display { font-size: min(2.75rem, 10.5vw); overflow-wrap: anywhere; }

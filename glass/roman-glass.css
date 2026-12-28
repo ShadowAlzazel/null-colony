@@ -37,10 +37,10 @@
     radial-gradient(115% 88% at 24% 12%, rgba(255, 206, 216, 0.42), transparent 56%),
     linear-gradient(160deg, rgba(138, 40, 62, 0.9), rgba(86, 20, 36, 0.95));
   --slg-burgundy-shadow: 0 8px 16px -8px rgba(84, 20, 36, 0.5), inset 0 1.5px 1px rgba(255, 228, 234, 0.6), inset 0 -3px 6px rgba(40, 8, 16, 0.42);
-  /* Tier 2, clear: nearly clear glass that lets the parchment and the hills show through. */
-  --slg-clear-bg: linear-gradient(145deg, rgba(255, 253, 248, 0.34), rgba(248, 242, 230, 0.18) 52%, rgba(255, 252, 245, 0.26));
-  --slg-clear-shadow: 0 14px 28px -18px rgba(29, 22, 17, 0.24), 0 2px 6px -2px rgba(29, 22, 17, 0.05), inset 0 1.5px 1px rgba(255, 255, 255, 0.66), inset 0 -1.5px 6px rgba(102, 84, 62, 0.08);
-  --slg-clear-blur: blur(8px) saturate(112%);
+  /* Tier 2, clear: honeyed glass, clear enough for the hills and frosted enough to read on. */
+  --slg-clear-bg: linear-gradient(145deg, rgba(255, 249, 232, 0.52), rgba(251, 236, 202, 0.36) 52%, rgba(255, 246, 222, 0.46));
+  --slg-clear-shadow: 0 14px 28px -18px rgba(29, 22, 17, 0.24), 0 2px 6px -2px rgba(29, 22, 17, 0.05), inset 0 1.5px 1px rgba(255, 252, 238, 0.78), inset 0 -1.5px 6px rgba(186, 138, 52, 0.1);
+  --slg-clear-blur: blur(10px) saturate(112%);
   /* A liquid fill, in the tint, for how much is done. */
   --slg-liquid: linear-gradient(180deg, color-mix(in srgb, var(--rg-tint-light) 80%, transparent), color-mix(in srgb, var(--rg-tint-mid) 92%, transparent) 44%, var(--rg-tint-deep));
   --slg-vessel: linear-gradient(180deg, rgba(255, 255, 255, 0.32), rgba(232, 224, 206, 0.18) 50%, rgba(29, 22, 17, 0.1));
@@ -57,8 +57,8 @@
   --rg-glass: var(--slg-clear-bg);
   --rg-glass-strong: linear-gradient(150deg, rgba(255, 254, 250, 0.97) 0%, rgba(253, 248, 236, 0.96) 55%, rgba(250, 241, 223, 0.96) 100%);
   --rg-bar-glass: var(--slg-clear-bg);
-  --rg-well: linear-gradient(180deg, rgba(255, 252, 243, 0.32), rgba(240, 229, 206, 0.18));
-  --rg-pane: rgba(255, 253, 246, 0.42);
+  --rg-well: linear-gradient(180deg, rgba(255, 249, 232, 0.42), rgba(246, 230, 196, 0.28));
+  --rg-pane: rgba(255, 250, 235, 0.5);
   --rg-edge: rgba(29, 22, 17, 0.14);
   --rg-edge-soft: rgba(29, 22, 17, 0.08);
   --rg-highlight: rgba(255, 255, 255, 0.72);
@@ -146,6 +146,8 @@ body.rg {
   filter: blur(7px);
   pointer-events: none;
 }
+/* A tall screen looks past the houses: blurred behind text, their roofs read as a stain. */
+@media (max-width: 620px) { .rg-vista { background-position: 100% center; } }
 
 .rg-glass {
   position: relative;

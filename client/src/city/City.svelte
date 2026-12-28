@@ -203,7 +203,6 @@
     position: absolute;
     width: max-content;
     transform: translate(-50%, -100%);
-    filter: drop-shadow(0 8px 10px rgba(74, 48, 28, 0.28));
   }
 
   .plate {
@@ -215,14 +214,21 @@
     padding: 0.45rem 1rem 0.55rem;
     text-align: center;
     color: var(--color-ink);
-    border: 1px solid var(--rg-edge);
+    border: 0;
     border-radius: var(--rg-round);
-    background: var(--rg-frost), var(--rg-pane);
-    box-shadow: inset 0 1px 0 var(--rg-highlight);
-    transition: border-color 400ms ease, color 400ms ease;
+    /* More of the clear glass than elsewhere: red arches and a red sun stand right behind these words. */
+    background: var(--slg-clear-bg), rgba(255, 248, 230, 0.6);
+    -webkit-backdrop-filter: var(--slg-clear-blur);
+    backdrop-filter: var(--slg-clear-blur);
+    box-shadow: 0 10px 18px -8px rgba(74, 48, 28, 0.36), var(--slg-clear-shadow);
+    transition: color 400ms ease;
   }
 
-  .plate:hover { color: var(--color-seal); border-color: var(--rg-accent); }
+  @media (prefers-reduced-transparency: reduce) {
+    .plate { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--rg-glass-strong); }
+  }
+
+  .plate:hover { color: var(--color-seal); }
   .plate:focus-visible { outline: 2px solid var(--color-seal); outline-offset: 2px; }
 
   .plate small {
@@ -248,9 +254,9 @@
 
   @media (max-width: 600px) {
     .city { width: 690px; }
-    .plate { max-width: max(calc(var(--slot) + 0.5rem), 7.2rem); padding-inline: 0.95rem; }
+    .plate { max-width: 8rem; padding-inline: 0.6rem; }
     .plate-at.high { margin-top: -2.9rem; }
-    .plate strong { font-size: 0.85rem; }
+    .plate strong { font-size: 0.8rem; }
     .plate small { display: none; }
   }
 </style>
