@@ -381,7 +381,15 @@ class Book:
             public_reach(entry["reach"])
         claim = str(body.get("claim") or "")[:200]
         wanted = str(body.get("address") or "")[:40]
-        if self.pnp and not local:
+        secret = str(body.get("relay") or "")
+        secret = secret if not self.pnp and 16 <= len(secret) <= 128 else ""
+        issued = None
+        known = self.ledger.check_in_known(entry, claim, secret) if claim and not self.pnp else None
+        if known:
+            entry["address"] = known
+            if secret:
+                self._relays[known] = secret
+        elif self.pnp and not local:
             # Under the P = NP switch no claim is believed: it crossed a network. A pad proves the owner.
             proven, address = self._proven(entry, body)
             if proven:
@@ -391,16 +399,15 @@ class Book:
                 last = self.ledger.last(entry["id"])
                 if last:
                     entry["status"] = last["status"]
-            issued = None
         else:
             entry["address"], issued = self._assign(entry, local, claim, wanted, source)
         # The building's relay secret, kept only once it has shown it may hold the address. Under the
         # switch a secret sent over a network proves nothing, and an HMAC can be forged: none is kept.
-        secret = str(body.get("relay") or "")
-        if not self.pnp and 16 <= len(secret) <= 128 and secret != self.relay_for(entry["address"]):
-            self.ledger.move(entry["address"], relay=secret)
-            self._relays[entry["address"]] = secret
-        self.ledger.check_in(entry)
+        if not known:
+            if secret and secret != self.relay_for(entry["address"]):
+                self.ledger.move(entry["address"], relay=secret)
+                self._relays[entry["address"]] = secret
+            self.ledger.check_in(entry)
         with self._cache_lock:
             self._cache.clear()
         shown = self._public(entry, lobbies=None, answering=None)
