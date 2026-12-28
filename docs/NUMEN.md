@@ -125,6 +125,8 @@ GET  /api/numen/cancelled?place=<place>
                             {"cancelled": ["p_...", ...]}: pass ids cancelled for that place in the last hour
 GET  /api/numen/looks?ids=n_...,n_...
                             {"looks": {"n_...": "<mark>"}}: a mark for each that changes when its face does; 1 to 100
+                            &faces=n_...,n_...  adds {"faces": {"n_...": {"face", "glass"}}}, with their marks; up to 20
+                            &names=<name>,...   adds {"agents": {"<name>": true}}: whether a living agent wears it; up to 20
 GET  /api/numen/<name>      {"account": {...}}, everything but the secret's hash; 404 when the name is free,
                             400 when no account could wear it
 POST /api/numen/account     {"kind", "name", "true_form", "platform"?, "kernel"?, "github"?}

@@ -387,6 +387,30 @@ class DoorsTest(unittest.TestCase):
         for ids in ("", ",".join(f"n_{n}" for n in range(101))):
             self.assertEqual(ask(ids)[0], 400)
 
+    def test_faces_and_names_are_told_for_many_in_one_trip(self):
+        secret = self.make()[1]["secret"]
+        self.make("Kumi", "another")
+        self.make("O'Neil San", "a third")
+        self.own(secret, glass=ARCH)
+        alo_id, kumi_id = (self.numen.answer("GET", [name], {})[1]["account"]["numen_id"] for name in ("Alo", "Kumi"))
+        self.runner.execute([("UPDATE numen SET retired_at = 1 WHERE name = 'Kumi'", ())])
+        query = {"ids": kumi_id, "faces": f"{alo_id},n_nobody", "names": "alo,Kumi,O'Neil San,Nobody,a%2Cb,looks"}
+        with mock.patch.object(self.runner, "_execute", wraps=self.runner._execute) as asked:
+            status, said = self.numen.answer("GET", ["looks"], {}, query=query)
+            self.assertEqual((status, asked.call_count), (200, 1))
+        self.assertEqual(said["looks"].keys(), {alo_id, kumi_id})
+        chosen = self.numen.answer("GET", ["Alo"], {})[1]["account"]
+        self.assertEqual(said["faces"], {alo_id: {"face": chosen["face"], "glass": chosen["glass"]}})
+        self.assertEqual(said["agents"], {"alo": True, "Kumi": False, "O'Neil San": True, "Nobody": False, "a,b": False, "looks": False})
+        many = ",".join(f"n_{n}" for n in range(21))
+        for query in ({"faces": many}, {"names": many}):
+            self.assertEqual(self.numen.answer("GET", ["looks"], {}, query=query)[0], 400)
+
+    def test_a_person_is_no_agent_by_name(self):
+        self.runner.execute([("INSERT INTO numen (numen_id, kind, name, true_form, secret_hash, made_at) "
+                              "VALUES ('n_1', 'person', 'Boss', 'b', 'x', 1)", ())])
+        self.assertEqual(self.numen.answer("GET", ["looks"], {}, query={"names": "Boss"})[1], {"looks": {}, "agents": {"Boss": False}})
+
     def test_before_the_look_is_laid_accounts_still_read_and_the_rest_still_changes(self):
         secret = self.make()[1]["secret"]
         self.runner.execute([("DROP TABLE numen_look", ())])
