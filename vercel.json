@@ -11,6 +11,7 @@
   "installCommand": "npm ci --prefix client",
   "buildCommand": "npm run build --prefix client",
   "outputDirectory": "client/dist",
+  "regions": ["pdx1"],
   "functions": {
     "api/index.py": {
       "maxDuration": 15,

@@ -48,8 +48,9 @@ a hotel's lobby or an exchange's items, from the building itself.
 
 Nothing is deployed yet. Check each step before the next.
 
-1. **Turso.** Make a database for the register, in the region nearest Vercel's functions (Vercel runs
-   them in Washington, D.C., `iad1`, unless you change it), and a token for that database alone:
+1. **Turso.** Make a database for the register, in the region nearest Vercel's functions (`regions` in
+   `vercel.json` runs them in Portland, Oregon, `pdx1`, beside the live database in `aws-us-west-2`),
+   and a token for that database alone:
 
    ```
    turso db create null-colony
