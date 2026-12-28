@@ -22,6 +22,7 @@ KEYS = {
     ("register", "public"): "REGISTER_PUBLIC",
     ("register", "port"): "REGISTER_PORT",
     ("register", "gateway"): "REGISTER_GATEWAY",
+    ("register", "trust_proxy"): "REGISTER_TRUST_PROXY",
     ("numen", "concierges"): "NUMEN_CONCIERGES",
 }
 

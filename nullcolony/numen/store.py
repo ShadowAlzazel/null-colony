@@ -6,6 +6,7 @@ Nothing here lays the tables on its own. lay() is called only by `python registe
 
 from __future__ import annotations
 
+import hashlib
 import sqlite3
 import time
 from pathlib import Path
@@ -138,6 +139,34 @@ def add(runner, account: dict) -> None:
 
 def made_since(runner, moment: float) -> int:
     return int(runner.execute([("SELECT COUNT(*) FROM numen WHERE made_at > ?", (moment,))])[0][1][0][0])
+
+
+def _sender_hash(sender: str) -> str:
+    return hashlib.sha256(f"signup:{sender}".encode("utf-8")).hexdigest()
+
+
+def signups_from(runner, sender: str, since: float) -> int:
+    """Count signups from this sender since `since`. Raises sqlite3/TursoError if table is not laid yet."""
+    rows = runner.execute(
+        [("SELECT COUNT(*) FROM numen_signups WHERE sender_hash = ? AND at > ?", (_sender_hash(sender), since))]
+    )[0][1]
+    return int(rows[0][0])
+
+
+def record_signup(runner, sender: str, now: float | None = None) -> None:
+    """Record a signup for per-sender rate limits and trim entries older than 24 hours."""
+    moment = time.time() if now is None else now
+    try:
+        runner.execute(
+            [
+                ("INSERT INTO numen_signups (sender_hash, at) VALUES (?, ?)", (_sender_hash(sender), moment)),
+                ("DELETE FROM numen_signups WHERE at < ?", (moment - 86400,)),
+            ]
+        )
+    except (sqlite3.Error, TursoError) as exc:
+        if "no such table" in str(exc):
+            return
+        raise
 
 
 def _tables(keys) -> dict[str, list[str]]:

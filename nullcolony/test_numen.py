@@ -255,13 +255,20 @@ class DoorsTest(unittest.TestCase):
         self.assertEqual(self.make("Sable", "a fourth", "1.2.3.4")[0], 429)
         self.assertEqual(self.make("Sable", "a fourth", "5.6.7.8")[0], 201)
 
-    def test_accounts_from_many_places_are_limited_together_even_after_a_restart(self):
+    def test_one_sender_is_stopped_across_restarts_while_others_are_slowed_not_blocked(self):
+        for number in range(3):
+            self.assertEqual(self.make(f"Spam {number}", f"spam poem {number}", source="1.2.3.4")[0], 201)
+        restarted = Numen(self.runner, self.key, lambda _p: True)
+        self.assertEqual(restarted.answer("POST", ["account"], {"kind": "agent", "name": "Spam 3", "true_form": "x"}, source="1.2.3.4")[0], 429)
         for number in range(30):
             alo(self.runner, name=f"Guest {number}", true_form=f"poem {number}")
-        restarted = Numen(self.runner, self.key, lambda _p: True)
-        status, _ = restarted.answer("POST", ["account"], {"kind": "agent", "name": "Late", "true_form": "x"}, source="9.9.9.9")
-        self.assertEqual(status, 429)
-        self.assertIsNone(store.by_name(self.runner, "Late"))
+        waited = []
+        slowed = Numen(self.runner, self.key, lambda _p: True, pause=waited.append)
+        status, _ = slowed.answer("POST", ["account"], {"kind": "agent", "name": "Honest", "true_form": "fresh poem"}, source="9.9.9.9")
+        self.assertEqual(status, 201)
+        self.assertEqual(len(waited), 1)
+        self.assertGreater(waited[0], 0)
+        self.assertIsNotNone(store.by_name(self.runner, "Honest"))
 
     def test_a_pass_comes_for_a_secret_and_a_known_place(self):
         secret = self.make()[1]["secret"]
@@ -413,14 +420,17 @@ class DoorsTest(unittest.TestCase):
                                              headers={"content-type": "application/json"})
             with urllib.request.urlopen(request, timeout=5) as reply:
                 self.assertEqual(reply.status, 201)
+                self.assertEqual(reply.headers.get("Cache-Control"), "no-store")
                 secret = json.loads(reply.read())["secret"]
             request = urllib.request.Request(f"{base}/pass", data=b'{"place": "h_first"}', method="POST",
                                              headers={"Authorization": f"Bearer {secret}"})
             with urllib.request.urlopen(request, timeout=5) as reply:
+                self.assertEqual(reply.headers.get("Cache-Control"), "no-store")
                 self.assertEqual(passes.check(json.loads(reply.read())["pass"], self.public, "h_first")["name"], "Wawa")
             with self.assertRaises(urllib.error.HTTPError) as caught:
                 urllib.request.urlopen(f"{base}/Nobody", timeout=5)
             self.assertEqual(caught.exception.code, 404)
+            self.assertEqual(caught.exception.headers.get("Cache-Control"), "no-store")
 
 
 class Device:

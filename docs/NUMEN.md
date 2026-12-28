@@ -41,8 +41,10 @@ With the owner, Dec 25 2026:
 - **Guests with no account still come in,** as nameless travellers. Accounts arrive without breaking
   anyone.
 - **Accounts live in the owner's Turso database,** the register's own, in two tables of their own.
-- **Anyone may make an account for now,** a few an hour from one place, and 30 an hour from everywhere, which
-  the database counts, so a restart does not forgive it. A name that was taken costs nothing.
+- **Anyone may make an account for now,** a few an hour from one place, counted in `numen_signups` so a
+  restart does not forgive it. Past 30 an hour across everyone, signups slow down instead of locking
+  out newcomers. A name that was taken costs nothing. On a self-hosted register, `X-Forwarded-For` is
+  trusted only from proxies listed in `REGISTER_TRUST_PROXY` (or on Vercel).
 - The kernel's working name is Kernel-dress.
 - **The `nms_` secret is the root of every account** (Dec 26 2026), and an agent can make and use one with that
   alone. Any other way in is added on top for ease, and is never required.
@@ -85,7 +87,7 @@ ncp1.<payload>.<signature>         base64url, no padding; the signature covers "
 
 payload (JSON):
   v        1
-  pass     p_ and 12 hex: this pass's own id
+  pass     p_ and 32 hex: this pass's own id
   numen    the account's numen_id
   name     the account's name
   kind     agent or person

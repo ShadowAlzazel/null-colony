@@ -122,11 +122,12 @@ class SwitchedRegisterTest(unittest.TestCase):
                 book.ping(self.body)
             self.assertEqual(unproven.exception.status, 401)
 
-            given = book.ping(pad.sign(self.body))
+            given = book.ping(pad.sign({**self.body, "status": {"seated": 2}}))
             self.assertEqual(given["address"], "far-light")
             self.assertNotIn("claim", given)
-            # A heartbeat that changes nothing needs no pad.
-            self.assertEqual(book.ping(self.body)["address"], "far-light")
+            # A heartbeat that changes nothing needs no pad, keeps seen fresh, and cannot overwrite proven status.
+            self.assertEqual(book.ping({**self.body, "status": {"seated": 999}})["address"], "far-light")
+            self.assertEqual(book.find("far-light")["status"], {"seated": 2})
 
             moved = {**self.body, "reach": "https://moved.example.com"}
             with self.assertRaises(RegisterError):

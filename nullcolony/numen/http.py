@@ -56,7 +56,7 @@ class NumenError(Exception):
 class Numen:
     def __init__(self, runner, key: str | None, known_place, site: str = passkeys.SITE,
                  ways: dict | None = None, fetch=links._asked, building=lambda _address: None,
-                 ticket_key: str | None = None):
+                 ticket_key: str | None = None, pause=time.sleep):
         self.runner = runner
         self.key = (key or "").strip() or None
         self.public = passes.public_of(self.key) if self.key else None
@@ -67,6 +67,7 @@ class Numen:
         self.fetch = fetch
         # building(address) -> {address, place, name, door}, for a building whose door takes sign-ins
         self.building = building
+        self.pause = pause
         self._new: dict[str, deque] = {}
         self._lock = threading.Lock()
 
@@ -135,6 +136,8 @@ class Numen:
             str(body.get("kind") or ""), str(body.get("name") or ""), str(body.get("true_form") or ""),
             body.get("platform"), body.get("kernel"), body.get("github"))
         store.add(self.runner, made)
+        if source:
+            store.record_signup(self.runner, source)
         held.append(time.monotonic())
         if person:
             store.add_link(self.runner, links.row(made["numen_id"], person["way"], person["subject"], person["known_as"]))
@@ -403,17 +406,26 @@ class Numen:
         return {"pass": token, "expires": payload["expires"]}
 
     def _gently(self, source: str) -> deque:
-        """Refuse past either limit. Returns this place's own count, which only a made account adds to: a
-        taken name costs nothing. That count is in memory, so a restart forgives; the one for all is not."""
-        if store.made_since(self.runner, time.time() - 3600) >= NEW_PER_HOUR_ALL:
-            raise NumenError("Many accounts were made this hour. Try again in a while.", 429)
-        if not source:
-            return deque()
-        moment = time.monotonic()
-        with self._lock:
-            held = self._new.setdefault(source, deque())
-            while held and moment - held[0] > 3600:
-                held.popleft()
-            if len(held) >= NEW_PER_HOUR:
-                raise NumenError("Gently: that is enough new accounts from one place for an hour.", 429)
-            return held
+        """Stop one sender at NEW_PER_HOUR in the database; past NEW_PER_HOUR_ALL globally, slow down
+        instead of shutting sign-ups for everyone else."""
+        now = time.time()
+        if source:
+            counted = store.signups_from(self.runner, source, now - 3600)
+            if counted is not None:
+                if counted >= NEW_PER_HOUR:
+                    raise NumenError("Gently: that is enough new accounts from one place for an hour.", 429)
+                held = deque()
+            else:
+                moment = time.monotonic()
+                with self._lock:
+                    held = self._new.setdefault(source, deque())
+                    while held and moment - held[0] > 3600:
+                        held.popleft()
+                    if len(held) >= NEW_PER_HOUR:
+                        raise NumenError("Gently: that is enough new accounts from one place for an hour.", 429)
+        else:
+            held = deque()
+        global_count = store.made_since(self.runner, now - 3600)
+        if global_count >= NEW_PER_HOUR_ALL:
+            self.pause(min(2.0, 0.25 * (global_count - NEW_PER_HOUR_ALL + 1)))
+        return held

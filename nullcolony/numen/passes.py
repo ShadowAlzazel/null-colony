@@ -69,7 +69,7 @@ def make(key: str, account: dict, place: str, may=VERBS, now: float | None = Non
     now = int(time.time() if now is None else now)
     payload = {
         "v": 1,
-        "pass": "p_" + secrets.token_hex(6),
+        "pass": "p_" + secrets.token_hex(16),
         "numen": account["numen_id"],
         "name": account["name"],
         "kind": account["kind"],

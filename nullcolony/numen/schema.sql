@@ -143,6 +143,13 @@ CREATE TABLE IF NOT EXISTS numen_passes (
 
 CREATE INDEX IF NOT EXISTS numen_passes_place ON numen_passes (place, cancelled)
 
+CREATE TABLE IF NOT EXISTS numen_signups (
+  sender_hash TEXT NOT NULL,
+  at          DOUBLE PRECISION NOT NULL
+)
+
+CREATE INDEX IF NOT EXISTS numen_signups_sender ON numen_signups (sender_hash, at)
+
 CREATE TRIGGER IF NOT EXISTS numen_never_deleted BEFORE DELETE ON numen
 BEGIN SELECT RAISE(ABORT, 'an account is never deleted'); END
 

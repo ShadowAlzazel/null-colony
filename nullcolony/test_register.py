@@ -334,12 +334,42 @@ class RelayTest(unittest.TestCase):
         from nullcolony import relay
 
         # Worked out by hand from the format in building/relay.py in null-campus. Change neither side alone.
-        message = b"198.51.100.7\n1700000000\nPOST\n/mcp"
-        with mock.patch.object(relay.time, "time", return_value=1_700_000_000.5):
-            signed = relay.headers("r" * 32, "198.51.100.7", "post", "/mcp?id=g_1")
-        self.assertEqual(signed, {"X-Colony-Client": "198.51.100.7", "X-Colony-Time": "1700000000",
-                                  "X-Colony-Sign": hmac.new(b"r" * 32, message, hashlib.sha256).hexdigest()})
+        body = b'{"jsonrpc":"2.0","method":"tools/list"}'
+        body_hash = hashlib.sha256(body).hexdigest()
+        message = f"198.51.100.7\n1700000000\nfixednonce\nPOST\n/mcp\n{body_hash}".encode("utf-8")
+        with mock.patch.object(relay.time, "time", return_value=1_700_000_000.5), \
+                mock.patch.object(relay.secrets, "token_urlsafe", return_value="fixednonce"):
+            signed = relay.headers("r" * 32, "198.51.100.7", "post", "/mcp?id=g_1", body)
+        self.assertEqual(
+            signed,
+            {
+                "X-Colony-Client": "198.51.100.7",
+                "X-Colony-Time": "1700000000",
+                "X-Colony-Nonce": "fixednonce",
+                "X-Colony-Sign": "v2." + hmac.new(b"r" * 32, message, hashlib.sha256).hexdigest(),
+            },
+        )
         self.assertEqual(relay.headers(None, "198.51.100.7", "POST", "/mcp"), {})
+
+    def test_forged_forwarded_for_is_ignored_without_trusted_proxy(self):
+        headers = {"X-Forwarded-For": "203.0.113.9, 10.0.0.1"}
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("VERCEL", None)
+            os.environ.pop("REGISTER_TRUST_PROXY", None)
+            self.assertEqual(register.client_source(headers, ("198.51.100.5", 4321)), "198.51.100.5")
+        with mock.patch.dict(os.environ, {"REGISTER_TRUST_PROXY": "127.0.0.1,10.0.0.0/8"}):
+            os.environ.pop("VERCEL", None)
+            self.assertEqual(register.client_source(headers, ("127.0.0.1", 4321)), "203.0.113.9")
+            self.assertEqual(register.client_source(headers, ("198.51.100.5", 4321)), "198.51.100.5")
+        with mock.patch.dict(os.environ, {"VERCEL": "1"}):
+            self.assertEqual(register.client_source(headers, ("127.0.0.1", 4321)), "203.0.113.9")
+
+    def test_vercel_headers_carry_a_strict_script_csp(self):
+        config = json.loads((Path(__file__).resolve().parents[1] / "vercel.json").read_text(encoding="utf-8"))
+        headers = {item["key"]: item["value"] for block in config["headers"] for item in block["headers"]}
+        csp = headers.get("Content-Security-Policy", "")
+        self.assertIn("script-src 'self'", csp)
+        self.assertNotIn("unsafe-inline", csp.split("script-src")[1].split(";")[0])
 
     def test_the_register_keeps_a_relay_secret_only_from_the_claim_holder(self):
         book = Book(fetch=lambda _reach: {"floors": []})
