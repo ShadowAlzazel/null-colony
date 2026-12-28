@@ -22,6 +22,7 @@ export async function request(path, options = {}) {
     response = await fetch(path, {
       method: options.method || "GET",
       headers,
+      credentials: options.credentials,
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
     });
   } catch {
