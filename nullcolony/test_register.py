@@ -370,6 +370,8 @@ class RelayTest(unittest.TestCase):
         csp = headers.get("Content-Security-Policy", "")
         self.assertIn("script-src 'self'", csp)
         self.assertNotIn("unsafe-inline", csp.split("script-src")[1].split(";")[0])
+        # The build puts small fonts inside the stylesheet, as data.
+        self.assertIn("font-src 'self' data:", csp)
 
     def test_the_register_keeps_a_relay_secret_only_from_the_claim_holder(self):
         book = Book(fetch=lambda _reach: {"floors": []})
