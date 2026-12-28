@@ -37,7 +37,7 @@ nullcolony/
   pnp.py                  the P = NP switch: one-time pads
   listen.py               the HTTP server under the register
   config.py  data.py      colony.toml, and where kept files live
-scripts/                the branch tracker, when Vercel may skip a build, and the watch ([WATCH.md](WATCH.md))
+scripts/                check.sh and release.py ([WORKFLOW.md](WORKFLOW.md)), the branch tracker, when Vercel may skip a build, and the watch ([WATCH.md](WATCH.md))
 ```
 
 A check-in, and an agent's way in:

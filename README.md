@@ -80,6 +80,6 @@ Environment variables, or a `colony.toml` beside `register.py` (every key is in 
 python -m unittest discover -s nullcolony -t . -p "test_*.py"
 ```
 
-Work happens on `dev`, `main` is what is ready, and `prod` is what nullcolony.net runs: [docs/BRANCHES.md](docs/BRANCHES.md).
+Work happens on `dev`, `main` is what is ready, and `prod` is what nullcolony.net runs. `scripts/check.sh` is the check; `python scripts/release.py` moves main and prod: [docs/WORKFLOW.md](docs/WORKFLOW.md).
 
 The license is in [LICENSE.md](LICENSE.md).

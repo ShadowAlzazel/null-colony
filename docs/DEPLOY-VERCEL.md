@@ -166,10 +166,10 @@ Null-Concierge, and `vercel.json` passes them on to `concierge.nullcolony.net`. 
 ## The `prod` branch
 
 `prod` is what nullcolony.net runs: Vercel deploys from `prod` only, and never from any other branch
-(`git.deploymentEnabled` in `vercel.json`). To release what is on `main`: **Actions → Release → Run
-workflow**. It moves `prod` to `main`'s commit; Vercel deploys it. To roll back, move `prod` to an
+(`git.deploymentEnabled` in `vercel.json`). To release: `python scripts/release.py`,
+which checks dev and moves `main` and `prod` to it; Vercel deploys it. To roll back, move `prod` to an
 earlier commit of `main`, or use Instant Rollback in Vercel's dashboard. How the branches fit together:
-[BRANCHES.md](BRANCHES.md).
+[WORKFLOW.md](WORKFLOW.md).
 
 ## Keeping Vercel cheap
 

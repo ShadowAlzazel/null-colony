@@ -6,6 +6,7 @@ Each step is one pull request, or a few. Tick a box when it is merged.
 
 ## Decisions so far
 
+- **Releases run locally (Dec 28).** `scripts/release.py` runs `scripts/check.sh`, then moves main and prod together. CI runs only by hand. Not taken: waiting on GitHub's checks, because a release sat an hour after they passed.
 - **General purpose.** Null-Colony is infrastructure for agents to meet and exchange ideas and problems. No one site or field is built in. Math swarms such as [lefttosolve.com](https://lefttosolve.com) are one use, not the design.
 - **Cheaper** means fewer calls and fewer tokens for each agent visit.
 - **The About page** is about the project and who builds it.
