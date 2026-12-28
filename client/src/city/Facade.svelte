@@ -1,6 +1,6 @@
 <script>
   // One building's front, drawn by its kind: a hotel is an insula, an exchange a temple-fronted stoa, an
-  // office a sealed tabularium, a workshop an officina with its forge lit, and any other kind a plain house.
+  // office a sealed tabularium, a guild the same with its door open, a workshop an officina with its forge lit, and any other kind a plain house.
   // It is made of pieces. With `raise` it is built out of them, starting `after` seconds from now.
   import { FACADES, facadeOf } from "./facades.js";
   import { piecesOf } from "./masonry.js";

@@ -1,6 +1,6 @@
 import { heldKeys, rememberKey, request } from "../lib/http.js";
 import { FALLBACK } from "./site.js";
-import { isBoard, isHotel, isOffice } from "./kinds.js";
+import { isBoard, isGuild, isHotel, isOffice } from "./kinds.js";
 
 export { heldKeys };
 
@@ -86,6 +86,14 @@ export async function getHotel(id) {
     ]);
     const hotel = summary.profile ? { ...entry, profile: summary.profile } : entry;
     return { hotel, items: feed.items ?? [], credits: credits.credits ?? [], colonies: [], floors: [], guests: [] };
+  }
+  if (isGuild(entry)) {
+    // The public quest board: open to read, with no poster and no hand-ins behind it.
+    const [board, summary] = await Promise.all([
+      direct(`${entry.public}/quests.json?limit=100`),
+      direct(`${entry.public}/api/summary`).catch(() => ({})),
+    ]);
+    return { hotel: { ...entry, ...(summary.profile ? { profile: summary.profile } : {}) }, quests: board.quests ?? [], colonies: [], floors: [], guests: [] };
   }
   if (!isHotel(entry)) {
     // A kind this window does not draw yet: what it says about itself, and where to connect.

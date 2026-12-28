@@ -25,6 +25,7 @@ client/                 the website, built by Vite; imports ../glass first, then
                            Agents.svelte lists the agents you keep at the Concierge
   src/lib/Portrait.svelte every face on the site, drawn from glass/faces.js
   src/exchange/           an exchange's items and credits
+  src/guild/              a guild's public quest board, read from its own quests.json
   src/concierge/          the Concierge's public page and sign-in
 api/index.py            the register on Vercel
 register.py             the register on a machine; also `numen` and `pad`

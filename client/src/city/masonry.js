@@ -44,6 +44,27 @@ const LINE = "#a98650", GOLD = "#f0cf83";
 const part = (d, fill, y, more) => ({ d, fill, y, ...more });
 const lamp = (d) => ({ d, fill: "lamp", y: -1000, how: "light" });
 
+// The office's walls, windows and doorframe: an office seals the door, a guild opens it.
+function tabularium() {
+  const heavy = { rough: 0.035, bond: true };
+  return [
+    ...lay(box(16, 113, 188, 127), 5, 6, WALL, heavy).map((stone) => ({ ...stone, joint: true })),
+    ...lay(box(204, 113, 50, 127), 1, 6, SIDE, heavy).map((stone) => ({ ...stone, joint: true })),
+    ...lay(box(16, 40, 188, 62), 6, 4, WALL), ...lay(box(204, 40, 50, 62), 2, 4, SIDE),
+    ...times(9, (i) => part(`M${10 + i * 28} 16h20v14h-20Z`, "wall", 29 - i / 10)),
+    ...lay(box(6, 30, 258, 10), 8, 1, STONE), ...lay(box(12, 102, 246, 7), 8, 1, STONE),
+    part("M6 40H264V45H6Z", LINE, 41), part("M12 109H258V113H12Z", LINE, 112),
+    ...times(6, (i) => part(arch(28 + i * 37, 56, 24, 40), "dark", 55)),
+    ...times(6, (i) => part(`M${40 + i * 37} 58v38`, null, 54, { stroke: "#b08a3c", thick: 3 })),
+    part(arch(92, 132, 86, 108), "stone", 128),
+  ];
+}
+
+const star = (x, y, r) => `M${times(10, (i) => {
+  const angle = (Math.PI * i) / 5 - Math.PI / 2, reach = i % 2 ? r * 0.42 : r;
+  return `${n(x + reach * Math.cos(angle))} ${n(y + reach * Math.sin(angle))}`;
+}).join("L")}Z`;
+
 const BUILDINGS = {
   hotel() {
     const LIT = new Set(["0-1", "0-3", "1-0", "1-2", "2-1", "2-4"]);
@@ -91,21 +112,21 @@ const BUILDINGS = {
   },
   office() {
     const bolts = [113, 125, 145, 157].flatMap((x) => [176, 214, 230].map((y) => `M${x} ${y - 2.6}a2.6 2.6 0 1 1-.1 0Z`)).join("");
-    const heavy = { rough: 0.035, bond: true };
     return [
-      ...lay(box(16, 113, 188, 127), 5, 6, WALL, heavy).map((stone) => ({ ...stone, joint: true })),
-      ...lay(box(204, 113, 50, 127), 1, 6, SIDE, heavy).map((stone) => ({ ...stone, joint: true })),
-      ...lay(box(16, 40, 188, 62), 6, 4, WALL), ...lay(box(204, 40, 50, 62), 2, 4, SIDE),
-      ...times(9, (i) => part(`M${10 + i * 28} 16h20v14h-20Z`, "wall", 29 - i / 10)),
-      ...lay(box(6, 30, 258, 10), 8, 1, STONE), ...lay(box(12, 102, 246, 7), 8, 1, STONE),
-      part("M6 40H264V45H6Z", LINE, 41), part("M12 109H258V113H12Z", LINE, 112),
-      ...times(6, (i) => part(arch(28 + i * 37, 56, 24, 40), "dark", 55)),
-      ...times(6, (i) => part(`M${40 + i * 37} 58v38`, null, 54, { stroke: "#b08a3c", thick: 3 })),
-      part(arch(92, 132, 86, 108), "stone", 128),
+      ...tabularium(),
       part(arch(101, 142, 68, 98), "bronze", -900, { how: "light" }),
       part("M135 142v98", null, -900, { stroke: "#1e3d36", thick: 3, how: "light" }),
       part(bolts, GOLD, -950, { how: "light" }),
       part("M135 180a14 14 0 1 1-.1 0Z", "roof", -1000, { stroke: GOLD, thick: 3 }),
+    ];
+  },
+  // The office's stone with its door open and lit, and a gold star over it.
+  guild() {
+    return [
+      ...tabularium(),
+      part(arch(101, 142, 68, 98), "dark", 141),
+      lamp(arch(109, 152, 52, 88)),
+      part(star(135, 123, 8), GOLD, -1000, { stroke: "#b08a3c", thick: 1 }),
     ];
   },
   workshop() {

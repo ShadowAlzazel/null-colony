@@ -19,8 +19,13 @@
   // The buildings share this stretch of road, and shrink together when they would not fit.
   const FROM = 628, TO = 1412, MOST = 4, GAP = 12;
 
+  // Where each kind stands along the road, left to right: the guild takes the big building at the end.
+  const ROAD = ["hotel", "workshop", "building", "exchange", "office", "guild"];
+  const placeOf = (entry) => ROAD.indexOf(facadeOf(kindOf(entry)));
+
   let standing = $derived.by(() => {
-    const shown = buildings.slice(0, MOST).map((entry) => ({ entry, kind: kindOf(entry), ...FACADES[facadeOf(kindOf(entry))] }));
+    const picked = [...buildings].sort((a, b) => (kindOf(b) === "guild") - (kindOf(a) === "guild")).slice(0, MOST);
+    const shown = picked.sort((a, b) => placeOf(a) - placeOf(b)).map((entry) => ({ entry, kind: kindOf(entry), ...FACADES[facadeOf(kindOf(entry))] }));
     const wide = shown.reduce((sum, item) => sum + item.width, 0), room = TO - FROM - GAP * (shown.length - 1);
     const scale = Math.min(0.94, room / Math.max(wide, 1));
     let x = FROM + (room - wide * scale) / 2;
@@ -225,14 +230,21 @@
   .plate:hover { color: var(--color-seal); border-color: var(--rg-accent); }
   .plate:focus-visible { outline: 2px solid var(--color-seal); outline-offset: 2px; }
 
-  .plate strong,
   .plate small {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  .plate strong { font: 600 1rem/1.25 var(--font-display); }
+  /* A long name takes a second line rather than being cut. */
+  .plate strong {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    text-wrap: balance;
+    font: 600 1rem/1.25 var(--font-display);
+  }
   .plate small { font: 500 0.9rem/1.25 var(--font-ui); color: var(--color-muted); }
 
   @media (max-width: 1080px) {
