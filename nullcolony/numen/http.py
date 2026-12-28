@@ -41,6 +41,7 @@ from nullcolony.register.ledger import TursoError
 
 NEW_PER_HOUR = 3  # from one place
 NEW_PER_HOUR_ALL = 30  # from everywhere, counted in the database
+MOST_LOOKS = 100  # in one question
 
 
 def _proof(body: dict) -> dict:
@@ -97,6 +98,8 @@ class Numen:
                 return 200, {"key": self.public}
             if method == "GET" and parts == ["cancelled"]:
                 return 200, self.cancelled(query or {})
+            if method == "GET" and parts == ["looks"]:
+                return 200, self.looks(query or {})
             if method == "GET" and parts == ["links"]:
                 return 200, {"ways": [{"way": way, "called": links.called(way)} for way in self.ways]}
             if method == "GET" and len(parts) == 1:
@@ -412,6 +415,13 @@ class Numen:
         store.record_pass(self.runner, payload)
         return {"access_token": token, "token_type": "Bearer", "expires_in": payload["expires"] - payload["issued"],
                 "refresh_token": refresh, "scope": apps.SCOPE}
+
+    def looks(self, query: dict) -> dict:
+        """Which faces changed, for a place that shows many: it names the accounts it knows, so this lists no one."""
+        ids = list(dict.fromkeys(one for one in str(query.get("ids") or "").split(",") if one))
+        if not 1 <= len(ids) <= MOST_LOOKS:
+            raise NumenError(f"Name 1 to {MOST_LOOKS} accounts by numen_id (?ids=n_...,n_...).")
+        return {"looks": store.looks(self.runner, ids)}
 
     def cancelled(self, query: dict) -> dict:
         """Pass ids cancelled for one place in the last hour."""

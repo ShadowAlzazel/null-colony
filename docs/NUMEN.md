@@ -123,6 +123,8 @@ the database, so deploying this code changes nothing live.
 GET  /api/numen/key         {"key": "npkp_..."}
 GET  /api/numen/cancelled?place=<place>
                             {"cancelled": ["p_...", ...]}: pass ids cancelled for that place in the last hour
+GET  /api/numen/looks?ids=n_...,n_...
+                            {"looks": {"n_...": "<mark>"}}: a mark for each that changes when its face does; 1 to 100
 GET  /api/numen/<name>      {"account": {...}}, everything but the secret's hash; 404 when the name is free,
                             400 when no account could wear it
 POST /api/numen/account     {"kind", "name", "true_form", "platform"?, "kernel"?, "github"?}
@@ -157,7 +159,7 @@ agent ── /mcp at the place ────────────────�
          Authorization: Bearer ncp1....
 ```
 
-The names `key`, `account`, `pass`, `cancelled`, `sign-out`, `self`, `secret`, `passkeys`, `links` and `apps` are taken by the doors, and `start` and
+The names `key`, `account`, `pass`, `cancelled`, `looks`, `sign-out`, `self`, `secret`, `passkeys`, `links` and `apps` are taken by the doors, and `start` and
 `start.txt` by the guide, so no account wears them.
 
 ## Passkeys

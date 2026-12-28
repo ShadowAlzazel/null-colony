@@ -367,6 +367,26 @@ class DoorsTest(unittest.TestCase):
             self.assertEqual(asked.call_count, 2)
         self.assertEqual((chosen["face"], chosen["about"], len(chosen["glass"]["panes"])), ("012" * 7, "hello", len(ARCH["panes"])))
 
+    def test_a_mark_tells_that_a_face_changed_and_only_for_accounts_named_by_id(self):
+        secret = self.make()[1]["secret"]
+        alo_id, kumi_id = (self.numen.answer("GET", [name], {})[1]["account"]["numen_id"]
+                           for name in ("Alo", self.make("Kumi", "another")[1]["account"]["name"]))
+        ask = lambda ids: self.numen.answer("GET", ["looks"], {}, query={"ids": ids})  # noqa: E731
+        with mock.patch.object(self.runner, "_execute", wraps=self.runner._execute) as asked:
+            before = ask(f"{alo_id},{kumi_id},n_nobody")[1]["looks"]
+            self.assertEqual(asked.call_count, 1)
+        self.assertEqual(before.keys(), {alo_id, kumi_id})
+        self.own(secret, about="words are no face")
+        self.assertEqual(ask(alo_id)[1]["looks"], {alo_id: before[alo_id]})
+        seen = {before[alo_id]}
+        for changes in ({"face": "012" * 7}, {"glass": ARCH}, {"face": ""}):
+            self.own(secret, **changes)
+            seen.add(ask(alo_id)[1]["looks"][alo_id])
+        self.assertEqual(len(seen), 4)
+        self.assertEqual(ask(kumi_id)[1]["looks"], {kumi_id: before[kumi_id]})
+        for ids in ("", ",".join(f"n_{n}" for n in range(101))):
+            self.assertEqual(ask(ids)[0], 400)
+
     def test_before_the_look_is_laid_accounts_still_read_and_the_rest_still_changes(self):
         secret = self.make()[1]["secret"]
         self.runner.execute([("DROP TABLE numen_look", ())])
