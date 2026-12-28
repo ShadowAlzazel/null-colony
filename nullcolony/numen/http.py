@@ -100,10 +100,10 @@ class Numen:
             if method == "GET" and parts == ["links"]:
                 return 200, {"ways": [{"way": way, "called": links.called(way)} for way in self.ways]}
             if method == "GET" and len(parts) == 1:
-                found = store.by_name(self.runner, accounts.name_of(unquote(parts[0])))
+                found = store.with_look(self.runner, accounts.name_of(unquote(parts[0])))
                 if not found:
                     raise NumenError("No account wears that name.", 404)
-                return 200, {"account": self._shown(found)}
+                return 200, {"account": accounts.shown(*found)}
             if method == "POST" and parts == ["account"]:
                 return 201, self.make_account(body, source, local=local)
             if method == "POST" and parts == ["self"]:

@@ -46,6 +46,7 @@ class Ledger:
     def count(self) -> int: raise NotImplementedError
     def adopt(self, kept: dict) -> int: raise NotImplementedError
     def check_in(self, entry: dict) -> None: raise NotImplementedError
+    def check_in_known(self, entry: dict, claim: str, relay: str) -> str | None: raise NotImplementedError
     def last(self, building: str) -> dict | None: raise NotImplementedError
     def seen_since(self, moment: float) -> list[dict]: raise NotImplementedError
 
@@ -64,6 +65,11 @@ def _entry(row: dict) -> dict:
     return entry
 
 
+def _row(entry: dict) -> dict:
+    """A check-in as the table keeps it: the other way round from _entry."""
+    return {**entry, "listed": 1 if entry.get("listed", True) else 0, "status": json.dumps(entry.get("status") or {})}
+
+
 # The tables, the same on a machine and on Turso.
 
 SCHEMA = (
@@ -75,7 +81,8 @@ SCHEMA = (
     " address TEXT NOT NULL, seen DOUBLE PRECISION NOT NULL, listed INTEGER NOT NULL DEFAULT 1, status TEXT)",
     "CREATE INDEX IF NOT EXISTS addresses_building ON addresses (building)",
     "CREATE INDEX IF NOT EXISTS addresses_reach ON addresses (reach)",
-    "CREATE INDEX IF NOT EXISTS checkins_seen ON checkins (seen)",
+    # Every check-in changes `seen`, so an index on it cost a second written row each time.
+    "DROP INDEX IF EXISTS checkins_seen",
 )
 
 # Columns added after a table was first made, so an older ledger is brought up to date.
@@ -83,6 +90,12 @@ ADDED = {
     "addresses": (("relay", "TEXT"),),
     "checkins": (("listed", "INTEGER NOT NULL DEFAULT 1"), ("status", "TEXT")),
 }
+
+CHECKIN_AGAIN = "ON CONFLICT (id) DO UPDATE SET " + ", ".join(f"{key} = excluded.{key}" for key in CHECKIN if key != "id")
+
+# The address a building holds, if it answers where it did, shows its claim, and sends the relay secret kept.
+KNOWN = ("FROM (SELECT slug, reach, claim, relay FROM addresses WHERE building = ? ORDER BY since LIMIT 1)"
+         " WHERE reach = ? AND claim = ? AND (? = '' OR relay = ?)")
 
 Statement = tuple[str, tuple]
 
@@ -171,19 +184,38 @@ class SqlLedger(Ledger):
 
     def check_in(self, entry: dict) -> None:
         """One building's check-in, sent as one batch: on Turso, one round trip."""
-        row = {**entry, "listed": 1 if entry.get("listed", True) else 0, "status": json.dumps(entry.get("status") or {})}
-        statements = [
-            (f"INSERT INTO checkins ({', '.join(CHECKIN)}) VALUES ({', '.join('?' for _ in CHECKIN)}) "
-             "ON CONFLICT (id) DO UPDATE SET " + ", ".join(f"{key} = excluded.{key}" for key in CHECKIN if key != "id"),
+        row = _row(entry)
+        self._ready()
+        self._execute([
+            (f"INSERT INTO checkins ({', '.join(CHECKIN)}) VALUES ({', '.join('?' for _ in CHECKIN)}) {CHECKIN_AGAIN}",
              tuple(row[key] for key in CHECKIN)),
             # One building per address: a building that took an address over replaces the one before it.
             ("DELETE FROM checkins WHERE address = ? AND id <> ?", (entry["address"], entry["id"])),
-        ]
-        if entry["seen"] - self._last_forget > 600:
-            self._last_forget = entry["seen"]
-            statements.append(("DELETE FROM checkins WHERE seen < ?", (entry["seen"] - FORGET_SECONDS,)))
+            *self._forgetting(entry["seen"]),
+        ])
+
+    def check_in_known(self, entry: dict, claim: str, relay: str) -> str | None:
+        """The check-in of a building whose address needs no change, checked and written in one trip.
+        Returns its address, or None when something differs: then nothing of it was written."""
+        row = _row(entry)
+        known = (entry["id"], entry["reach"], hashed(claim), relay, relay)
+        chosen = ", ".join("slug" if key == "address" else "?" for key in CHECKIN)
         self._ready()
-        self._execute(statements)
+        written = self._execute([
+            (f"INSERT INTO checkins ({', '.join(CHECKIN)}) SELECT {chosen} {KNOWN} {CHECKIN_AGAIN} RETURNING address",
+             tuple(row[key] for key in CHECKIN if key != "address") + known),
+            # As in check_in, but only once the row above was written: `seen` is this moment's.
+            ("DELETE FROM checkins WHERE address = (SELECT address FROM checkins WHERE id = ? AND seen = ?) AND id <> ?",
+             (entry["id"], entry["seen"], entry["id"])),
+            *self._forgetting(entry["seen"]),
+        ])[0][1]
+        return written[0][0] if written else None
+
+    def _forgetting(self, seen: float) -> list[Statement]:
+        if seen - self._last_forget <= 600:
+            return []
+        self._last_forget = seen
+        return [("DELETE FROM checkins WHERE seen < ?", (seen - FORGET_SECONDS,))]
 
     def last(self, building: str) -> dict | None:
         found = self._run(f"SELECT {', '.join(CHECKIN)} FROM checkins WHERE id = ?", (building,), rows=True)

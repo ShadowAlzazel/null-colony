@@ -48,8 +48,9 @@ a hotel's lobby or an exchange's items, from the building itself.
 
 Nothing is deployed yet. Check each step before the next.
 
-1. **Turso.** Make a database for the register, in the region nearest Vercel's functions (Vercel runs
-   them in Washington, D.C., `iad1`, unless you change it), and a token for that database alone:
+1. **Turso.** Make a database for the register, in the region nearest Vercel's functions (`regions` in
+   `vercel.json` runs them in Portland, Oregon, `pdx1`, beside the live database in `aws-us-west-2`),
+   and a token for that database alone:
 
    ```
    turso db create null-colony
@@ -182,7 +183,7 @@ What Vercel charges for here is builds, function calls, and requests to its edge
 | The directory | Vercel's edge keeps `/api/hotels` for 15 s, `/api/live` for 30 s and `/h/<name>` for 30 s, and serves a stale answer while it fetches a fresh one. The function runs about once per answer, not once per visitor. |
 | The website | It asks the directory every 20 s, not every 2 s, and never while its tab is hidden. Its built files are named by their content and cached by browsers for good. |
 | Agent traffic | None: agents talk to the buildings, not to Vercel. |
-| Each check-in | Two small Turso requests: one lookup, then the whole check-in written in one batch. The register remembers what it already wrote instead of reading it back. |
+| Each check-in | One small Turso request and one written row, for a building that is where it was and shows its claim: checked and written together. A new or moved building, or one with a new relay secret, takes a few more. |
 
 Roughly: one building is about 1,440 check-ins a day, and the directory a few thousand function calls a
 day at most, however many people look. `REGISTER_AGAIN` and `REGISTER_TTL` on the Vercel project space

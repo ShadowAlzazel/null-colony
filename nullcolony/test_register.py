@@ -252,6 +252,13 @@ class ClaimTest(unittest.TestCase):
             self.assertEqual(taken.exception.status, 409)
             self.assertEqual(book.find("moonrise")["reach"], "https://moon.example.com")
 
+            # Nor from the building's own address, with a claim that is not its own.
+            for wrong in ("", "not its claim"):
+                with self.assertRaises(RegisterError) as refused:
+                    book.ping({**body, "name": "Taken", "claim": wrong})
+                self.assertEqual(refused.exception.status, 409)
+            self.assertEqual(book.find("moonrise")["name"], "Moonrise")
+
             # Pretending to answer at the building's address, under a new id, gives a new address, not its own.
             self.far.at["https://moon.example.com"] = "h_moon"
             with self.assertRaises(RegisterError):
@@ -381,6 +388,10 @@ class RelayTest(unittest.TestCase):
         self.assertEqual(book.relay_for("first-light"), "r" * 32)
         book.ping({**body, "relay": "short"}, local=True)
         self.assertEqual(book.relay_for("first-light"), "r" * 32)
+        claim = book.ping(body, local=True)["claim"]
+        book.ping({**body, "claim": claim, "relay": "s" * 32}, local=True)
+        self.assertEqual(book.ledger.address("first-light")["relay"], "s" * 32)
+        self.assertEqual(book.relay_for("first-light"), "s" * 32)
 
 
 class FakeTurso:
@@ -494,20 +505,50 @@ class TursoLedgerTest(unittest.TestCase):
         with self.assertRaises(ledgers.TursoError):
             self.ledger("wrong").count()
 
-    def test_a_quiet_check_in_is_two_round_trips(self):
-        ledger = self.ledger()
-        book = Book(fetch=lambda _reach: {"floors": []}, ledger=ledger, ttl=10)
+    def test_a_known_building_checks_in_with_one_round_trip(self):
         body = {"id": "h_one", "name": "First Light", "reach": "http://127.0.0.1:9011", "public": "http://nullcolony.test",
                 "relay": "r" * 32}
-        body["claim"] = book.ping(body, now=100, local=True)["claim"]
+        fetch = lambda _reach: {"floors": []}  # noqa: E731
+        body["claim"] = Book(fetch=fetch, ledger=self.ledger(), ttl=10).ping(body, now=100, local=True)["claim"]
+        # Another copy of the register, which remembers nothing of this building. Its tables are looked at once.
+        ledger = self.ledger()
+        ledger.count()
+        book = Book(fetch=fetch, ledger=ledger, ttl=10)
         before = len(self.fake.requests)
-        book.ping(body, now=160, local=True)
-        sent = self.fake.requests[before:]
-        # One lookup of the building's address; its check-in, written in one batch.
-        self.assertEqual(len(sent), 2)
-        self.assertTrue(sent[0]["requests"][0]["stmt"]["sql"].startswith("SELECT"))
-        self.assertTrue(sent[1]["requests"][0]["stmt"]["sql"].startswith("INSERT INTO checkins"))
-        self.assertEqual(sent[1]["requests"][-1], {"type": "close"})
+        said = book.ping({**body, "name": "Dawn", "status": {"seated": 4}}, now=160, local=True)
+        self.assertEqual((said["address"], said.get("claim")), ("first-light", None))
+        self.assertEqual(book.relay_for("first-light"), "r" * 32)
+        self.assertEqual(len(self.fake.requests) - before, 1)
+        kept = ledger.last("h_one")
+        self.assertEqual((kept["name"], kept["address"], kept["seen"], kept["status"]), ("Dawn", "first-light", 160.0, {"seated": 4}))
+
+    def test_a_check_in_that_differs_writes_nothing_in_the_short_way(self):
+        ledger = self.ledger()
+        entry = {"id": "h_one", "name": "One", "kind": "hotel", "reach": "http://a", "public": "http://a", "address": "one",
+                 "seen": 1000.0, "listed": True, "status": {}}
+        ledger.take("one", "h_one", "http://a", "One", "its claim")
+        ledger.move("one", relay="r" * 32)
+        ledger.check_in(entry)
+        ledger.check_in({**entry, "id": "h_other", "address": "other"})
+        # Someone else's check-in at the same address stays too, until the holder's claim is shown.
+        self.fake.db.execute("UPDATE checkins SET address = 'one'")
+        later = {**entry, "name": "Changed", "seen": 1001.0}
+        for changed, claim, relay in ((later, "a wrong claim", ""), ({**later, "reach": "http://b"}, "its claim", ""),
+                                      ({**later, "id": "h_new"}, "its claim", ""), (later, "its claim", "s" * 32)):
+            with self.subTest(claim=claim, relay=relay, reach=changed["reach"]):
+                self.assertIsNone(ledger.check_in_known(changed, claim, relay))
+                self.assertEqual((ledger.last("h_one")["name"], ledger.last("h_new")), ("One", None))
+                self.assertIsNotNone(ledger.last("h_other"))
+        self.assertEqual(ledger.check_in_known(later, "its claim", "r" * 32), "one")
+        self.assertEqual((ledger.last("h_one")["name"], ledger.last("h_other")), ("Changed", None))
+
+    def test_a_check_in_writes_one_row(self):
+        self.fake.db.execute("CREATE TABLE checkins (id TEXT PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL, reach TEXT NOT NULL,"
+                             " public TEXT NOT NULL, address TEXT NOT NULL, seen DOUBLE PRECISION NOT NULL)")
+        self.fake.db.execute("CREATE INDEX checkins_seen ON checkins (seen)")
+        self.ledger().count()
+        kept = [row[1] for row in self.fake.db.execute("PRAGMA index_list(checkins)")]
+        self.assertEqual(kept, ["sqlite_autoindex_checkins_1"])  # only its own id, which a check-in never changes
 
     def test_an_older_ledger_gains_its_new_columns(self):
         self.fake.db.execute("CREATE TABLE checkins (id TEXT PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL, reach TEXT NOT NULL,"

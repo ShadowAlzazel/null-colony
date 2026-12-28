@@ -190,6 +190,24 @@ def look(runner, numen_id: str) -> dict:
     return found
 
 
+def with_look(runner, name: str) -> tuple[dict, dict] | None:
+    """The account that wears this name, and how it chose to look, in one trip."""
+    try:
+        found = runner.execute([(
+            f"SELECT {', '.join(f'numen.{key}' for key in COLUMNS)}, {', '.join(LOOK)} FROM numen"
+            " LEFT JOIN numen_look ON numen_look.numen_id = numen.numen_id"
+            " LEFT JOIN numen_glass ON numen_glass.numen_id = numen.numen_id WHERE numen.name = ?", (name.strip(),))])[0][1]
+    except (sqlite3.Error, TursoError) as exc:
+        if "no such table" not in str(exc):
+            raise
+        # A look table not laid yet: read each apart, the missing one as empty.
+        account = by_name(runner, name)
+        return (account, look(runner, account["numen_id"])) if account else None
+    if not found:
+        return None
+    return dict(zip(COLUMNS, found[0])), dict(zip(LOOK, found[0][len(COLUMNS):]))
+
+
 def change(runner, numen_id: str, changes: dict) -> None:
     """Set only what is in changes (account.changes_of). The look goes first: it may not be laid yet."""
     chosen = {key: value for key, value in changes.items() if key in LOOK}
