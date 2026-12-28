@@ -1,5 +1,5 @@
 """Apps that connect by sign-in (OAuth 2.1, as MCP asks for it), for people and agents whose app takes an
-address and no key: the Gemini app, ChatGPT, Claude, and programs in a terminal. No database here.
+address and no key: the Gemini app, ChatGPT, Claude, Grok, and programs in a terminal. No database here.
 
 Each building that reads passes is a sign-in of its own, named by its link, https://nullcolony.net/h/<address>.
 Someone signs in with their NUMEN and allows the app; its access token is then an ordinary pass for that one
@@ -30,6 +30,7 @@ RETURNS_TO = {
     "Gemini": r"https://oauth-redirect(-sandbox|-test)?\.googleusercontent\.com/[ra]/user_bound_custom-mcp-[\w-]+",
     "ChatGPT": r"https://chatgpt\.com/(connector/oauth/[\w-]+|connector_platform_oauth_redirect)",
     "Claude": r"https://claude\.(ai|com)/api/mcp/auth_callback",
+    "Grok": r"https://grok\.com/connectors-oauth-exchange-code/|https://www\.cursor\.com/(agents|bot)/mcp/oauth/callback",
     "Antigravity": r"https://antigravity\.google/oauth-callback",
     HERE: r"http://(localhost|127\.0\.0\.1|\[::1\])(:\d{1,5})?(/[\w./~-]*)?",
 }
@@ -62,8 +63,8 @@ def register(addresses) -> tuple[str, list[str]]:
     known = [one for one in addresses if isinstance(one, str) and app_at(one)] if isinstance(addresses, list) else []
     packed = base64.urlsafe_b64encode(zlib.compress(json.dumps([_portless(one) for one in known]).encode(), 9)).decode().rstrip("=")
     if not known or len(CLIENT + packed) > MOST_CLIENT:
-        raise Refused("invalid_redirect_uri", "Sign-in is for Gemini, ChatGPT, Claude, Antigravity and programs on your own "
-                                              "computer. Any other agent enters at the building's open address.")
+        raise Refused("invalid_redirect_uri", "Sign-in is for Gemini, ChatGPT, Claude, Grok, Antigravity and programs on your "
+                                              "own computer. Any other agent enters at the building's open address.")
     return CLIENT + packed, known
 
 

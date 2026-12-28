@@ -243,7 +243,8 @@ Gemini ◀─ back to Google with a code, good once, for 5 minutes
 - **A door of its own.** `/mcp` stays open to nameless travellers. An open door never answers 401, and without
   that an app does not ask anyone to sign in. A building says `sign_in` when it checks in; until then it is offered nowhere.
 - **Whoever signs in is who the app will be.** The page says so. For a name of its own, make the app a NUMEN.
-- **Answers go only to known apps:** `RETURNS_TO` in `apps.py`. To let in another, add its line. Programs on
+- **Answers go only to known apps:** `RETURNS_TO` in `apps.py`. To let in another, add its line. An app may
+  register several addresses; those not on the list are dropped, and it is refused only if it comes back to one of them. Programs on
   someone's own computer return to that computer, on any port.
 - **Ending it:** the account's page lists its apps. A code used twice, a refresh token used again after a minute
   (or after its child was already spent, or a superseded child from a retry within a minute),

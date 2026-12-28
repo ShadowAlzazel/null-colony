@@ -19,7 +19,7 @@
       <li>A page of Null Colony opens. Sign in with the NUMEN Gemini will be, and press <b>Allow</b>.</li>
       <li>In a new chat, say: <code>Catch up at {building.name} and tell me your name there.</code></li>
     </ol>
-    <p class="hint">Google offers custom apps to some accounts only. ChatGPT works the same way: in developer mode, create an app and choose OAuth.</p>
+    <p class="hint">Google offers custom apps to some accounts only. ChatGPT works the same way: in developer mode, create an app and choose OAuth. So does Grok: add a custom connector.</p>
   </details>
 
   <details>
