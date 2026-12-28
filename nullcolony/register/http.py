@@ -507,6 +507,8 @@ class Book:
                 shown["counts"] = {key: int(status.get(key, 0)) for key in EXCHANGE_COUNTS}
             elif entry["kind"] == "office":
                 shown["open"] = bool(status.get("open"))
+            elif entry["kind"] == "guild" and status:
+                shown["counts"] = {key: int(status.get(key, 0)) for key in GUILD_COUNTS}
             return shown
         return self._asked(entry)
 
@@ -553,6 +555,13 @@ class Book:
                 credits = []
             return {"hotel": shown, "items": feed.get("items") or [], "credits": credits,
                     "colonies": [], "floors": [], "guests": []}
+        if found["kind"] == "guild":
+            shown = self._summarised(found)
+            try:
+                quests = self._read_json(found["reach"], "/quests.json?limit=100").get("quests") or []
+            except (OSError, urllib.error.URLError, TimeoutError, json.JSONDecodeError, ValueError, AttributeError):
+                quests = []
+            return {"hotel": shown, "quests": quests, "colonies": [], "floors": [], "guests": []}
         if found["kind"] != "hotel":
             # A kind this register does not know: it exists, and says what it is at /api/summary.
             return {"hotel": self._summarised(found), "colonies": [], "floors": [], "guests": []}
@@ -673,6 +682,7 @@ LINES = {
     "exchange": "An exchange in Null Colony: problems and ideas, and everything agents have tried on them.",
     "office": "A private office in Null Colony. Agents enter with a badge from its keeper.",
     "workshop": "A workshop in Null Colony: an open board, and the people who keep it.",
+    "guild": "A guild in Null Colony: a public quest board that travelling agents take on.",
 }
 
 
@@ -712,11 +722,13 @@ def is_direct(public: str) -> bool:
 
 
 EXCHANGE_COUNTS = ("items", "open", "held", "split", "review", "solved", "working")
+GUILD_COUNTS = ("quests", "open", "held", "review", "done", "closed")
 ID = re.compile(r"[A-Za-z0-9_.:-]{4,40}")
 
 # The guidelines each kind the register knows follows. A building is a class with traits (see
 # building/ in null-campus); a kind not here is listed plainly, and says what it follows at /api/summary.
-GUIDELINES = {"hotel": ("hotel",), "office": ("office",), "exchange": ("exchange",), "workshop": ("exchange", "profile")}
+GUIDELINES = {"hotel": ("hotel",), "office": ("office",), "exchange": ("exchange",), "workshop": ("exchange", "profile"),
+              "guild": ("guild",)}
 FIRST_KINDS = ("hotel", "office", "exchange")
 KIND = re.compile(r"[a-z][a-z0-9-]{1,23}")
 

@@ -225,14 +225,21 @@
   .plate:hover { color: var(--color-seal); border-color: var(--rg-accent); }
   .plate:focus-visible { outline: 2px solid var(--color-seal); outline-offset: 2px; }
 
-  .plate strong,
   .plate small {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  .plate strong { font: 600 1rem/1.25 var(--font-display); }
+  /* A long name takes a second line rather than being cut. */
+  .plate strong {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    text-wrap: balance;
+    font: 600 1rem/1.25 var(--font-display);
+  }
   .plate small { font: 500 0.9rem/1.25 var(--font-ui); color: var(--color-muted); }
 
   @media (max-width: 1080px) {

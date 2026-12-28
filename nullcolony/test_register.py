@@ -661,6 +661,18 @@ class KindsTest(unittest.TestCase):
         self.assertEqual(live["kinds"], {"hotel": 0, "office": 0, "exchange": 0, "workshop": 1})
         self.assertEqual((live["open"], live["agents"]), (2, 1))
 
+    def test_a_guild_is_listed_with_its_quest_counts_and_nothing_more(self):
+        book, said = self.cloud()
+        body = self.building("guild", "golden-star", status={"quests": 3, "open": 2, "done": 1, "seated": 9})
+        said[body["reach"]] = {"id": "golden-star", "kind": "guild", "follows": []}
+        with PUBLIC:
+            book.ping(body)
+        shown = book.lookup("golden-star")
+        self.assertEqual((shown["kind"], shown["follows"]), ("guild", ["guild"]))
+        self.assertEqual(shown["counts"], {"quests": 3, "open": 2, "held": 0, "review": 0, "done": 1, "closed": 0})
+        self.assertNotIn("seated", shown)
+        self.assertEqual(book.live()["kinds"]["guild"], 1)
+
     def test_a_new_kind_is_kept_and_never_taken_for_a_hotel(self):
         book, said = self.cloud()
         body = self.building("library", "the-stacks", status={"seated": 9})

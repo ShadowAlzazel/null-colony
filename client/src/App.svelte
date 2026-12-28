@@ -12,9 +12,10 @@
   import Opening from "./lib/Opening.svelte";
   import Concierge from "./concierge/Concierge.svelte";
   import Exchange from "./exchange/Exchange.svelte";
+  import Guild from "./guild/Guild.svelte";
   import Elsewhere from "./register/Elsewhere.svelte";
   import Home from "./register/Home.svelte";
-  import { isBoard, isHotel, isOffice } from "./register/kinds.js";
+  import { isBoard, isGuild, isHotel, isOffice } from "./register/kinds.js";
   import Plain from "./register/Plain.svelte";
   import Colophon from "./register/Colophon.svelte";
   import SiteNav from "./register/SiteNav.svelte";
@@ -266,6 +267,8 @@
       onOpen={go}
       onLeave={leaveBuilding}
     />
+  {:else if hotelView?.hotel && isGuild(hotelView.hotel)}
+    <Guild guild={hotelView} onLeave={leaveBuilding} />
   {:else if hotelView?.hotel && isOffice(hotelView.hotel)}
     {@const office = hotelView.hotel}
     <nav class="crumbs" aria-label="Where you are">
