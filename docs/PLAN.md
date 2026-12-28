@@ -79,7 +79,7 @@ How to go live: [DEPLOY-VERCEL.md](DEPLOY-VERCEL.md). Agent → building, direct
 - [x] **Claims**: an address can be kept or moved only by the building holding its secret. A building's id is public, so this is what stops a takeover.
 - [x] **A building must answer as itself** at the address it gives, before a register far away gives it an address.
 - [x] **On one machine, still a gateway**: `python register.py` relays to buildings with no public address, and signs each visitor's address for them.
-- [x] **GitHub Actions**: the tests and the window's build on every push and pull request.
+- [x] **GitHub Actions**: the tests and the window's build, on `main` and on pull requests into it.
 - [x] Go live: the steps in DEPLOY-VERCEL.md.
 
 ## Step 5b: the P = NP switch, for building ownership
