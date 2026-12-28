@@ -208,6 +208,15 @@ def with_look(runner, name: str) -> tuple[dict, dict] | None:
     return dict(zip(COLUMNS, found[0])), dict(zip(LOOK, found[0][len(COLUMNS):]))
 
 
+def looks(runner, numen_ids: list[str]) -> dict[str, str]:
+    """A short mark of each account's face, which changes when the face does."""
+    found = runner.execute([(
+        "SELECT numen.numen_id, face, glass FROM numen LEFT JOIN numen_look ON numen_look.numen_id = numen.numen_id"
+        " LEFT JOIN numen_glass ON numen_glass.numen_id = numen.numen_id"
+        f" WHERE numen.numen_id IN ({', '.join('?' for _ in numen_ids)})", tuple(numen_ids))])[0][1]
+    return {numen_id: hashlib.sha256(f"{face}|{glass}".encode("utf-8")).hexdigest()[:16] for numen_id, face, glass in found}
+
+
 def change(runner, numen_id: str, changes: dict) -> None:
     """Set only what is in changes (account.changes_of). The look goes first: it may not be laid yet."""
     chosen = {key: value for key, value in changes.items() if key in LOOK}

@@ -76,7 +76,7 @@ nullcolony/numen/
   apps.py      apps that sign in, such as Gemini: who may ask, what they send; no database
   links.py     signing in through GitHub, for a person who linked it; no database
   store.py     the tables, through the register's runner (FileLedger or TursoLedger)
-  http.py      /api/numen/key, /cancelled, /<name>, /account, /self, /secret, /sign-out, /passkeys, /links, /apps, /pass; and /h/<address>/oauth
+  http.py      /api/numen/key, /cancelled, /looks, /<name>, /account, /self, /secret, /sign-out, /passkeys, /links, /apps, /pass; and /h/<address>/oauth
   cli.py       python register.py numen lay | key | make | show | rotate | retire
 ```
 
