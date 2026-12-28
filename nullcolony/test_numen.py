@@ -356,6 +356,17 @@ class DoorsTest(unittest.TestCase):
         store.retire(self.runner, made["numen_id"])
         self.assertEqual(self.own(secret, about="hello")[0], 401)
 
+    def test_an_account_is_read_with_its_whole_look_in_one_trip(self):
+        secret = self.make()[1]["secret"]
+        self.assertEqual(self.numen.answer("GET", ["Alo"], {})[1]["account"]["glass"], None)  # no look chosen yet
+        chosen = self.own(secret, face="012" * 7, about="hello", glass=ARCH)[1]["account"]
+        with mock.patch.object(self.runner, "_execute", wraps=self.runner._execute) as asked:
+            self.assertEqual(self.numen.answer("GET", ["alo"], {}), (200, {"account": chosen}))
+            self.assertEqual(asked.call_count, 1)
+            self.assertEqual(self.numen.answer("GET", ["Nobody"], {})[0], 404)
+            self.assertEqual(asked.call_count, 2)
+        self.assertEqual((chosen["face"], chosen["about"], len(chosen["glass"]["panes"])), ("012" * 7, "hello", len(ARCH["panes"])))
+
     def test_before_the_look_is_laid_accounts_still_read_and_the_rest_still_changes(self):
         secret = self.make()[1]["secret"]
         self.runner.execute([("DROP TABLE numen_look", ())])
@@ -369,6 +380,8 @@ class DoorsTest(unittest.TestCase):
         secret = self.make()[1]["secret"]
         self.runner.execute([("DROP TABLE numen_glass", ())])
         self.assertEqual(self.own(secret, about="hello")[1]["account"]["about"], "hello")
+        read = self.numen.answer("GET", ["Alo"], {})[1]["account"]
+        self.assertEqual((read["about"], read["glass"]), ("hello", None))
         self.assertEqual(self.own(secret, glass=ARCH)[0], 503)
 
     def test_a_secret_copies_whole_and_a_part_of_one_is_told_apart(self):
