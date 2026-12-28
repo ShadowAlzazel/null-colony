@@ -7,6 +7,7 @@ Nothing here lays the tables on its own. lay() is called only by `python registe
 from __future__ import annotations
 
 import hashlib
+import json
 import sqlite3
 import time
 from pathlib import Path
@@ -208,13 +209,22 @@ def with_look(runner, name: str) -> tuple[dict, dict] | None:
     return dict(zip(COLUMNS, found[0])), dict(zip(LOOK, found[0][len(COLUMNS):]))
 
 
-def looks(runner, numen_ids: list[str]) -> dict[str, str]:
-    """A short mark of each account's face, which changes when the face does."""
-    found = runner.execute([(
-        "SELECT numen.numen_id, face, glass FROM numen LEFT JOIN numen_look ON numen_look.numen_id = numen.numen_id"
-        " LEFT JOIN numen_glass ON numen_glass.numen_id = numen.numen_id"
-        f" WHERE numen.numen_id IN ({', '.join('?' for _ in numen_ids)})", tuple(numen_ids))])[0][1]
-    return {numen_id: hashlib.sha256(f"{face}|{glass}".encode("utf-8")).hexdigest()[:16] for numen_id, face, glass in found}
+def looks(runner, marks: list[str], faces: list[str] = (), names: list[str] = ()) -> tuple[dict, dict, dict]:
+    """In one trip: a short mark of each account's face, which changes when the face does; the faces asked for; and
+    which names a living agent wears. Faces are given by numen_id only, so this lists no one."""
+    ids = list(dict.fromkeys([*marks, *faces]))
+    asked = [("SELECT kind, retired_at FROM numen WHERE name = ?", (name,)) for name in names]
+    if ids:
+        asked.append((
+            "SELECT numen.numen_id, face, glass FROM numen LEFT JOIN numen_look ON numen_look.numen_id = numen.numen_id"
+            " LEFT JOIN numen_glass ON numen_glass.numen_id = numen.numen_id"
+            f" WHERE numen.numen_id IN ({', '.join('?' for _ in ids)})", tuple(ids)))
+    found = [rows for _, rows, _ in runner.execute(asked)] if asked else []
+    worn = {name: any(kind != "person" and retired_at is None for kind, retired_at in rows) for name, rows in zip(names, found)}
+    seen = found[-1] if ids else []
+    return ({numen_id: hashlib.sha256(f"{face}|{glass}".encode("utf-8")).hexdigest()[:16] for numen_id, face, glass in seen},
+            {numen_id: {"face": face, "glass": json.loads(glass) if glass else None}
+             for numen_id, face, glass in seen if numen_id in faces}, worn)
 
 
 def change(runner, numen_id: str, changes: dict) -> None:
