@@ -123,6 +123,8 @@
 :root[data-tint="slate"] { --rg-tint-deep: #34465e; --rg-tint-mid: #56677c; --rg-tint-light: #a9bbd1; }
 :root[data-tint="plum"] { --rg-tint-deep: #573450; --rg-tint-mid: #7c5370; --rg-tint-light: #d3a6c5; }
 :root[data-tint="olive"] { --rg-tint-deep: #4a5230; --rg-tint-mid: #6a7143; --rg-tint-light: #bcc48f; }
+/* With no board tint, night lights the jewel with lamplight amber in place of jade. */
+:root[data-theme="night"]:is(:not([data-tint]), [data-tint=""]) { --rg-tint-deep: #7a5410; --rg-tint-mid: #c9922e; --rg-tint-light: #f2cf86; }
 
 /* EB Garamond and Alegreya Sans have old-style figures by default, and every font shorthand would bring them back. */
 * { box-sizing: border-box; font-variant-numeric: lining-nums !important; }

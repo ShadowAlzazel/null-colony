@@ -21,6 +21,7 @@
 - Borderless: droplet buttons, low-alpha cards, liquid progress vessels, text-only underline tabs.
 - Cinzel, EB Garamond and IBM Plex Mono.
 - "You can add some Jade": the jewel, the default tint, is jade, a milky blue-green paler than the templates' emerald. Board tints still swap it.
+- "Night and day can have different colorized buttons" (after the preview): with no board tint, night's jewel is lamplight amber, for the desk "with the lamp left on". A board's tint stays the same day and night.
 
 ## Chosen while building
 - Fonts are in a file of their own, with Latin Extended, so a site that bundles its own fonts skips them and names like Jīnyào Yú keep their marks.

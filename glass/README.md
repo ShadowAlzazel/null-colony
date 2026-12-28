@@ -13,7 +13,7 @@ The one look of the Null Colony sites: nullcolony.net, the Concierge desk and nu
 ## Rules
 
 - **Two tiers of glass.** At rest, clear glass: nearly see-through, no border, a bright rim and a soft shadow (sidebar, drawer, cards, fields, quiet buttons). What matters is a jewel: liquid stained glass in the tint (the selected card, where you are, the button that acts, done, how much is done).
-- **Jade is the tint.** A board may choose another of the six; nothing else changes with it.
+- **Jade by day, amber by night.** With no board tint the jewel is jade by day and lamplight amber by night. A board may choose another of the six, the same day and night; nothing else changes with it.
 - **Burgundy means it needs you.** `--rg-seal` and `.rg-urgent` stay burgundy under every tint: counts that wait on you, stuck, warnings. Nothing else.
 - **No borders.** Edges are light and shadow, never a line around a pane. Buttons are droplets: pills.
 - **Words, not icons.** Tabs are words with one underline in the tint. An icon earns its place only where words won't fit.
@@ -25,7 +25,7 @@ The one look of the Null Colony sites: nullcolony.net, the Concierge desk and nu
 | Attribute | Values |
 |---|---|
 | `data-theme` | `day` (default), `night` |
-| `data-tint` | none (jade), `clay`, `verdigris`, `ochre`, `slate`, `plum`, `olive`: a board's own colour |
+| `data-tint` | none (jade by day, amber by night), `clay`, `verdigris`, `ochre`, `slate`, `plum`, `olive`: a board's own colour |
 
 A board saves its tint as one of those six words, or none, and sets `data-tint` when it opens.
 
