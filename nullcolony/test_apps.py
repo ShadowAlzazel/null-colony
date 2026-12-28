@@ -20,6 +20,9 @@ from nullcolony.register.ledger import FileLedger
 from nullcolony.test_numen import alo, laid
 
 GEMINI = "https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-abc"
+# Everything Grok registers at once, from its users' reports; it comes back to one of the first three.
+GROK = ["https://grok.com/connectors-oauth-exchange-code/", "https://www.cursor.com/bot/mcp/oauth/callback",
+        "https://www.cursor.com/agents/mcp/oauth/callback", "http://localhost:8787/callback", "cursor://anysphere.cursor-mcp/oauth/callback"]
 DOOR = "https://home.example.net/b/hotel/numen/mcp"
 FIRST = {"address": "first-light", "place": "h_first", "name": "First Light", "door": DOOR}
 MOON = {"address": "moonrise", "place": "h_moon", "name": "Moonrise", "door": "https://moon.example/numen/mcp"}
@@ -90,6 +93,17 @@ class SignInTest(Case):
         for change in ({"client_id": other}, {"client_id": "nco_junk"}, {"code_challenge_method": "plain"}, {"code_challenge": ""},
                        {"response_type": "token"}, {"resource": "https://moon.example/numen/mcp"}):
             self.assertEqual(self.door("allow", address="first-light", asked=self.asked | change)[0], 400, change)
+
+    def test_grok_comes_back_to_any_of_its_own_pages_and_nowhere_near_them(self):
+        status, client = self.numen.oauth("register", "first-light", {"redirect_uris": GROK})
+        self.assertEqual((status, client["redirect_uris"]), (201, GROK[:4]))
+        for back in GROK[:3]:
+            mine = {"client_id": client["client_id"], "redirect_uri": back}
+            self.assertEqual(self.door("ask", bearer="", address="first-light", asked=self.asked | mine)[1]["app"], "Grok")
+            self.assertEqual(self.trade(code=self.allow(**mine), **mine)[0], 200)
+        for near in (GROK[0] + "x", GROK[0] + "?next=1", GROK[0].replace("grok.com", "grok.com.evil.example"), GROK[1].replace("bot", "other"),
+                     GROK[1].replace("https", "http"), GROK[4]):
+            self.assertEqual(apps.app_at(near), "", near)
 
     def test_a_program_here_may_come_back_on_another_port_and_nowhere_else(self):
         client = apps.register(["http://localhost:7777/callback"])[0]
