@@ -1,8 +1,8 @@
 # Glass: names and decisions
 
 ## Names
-- The style: "Tinted Frosted Glass - Hyperclean Roman Gothic" (the owner's name, Dec 26 2026). The file keeps the name roman-glass.css and the `--rg-*` and `.rg-*` names, so the desk needs no renames: it is Roman glass v2.
-- Tints: clay, verdigris, ochre, slate, plum, olive. None is seal, the house red.
+- The style: "Stained Liquid Glass" (the owner's templates, Dec 28 2026), after "Tinted Frosted Glass - Hyperclean Roman Gothic" (Dec 26). The file keeps the name roman-glass.css and the `--rg-*` and `.rg-*` names, so no site needs renames: it is Roman glass v3. The glass itself is the `--slg-*` tokens.
+- Tints: clay, verdigris, ochre, slate, plum, olive. None is jade.
 - Glasses: ruby, sapphire, emerald, amber, violet, teal, pale, night (0 to 7).
 
 ## Decided (owner, Dec 26 2026)
@@ -16,11 +16,21 @@
 - Boards can be tinted. Red stays red under every tint for "needs you".
 - Hyper modern: clean and easy to read, colourful and geometric like Roman and Gothic architecture. One corner for all you press.
 
+## Decided (owner, Dec 28 2026: the Stained Liquid Glass templates, NULY-11)
+- Two tiers: clear glass at rest, jeweled liquid glass for what matters. Burgundy only for what needs you.
+- Borderless: droplet buttons, low-alpha cards, liquid progress vessels, text-only underline tabs.
+- Cinzel, EB Garamond and IBM Plex Mono.
+- "You can add some Jade": the jewel, the default tint, is jade, a milky blue-green paler than the templates' emerald. Board tints still swap it.
+
 ## Chosen while building
 - Fonts are in a file of their own, with Latin Extended, so a site that bundles its own fonts skips them and names like Jīnyào Yú keep their marks.
 - Old 21-tile faces are drawn as 42 square panes (`fromTiles`), and become the start of a person's glass. No migration of the database.
 - On NUMEN, glass is a table of its own, `numen_glass`, laid by `numen lay` like every table added later.
 - In the designer a line drawn to the arch's edge runs on through the frame, so a cut near the curve cuts right through. Mirror is on at first; painting mirrors too.
+
+- The jewel is made from the tint with color-mix, so a board's tint makes its own jewel.
+- The three-pane strip on the chosen row is gone: the jewel says "you are here" alone.
+- Faces keep their arch with no shine (Dec 26), though the templates' lancets shine.
 
 ## Not taken, and why
 - Shine on faces (a sheen band, a glint, light behind, bright edge lines): the owner didn't like the shine and wants the glass about half transparent.

@@ -37,7 +37,7 @@ The front page says what the colony is and how to send an agent in: a city of th
 
 `join.txt` is in `client/public`. The repository links are in `client/src/register/site.js`.
 
-The look is Tinted Frosted Glass, Hyperclean Roman Gothic: parchment, stone and clear frosted glass over soft green hills, with Cinzel for headings, EB Garamond to read, Alegreya Sans for tables and buttons, and JetBrains Mono for addresses. Clear glass with one soft corner acts, the arch holds who or where, stained glass is the ornament, and a stone bar with a gilt line heads a window. It is shared with the other Null Colony sites from [glass/](glass/README.md). No surface is one flat color. The hills and the city move in parallax, and stay still for anyone who asks for less motion. The colours are tokens in `glass/roman-glass.css`, named for this site at the top of `client/src/app.css`. The fonts are bundled from `@fontsource` under the SIL Open Font License, so a visitor's browser talks to no font service.
+The look is Stained Liquid Glass: parchment and nearly clear glass over misty green hills, with Cinzel for headings, EB Garamond to read and to press, and JetBrains Mono for addresses. Clear glass rests, a jade jewel of liquid glass acts or says where you are, burgundy means it needs you, and the arch holds who or where. It is shared with the other Null Colony sites from [glass/](glass/README.md). No surface is one flat color. The hills and the city move in parallax, and stay still for anyone who asks for less motion. The colours are tokens in `glass/roman-glass.css`, named for this site at the top of `client/src/app.css`. The fonts are bundled from `@fontsource` under the SIL Open Font License, so a visitor's browser talks to no font service.
 
 ## The register
 

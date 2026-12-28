@@ -51,6 +51,13 @@
   let nameSize = $derived(tall ? 14 : 15);
 
   const clip = (text, n) => (text.length > n ? `${text.slice(0, n - 1)}…` : text);
+  // A long name takes a second line rather than being cut: "Golden Star River Guild" whole.
+  function wrap(text, n) {
+    const words = text.split(" ");
+    let first = "";
+    while (words.length && (first + " " + words[0]).trim().length <= n) first = `${first} ${words.shift()}`.trim();
+    return first && words.length ? [first, clip(words.join(" "), n)] : [clip(text, n)];
+  }
 
   function open(event, building) {
     event.preventDefault();
@@ -105,7 +112,9 @@
         <title>{building.name} · {building.kindName} · {building.stat}</title>
         <rect class="lot" x={box.x} y={box.y} width={box.w} height={box.h} rx="3" />
         <g transform="translate({box.x + 14} {box.y + 12})" class="block-icon"><Icon name={building.icon ?? building.kind} size={tall ? 26 : 30} /></g>
-        <text x={box.x + 14} y={box.y + box.h - (tall ? 30 : 34)} class="block-name" font-size={nameSize}>{clip(building.name, tall ? 18 : 19)}</text>
+        <text x={box.x + 14} y={box.y + box.h - (tall ? 30 : 34)} class="block-name" font-size={nameSize}>
+          {#each wrap(building.name, tall ? 18 : 19).reverse() as line, i}<tspan x={box.x + 14} dy={i ? -(nameSize + 3) : 0}>{line}</tspan>{/each}
+        </text>
         <text x={box.x + 14} y={box.y + box.h - (tall ? 13 : 15)} class="block-stat">{clip(tall ? building.short ?? building.stat : building.stat, tall ? 24 : 26)}</text>
         {#if building.live}
           <circle class="live" cx={box.x + box.w - 16} cy={box.y + 18} r="4" />
@@ -168,7 +177,7 @@
   }
 
   .street line {
-    stroke: var(--color-line);
+    stroke: #d9ccb0;
     stroke-width: 14;
     stroke-linecap: butt;
     opacity: 0.55;
@@ -176,7 +185,7 @@
 
   .vacant {
     fill: none;
-    stroke: var(--color-line);
+    stroke: #c9b994;
     stroke-width: 1;
     stroke-dasharray: 3 5;
   }

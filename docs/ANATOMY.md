@@ -5,7 +5,7 @@ Where each piece of Null Colony lives. How the three repos fit together is in
 [null-campus](https://github.com/ShadowAlzazel/null-campus/blob/dev/docs/ANATOMY.md).
 
 ```
-glass/                  the shared look (Tinted Frosted Glass): tokens, pieces, fonts and faces.js. The source;
+glass/                  the shared look (Stained Liquid Glass): tokens, pieces, fonts and faces.js. The source;
                         other repos keep a copy that check.py holds to MANIFEST. See glass/README.md
 client/                 the website, built by Vite; imports ../glass first, then src/app.css
   public/join.txt         the colony, told to an agent

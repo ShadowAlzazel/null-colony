@@ -1,22 +1,23 @@
-# Glass: Tinted Frosted Glass, Hyperclean Roman Gothic
+# Glass: Stained Liquid Glass over parchment
 
-The one look of the Null Colony sites: nullcolony.net, the Concierge desk and null-campus. Pale paper and clear frosted panes in front of blurred hills, by day and by night, coloured and geometric like Roman and Gothic stonework. This folder is the source. Other repositories keep a copy of it, never edited.
+The one look of the Null Colony sites: nullcolony.net, the Concierge desk and null-campus. Warm parchment and nearly clear glass in front of misty hills, by day and by night, with jewels of stained liquid glass for what matters. This folder is the source. Other repositories keep a copy of it, never edited.
 
 | File | What it is |
 |---|---|
-| `roman-glass.css` | Tokens (`--rg-*`), night, the six tints, then the pieces (`.rg-*`) |
-| `fonts.css`, `fonts/` | The five fonts, Latin and Latin Extended, under the SIL Open Font License (texts beside them). Skip both if a site bundles its own |
+| `roman-glass.css` | Tokens (`--slg-*` for the glass, `--rg-*` for the rest), night, the six tints, then the pieces (`.rg-*`) |
+| `fonts.css`, `fonts/` | Cinzel, EB Garamond, IBM Plex Mono, Alegreya Sans and UnifrakturMaguntia, Latin and Latin Extended, under the SIL Open Font License (texts beside them). Skip both if a site bundles its own |
 | `faces.js` | Faces: stained glass in an arch. Make one from a name, cut it, paint it, draw it |
 | `vista-day.svg`, `vista-night.svg` | The hills behind the glass |
 | `check.py`, `MANIFEST` | Whether a copy is still the one made here |
 
 ## Rules
 
-- **One ground, one tint.** Paper, ink and edges are fixed. The tint is the one colour that means "act here" or "you are here".
-- **Red means it needs you.** `--rg-seal` stays red under every tint: unread marks, counts that wait on you, warnings.
-- **Glass, not shadow.** A chosen thing, and the button that acts, is clear frosted glass: a shine across its top, a faint tint, the tint in its words and edge. No pressed look, no bar down its side, no solid fills.
-- **Clean edges.** Everything you press has the same soft corner (`--rg-round`). No dovetails, ribbons or cut ends.
-- **Stained glass is the ornament.** Geometric panes between lead lines: the faces, and a narrow strip of three panes at the far end of what is chosen.
+- **Two tiers of glass.** At rest, clear glass: nearly see-through, no border, a bright rim and a soft shadow (sidebar, drawer, cards, fields, quiet buttons). What matters is a jewel: liquid stained glass in the tint (the selected card, where you are, the button that acts, done, how much is done).
+- **Jade is the tint.** A board may choose another of the six; nothing else changes with it.
+- **Burgundy means it needs you.** `--rg-seal` and `.rg-urgent` stay burgundy under every tint: counts that wait on you, stuck, warnings. Nothing else.
+- **No borders.** Edges are light and shadow, never a line around a pane. Buttons are droplets: pills.
+- **Words, not icons.** Tabs are words with one underline in the tint. An icon earns its place only where words won't fit.
+- **Type.** Cinzel for titles and tabs, EB Garamond for everything you read, IBM Plex Mono for keys and code.
 - **Readable first.** Asked for less transparency, every pane turns solid; asked for less motion, nothing moves.
 
 ## Switches on `<html>`
@@ -24,33 +25,36 @@ The one look of the Null Colony sites: nullcolony.net, the Concierge desk and nu
 | Attribute | Values |
 |---|---|
 | `data-theme` | `day` (default), `night` |
-| `data-tint` | none (seal red), `clay`, `verdigris`, `ochre`, `slate`, `plum`, `olive`: a board's own colour |
+| `data-tint` | none (jade), `clay`, `verdigris`, `ochre`, `slate`, `plum`, `olive`: a board's own colour |
 
-A board saves its tint as one of those six words, or none, and sets `data-tint` when it opens. Nothing else changes with it.
+A board saves its tint as one of those six words, or none, and sets `data-tint` when it opens.
 
 ## Tokens
 
 | Token | Use |
 |---|---|
-| `--rg-tint-deep`, `--rg-tint-mid`, `--rg-tint-light` | The tint: deep for words and edges by day, light by night, mid for glass |
-| `--rg-tint`, `--rg-accent`, `--rg-accent-soft` | The tint for words and edges, already set for day or night |
-| `--rg-frost` | The shine on a pane |
-| `--rg-seal` | The red that means "this needs you" |
-| `--rg-round` | The corner of everything you press |
-| `--rg-ground`, `--rg-glass`, `--rg-pane`, `--rg-edge`, `--rg-ink` | Paper, panes, edges and ink; night swaps them |
+| `--slg-clear-bg`, `--slg-clear-shadow`, `--slg-clear-blur` | Tier 2: clear glass at rest |
+| `--slg-jewel-bg`, `--slg-jewel-shadow`, `--slg-jewel-ink` | Tier 1: the jewel, made from the tint |
+| `--slg-burgundy-bg`, `--slg-burgundy-shadow` | What needs you |
+| `--slg-vessel`, `--slg-liquid` | A progress vessel and its liquid |
+| `--rg-tint-deep`, `--rg-tint-mid`, `--rg-tint-light`, `--rg-tint`, `--rg-accent`, `--rg-accent-soft` | The tint, for words, lines and soft fills |
+| `--rg-seal` | Burgundy, for what needs you |
+| `--rg-round`, `--rg-radius` | The corner of a row or field, and of a card or panel |
+| `--rg-ground`, `--rg-glass`, `--rg-glass-strong`, `--rg-pane`, `--rg-edge`, `--rg-ink` | Parchment, clear glass, solid glass (menus, dialogs), fills, hairlines, ink; night swaps them |
 
 ## Pieces
 
 | Piece | Use |
 |---|---|
 | `body.rg`, `.rg-vista` | The ground, and the hills behind the glass |
-| `.rg-glass` (+ `.rg-lifts`) | A panel of glass; lifts on hover |
-| `.rg-button`, `.rg-button.rg-primary` | A quiet button; the one that acts, in the tint |
-| `.rg-item`, `.rg-item.rg-chosen` | A row of a menu; where you are, with its stained strip |
+| `.rg-glass` (+ `.rg-lifts`) | A panel of clear glass; lifts on hover |
+| `.rg-jewel` | A jewel: the selected card or anything that matters most on a page |
+| `.rg-button`, `.rg-primary`, `.rg-urgent` | A clear droplet; the jewel droplet that acts; burgundy for what needs you |
+| `.rg-item`, `.rg-item.rg-chosen` | A row of a menu; where you are, as a jewel |
 | `.rg-field`, `.rg-chip`, `.rg-toggle` | Inputs and selects, a small tag, the day and night switch |
 | `.rg-face` (+ `.lit`, `.away`) | Who: an arch of its own stained glass, half see-through, no frame and no shine; glows while here, dims while away |
 | `.rg-emblem` | Where: a space's one picture, in an arch |
-| `.rg-bar` | How much, in glass tiles |
+| `.rg-bar` (+ `.rg-urgent`) | How much: a glass vessel with liquid in it, `<div class="rg-bar"><span style="width: 40%"></span></div>` |
 | `.rg-title`, `.rg-label`, `.rg-mark`, `.rg-band` | Heading, small label, the Null Colony wordmark, the head of a window |
 | `.rg-turn` | Fades up what has just come onto the page |
 

@@ -1,86 +1,118 @@
-/* Roman glass v2, Tinted Frosted Glass - Hyperclean Roman Gothic. Shared by the Null Colony sites: README.md.
-   Tokens first, then the pieces (rg-*). Day is the default; night and tints swap only tokens. Fonts: fonts.css. */
+/* Roman glass v3, Stained Liquid Glass over parchment. Shared by the Null Colony sites: README.md.
+   Tokens first (--slg-* for the glass, --rg-* for the rest), then the pieces (rg-*). Day is the default;
+   night and tints swap only tokens. Fonts: fonts.css. */
 
 :root {
-  --rg-font-ui: "Alegreya Sans", "Gill Sans", "Trebuchet MS", sans-serif;
+  --rg-font-ui: "EB Garamond", Garamond, Georgia, serif;
   --rg-font-display: "Cinzel", "Trajan Pro", Georgia, serif;
   --rg-font-prose: "EB Garamond", Garamond, Georgia, serif;
-  --rg-font-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  --rg-font-mono: "IBM Plex Mono", "JetBrains Mono", ui-monospace, Menlo, monospace;
   --rg-font-mark: "UnifrakturMaguntia", "Old English Text MT", serif;
 
-  /* Red that means "this needs you". It stays red under every tint. */
-  --rg-seal: linear-gradient(170deg, #a83a2c 0%, #8a241d 42%, #6d1713 100%);
-  /* The tint: "act here" and "you are here". Seal by default; data-tint on <html> swaps it. */
-  --rg-tint-deep: #7b1e1a;
-  --rg-tint-mid: #a83a2c;
-  --rg-tint-light: #f0a68f;
+  /* The tint is jade: the jewel of what acts and where you are. data-tint on <html> swaps it for a board. */
+  --rg-tint-deep: #1d5e4b;
+  --rg-tint-mid: #4f9e82;
+  --rg-tint-light: #b4e2cf;
   --rg-tint: var(--rg-tint-deep);
-  /* Everything moves slowly, like a page turning. */
   --rg-slow: 420ms ease;
-  --rg-round: 9px;
+  --rg-round: 14px;
+  --rg-radius: 22px;
 
-  --rg-todo: #d2c4a3;
-  --rg-doing: #a83a2c;
+  /* Tier 1, jewel: liquid stained glass in the tint, with a sheen across it and a glow along its foot. */
+  --slg-jewel-ink: color-mix(in srgb, var(--rg-tint-deep) 72%, #000);
+  --slg-jewel-bg:
+    linear-gradient(120deg, transparent 18%, rgba(255, 255, 255, 0.3) 34%, rgba(255, 255, 255, 0.04) 46%, transparent 58%),
+    linear-gradient(125deg,
+      color-mix(in srgb, var(--rg-tint-light) 62%, transparent) 0%,
+      color-mix(in srgb, var(--rg-tint-mid) 38%, transparent) 38%,
+      color-mix(in srgb, var(--rg-tint-mid) 30%, transparent) 56%,
+      color-mix(in srgb, var(--rg-tint-mid) 46%, transparent) 100%);
+  --slg-jewel-shadow:
+    0 14px 28px -16px color-mix(in srgb, var(--rg-tint-deep) 55%, transparent),
+    inset 0 2px 2px rgba(255, 255, 255, 0.82),
+    inset 0 -3px 10px color-mix(in srgb, var(--rg-tint-mid) 34%, transparent),
+    inset 0 -1px 2px color-mix(in srgb, var(--rg-tint-light) 80%, transparent);
+  /* Tier 1b, burgundy: only for what needs you. */
+  --slg-burgundy-bg:
+    radial-gradient(115% 88% at 24% 12%, rgba(255, 206, 216, 0.42), transparent 56%),
+    linear-gradient(160deg, rgba(138, 40, 62, 0.9), rgba(86, 20, 36, 0.95));
+  --slg-burgundy-shadow: 0 8px 16px -8px rgba(84, 20, 36, 0.5), inset 0 1.5px 1px rgba(255, 228, 234, 0.6), inset 0 -3px 6px rgba(40, 8, 16, 0.42);
+  /* Tier 2, clear: nearly clear glass that lets the parchment and the hills show through. */
+  --slg-clear-bg: linear-gradient(145deg, rgba(255, 253, 248, 0.34), rgba(248, 242, 230, 0.18) 52%, rgba(255, 252, 245, 0.26));
+  --slg-clear-shadow: 0 14px 28px -18px rgba(29, 22, 17, 0.24), 0 2px 6px -2px rgba(29, 22, 17, 0.05), inset 0 1.5px 1px rgba(255, 255, 255, 0.66), inset 0 -1.5px 6px rgba(102, 84, 62, 0.08);
+  --slg-clear-blur: blur(8px) saturate(112%);
+  /* A liquid fill, in the tint, for how much is done. */
+  --slg-liquid: linear-gradient(180deg, color-mix(in srgb, var(--rg-tint-light) 80%, transparent), color-mix(in srgb, var(--rg-tint-mid) 92%, transparent) 44%, var(--rg-tint-deep));
+  --slg-vessel: linear-gradient(180deg, rgba(255, 255, 255, 0.32), rgba(232, 224, 206, 0.18) 50%, rgba(29, 22, 17, 0.1));
+
+  --rg-seal: var(--slg-burgundy-bg);
+  --rg-todo: #b9ab90;
+  --rg-doing: #9c3448;
   --rg-review: #8a6a55;
-  --rg-done: #7f8560;
+  --rg-done: #2f8466;
 
-  --rg-ground: #f5ecda;
+  --rg-ground: #f4ead4;
   --rg-vista: url("vista-day.svg");
-  --rg-wash: linear-gradient(180deg, rgba(251, 245, 232, 0.7), rgba(247, 238, 220, 0.6));
-  --rg-glass: linear-gradient(150deg, rgba(255, 254, 249, 0.9) 0%, rgba(253, 247, 234, 0.74) 48%, rgba(249, 239, 219, 0.78) 100%);
-  --rg-glass-strong: linear-gradient(150deg, rgba(255, 254, 250, 0.98) 0%, rgba(253, 248, 236, 0.97) 55%, rgba(250, 241, 223, 0.97) 100%);
-  --rg-bar-glass: linear-gradient(180deg, rgba(255, 253, 246, 0.92), rgba(251, 244, 229, 0.8));
-  --rg-well: linear-gradient(180deg, rgba(255, 252, 243, 0.6), rgba(240, 229, 206, 0.45));
-  --rg-pane: rgba(255, 253, 246, 0.78);
-  --rg-edge: rgba(160, 143, 116, 0.55);
-  --rg-edge-soft: rgba(160, 143, 116, 0.3);
-  --rg-highlight: rgba(255, 255, 255, 0.9);
-  /* Frost: a shine across the top of a pane, fading down. */
-  --rg-frost: linear-gradient(180deg, rgba(255, 255, 255, 0.66), rgba(255, 255, 255, 0.14) 62%, rgba(255, 255, 255, 0.06));
+  --rg-wash: linear-gradient(180deg, rgba(251, 245, 232, 0.55), rgba(247, 238, 220, 0.35));
+  --rg-glass: var(--slg-clear-bg);
+  --rg-glass-strong: linear-gradient(150deg, rgba(255, 254, 250, 0.97) 0%, rgba(253, 248, 236, 0.96) 55%, rgba(250, 241, 223, 0.96) 100%);
+  --rg-bar-glass: var(--slg-clear-bg);
+  --rg-well: linear-gradient(180deg, rgba(255, 252, 243, 0.32), rgba(240, 229, 206, 0.18));
+  --rg-pane: rgba(255, 253, 246, 0.42);
+  --rg-edge: rgba(29, 22, 17, 0.14);
+  --rg-edge-soft: rgba(29, 22, 17, 0.08);
+  --rg-highlight: rgba(255, 255, 255, 0.72);
+  --rg-frost: linear-gradient(180deg, rgba(255, 255, 255, 0.4), rgba(255, 255, 255, 0.08) 62%, rgba(255, 255, 255, 0.02));
 
   --rg-ink: #1d1611;
-  --rg-ink-muted: #5a4e40;
+  --rg-ink-muted: #57483b;
   --rg-accent: var(--rg-tint);
-  --rg-accent-soft: color-mix(in srgb, var(--rg-tint-mid) 12%, transparent);
-  --rg-good: #5c6340;
-  --rg-warn: #a3271e;
+  --rg-accent-soft: color-mix(in srgb, var(--rg-tint-mid) 14%, transparent);
+  --rg-good: var(--rg-done);
+  --rg-warn: #8e2238;
   --rg-amber: #6b5a45;
 
-  --rg-lift: 0 1px 0 var(--rg-highlight) inset, 0 18px 32px -22px rgba(74, 48, 28, 0.36), 0 4px 10px -6px rgba(60, 34, 14, 0.25);
-  --rg-lift-high: 0 1px 0 var(--rg-highlight) inset, 0 26px 40px -20px rgba(74, 48, 28, 0.44), 0 8px 16px -8px rgba(60, 34, 14, 0.35);
-  --rg-blur: blur(14px) saturate(1.25);
-  --rg-radius: 8px;
+  --rg-lift: var(--slg-clear-shadow);
+  --rg-lift-high: 0 20px 36px -18px rgba(29, 22, 17, 0.32), inset 0 1.5px 1.2px rgba(255, 255, 255, 0.72), inset 0 -1.5px 6px rgba(102, 84, 62, 0.1);
+  --rg-blur: var(--slg-clear-blur);
   color-scheme: light;
 }
 
 :root[data-theme="night"] {
-  --rg-ground: #1d1715;
+  --rg-ground: #1d1611;
   --rg-vista: url("vista-night.svg");
-  --rg-wash: linear-gradient(180deg, rgba(29, 23, 21, 0.5), rgba(24, 18, 16, 0.4));
-  --rg-glass: linear-gradient(150deg, rgba(92, 73, 63, 0.6) 0%, rgba(56, 44, 38, 0.68) 48%, rgba(42, 32, 28, 0.76) 100%);
+  --rg-wash: linear-gradient(180deg, rgba(29, 22, 17, 0.45), rgba(24, 18, 14, 0.35));
+  --slg-jewel-ink: var(--rg-tint-light);
+  --slg-jewel-bg:
+    linear-gradient(120deg, transparent 18%, rgba(255, 255, 255, 0.12) 34%, transparent 50%),
+    linear-gradient(125deg,
+      color-mix(in srgb, var(--rg-tint-mid) 44%, transparent) 0%,
+      color-mix(in srgb, var(--rg-tint-deep) 52%, transparent) 50%,
+      color-mix(in srgb, var(--rg-tint-mid) 40%, transparent) 100%);
+  --slg-jewel-shadow: 0 14px 28px -16px rgba(0, 0, 0, 0.7), inset 0 1.5px 1px color-mix(in srgb, var(--rg-tint-light) 50%, transparent), inset 0 -3px 10px rgba(0, 0, 0, 0.3);
+  --slg-clear-bg: linear-gradient(145deg, rgba(92, 73, 63, 0.34), rgba(48, 38, 32, 0.3) 52%, rgba(70, 56, 48, 0.32));
+  --slg-clear-shadow: 0 14px 28px -18px rgba(0, 0, 0, 0.7), inset 0 1px 1px rgba(255, 240, 210, 0.16), inset 0 -1.5px 6px rgba(0, 0, 0, 0.18);
+  --slg-vessel: linear-gradient(180deg, rgba(255, 240, 210, 0.1), rgba(0, 0, 0, 0.24));
   --rg-glass-strong: linear-gradient(150deg, rgba(74, 59, 51, 0.98) 0%, rgba(52, 41, 36, 0.98) 50%, rgba(43, 33, 29, 0.98) 100%);
-  --rg-bar-glass: linear-gradient(180deg, rgba(48, 37, 32, 0.9), rgba(34, 26, 23, 0.84));
-  --rg-well: linear-gradient(180deg, rgba(30, 23, 20, 0.62), rgba(22, 17, 15, 0.5));
-  --rg-pane: rgba(20, 15, 13, 0.5);
-  --rg-edge: rgba(214, 192, 160, 0.34);
-  --rg-edge-soft: rgba(214, 192, 160, 0.18);
+  --rg-well: linear-gradient(180deg, rgba(30, 23, 20, 0.4), rgba(22, 17, 15, 0.3));
+  --rg-pane: rgba(20, 15, 13, 0.4);
+  --rg-edge: rgba(214, 192, 160, 0.22);
+  --rg-edge-soft: rgba(214, 192, 160, 0.12);
   --rg-highlight: rgba(255, 240, 210, 0.16);
-  --rg-frost: linear-gradient(180deg, rgba(255, 240, 210, 0.16), rgba(255, 240, 210, 0.04) 62%, transparent);
+  --rg-frost: linear-gradient(180deg, rgba(255, 240, 210, 0.12), rgba(255, 240, 210, 0.03) 62%, transparent);
   --rg-tint: var(--rg-tint-light);
 
   --rg-ink: #f5eedd;
   --rg-ink-muted: #d3c4a2;
   --rg-accent-soft: color-mix(in srgb, var(--rg-tint-light) 14%, transparent);
-  --rg-good: #b3ba92;
-  --rg-warn: #ff9d87;
+  --rg-warn: #ff9daf;
   --rg-amber: #d3c4a2;
 
-  --rg-lift: 0 1px 0 var(--rg-highlight) inset, 0 18px 34px -20px rgba(0, 0, 0, 0.8);
-  --rg-lift-high: 0 1px 0 var(--rg-highlight) inset, 0 26px 44px -18px rgba(0, 0, 0, 0.9);
+  --rg-lift-high: 0 26px 44px -18px rgba(0, 0, 0, 0.9), inset 0 1px 0 var(--rg-highlight);
   --rg-todo: #a8977a;
-  --rg-doing: #d0604e;
+  --rg-doing: #d0607a;
   --rg-review: #b08c74;
-  --rg-done: #a3a97e;
+  --rg-done: #7fc7a8;
   color-scheme: dark;
 }
 
@@ -92,7 +124,7 @@
 :root[data-tint="plum"] { --rg-tint-deep: #573450; --rg-tint-mid: #7c5370; --rg-tint-light: #d3a6c5; }
 :root[data-tint="olive"] { --rg-tint-deep: #4a5230; --rg-tint-mid: #6a7143; --rg-tint-light: #bcc48f; }
 
-/* Alegreya Sans has old-style figures by default, and every font shorthand would bring them back. */
+/* EB Garamond and Alegreya Sans have old-style figures by default, and every font shorthand would bring them back. */
 * { box-sizing: border-box; font-variant-numeric: lining-nums !important; }
 
 body.rg {
@@ -115,12 +147,20 @@ body.rg {
 
 .rg-glass {
   position: relative;
-  background: var(--rg-glass);
-  backdrop-filter: var(--rg-blur);
-  -webkit-backdrop-filter: var(--rg-blur);
-  border: 1px solid var(--rg-edge);
+  background: var(--slg-clear-bg);
+  backdrop-filter: var(--slg-clear-blur);
+  -webkit-backdrop-filter: var(--slg-clear-blur);
   border-radius: var(--rg-radius);
-  box-shadow: var(--rg-lift);
+  box-shadow: var(--slg-clear-shadow);
+}
+
+/* Tier 1 on any surface: the selected card, the row where you are, the button that acts. */
+.rg-jewel {
+  color: var(--slg-jewel-ink);
+  background: var(--slg-jewel-bg);
+  backdrop-filter: blur(10px) saturate(145%);
+  -webkit-backdrop-filter: blur(10px) saturate(145%);
+  box-shadow: var(--slg-jewel-shadow);
 }
 
 .rg-lifts { transition: transform var(--rg-slow), box-shadow var(--rg-slow); }
@@ -129,7 +169,7 @@ body.rg {
 /* The head of a window, closed by a fine line. */
 .rg-band {
   padding: 13px 18px;
-  border-bottom: 1px solid var(--rg-edge);
+  border-bottom: 1px solid var(--rg-edge-soft);
   border-radius: var(--rg-radius) var(--rg-radius) 0 0;
   font-size: 17px;
 }
@@ -141,67 +181,71 @@ body.rg {
 .rg-mark { font-family: var(--rg-font-mark); font-weight: 400; font-size: 29px; line-height: 1; color: inherit; text-decoration: none; }
 .rg-mark span { color: var(--rg-accent); }
 
+/* A droplet: a pill of clear glass, with no border. */
 .rg-button {
   font-family: var(--rg-font-ui);
   font-size: 16px;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1.1;
   white-space: nowrap;
   min-height: 42px;
-  padding: 0 16px;
-  border-radius: var(--rg-round);
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
   cursor: pointer;
   color: var(--rg-ink);
-  background: var(--rg-frost), var(--rg-pane);
-  border: 1px solid var(--rg-edge);
-  box-shadow: inset 0 1px 0 var(--rg-highlight);
-  transition: border-color var(--rg-slow), box-shadow var(--rg-slow), filter var(--rg-slow);
+  background: var(--slg-clear-bg);
+  backdrop-filter: var(--slg-clear-blur);
+  -webkit-backdrop-filter: var(--slg-clear-blur);
+  box-shadow: var(--slg-clear-shadow);
+  transition: transform 160ms ease, filter 160ms ease;
 }
-.rg-button:hover { border-color: var(--rg-accent); }
-.rg-button:disabled { opacity: 0.5; cursor: default; }
+.rg-button:hover { transform: translateY(-1.5px); filter: brightness(1.04); }
+.rg-button:active { transform: translateY(0.5px); filter: brightness(0.97); }
+.rg-button:disabled { opacity: 0.5; cursor: default; transform: none; filter: none; }
 
-/* The button that acts, and one that is on: clear frosted glass with the tint in its words and edge. */
+/* The button that acts, and one that is on: a jewel droplet in the tint. */
 .rg-button.rg-primary,
 .rg-button.on,
 .rg-button[aria-pressed="true"] {
-  color: var(--rg-tint);
-  border-color: color-mix(in srgb, var(--rg-tint-deep) 42%, transparent);
-  background: var(--rg-frost), color-mix(in srgb, var(--rg-tint-mid) 13%, var(--rg-pane));
-  box-shadow: inset 0 1px 0 var(--rg-highlight), 0 10px 20px -14px var(--rg-tint-deep);
-  backdrop-filter: var(--rg-blur);
-  -webkit-backdrop-filter: var(--rg-blur);
+  color: var(--slg-jewel-ink);
+  background: var(--slg-jewel-bg);
+  backdrop-filter: blur(8px) saturate(145%);
+  -webkit-backdrop-filter: blur(8px) saturate(145%);
+  box-shadow: var(--slg-jewel-shadow);
 }
-.rg-button.rg-primary:hover { border-color: var(--rg-tint); }
 
-/* A row of a menu: quiet until pointed at, then a breath of frost. */
+/* For what needs you, and only that. */
+.rg-button.rg-urgent { color: #fff6f4; background: var(--slg-burgundy-bg); box-shadow: var(--slg-burgundy-shadow); }
+
+/* A row of a menu: quiet until pointed at, then a breath of clear glass. */
 .rg-item {
   display: flex;
   align-items: center;
   gap: 12px;
   min-height: 42px;
   padding: 0 12px;
-  border: 1px solid transparent;
   border-radius: var(--rg-round);
   color: var(--rg-ink);
   text-decoration: none;
-  transition: background-color var(--rg-slow), border-color var(--rg-slow);
+  transition: background-color 160ms ease;
 }
-.rg-item:hover { background: var(--rg-frost); border-color: var(--rg-edge-soft); }
+.rg-item:hover { background: rgba(255, 253, 248, 0.34); }
+:root[data-theme="night"] .rg-item:hover { background: rgba(255, 240, 210, 0.06); }
 
-/* You are here: a pane of frosted glass in the tint, with a strip of stained glass at its far end. */
+/* You are here: a jewel in the tint. */
 .rg-chosen {
-  color: var(--rg-tint);
-  font-weight: 700;
-  border: 1px solid color-mix(in srgb, var(--rg-tint-deep) 30%, transparent);
+  color: var(--slg-jewel-ink);
+  font-weight: 600;
   border-radius: var(--rg-round);
-  background:
-    linear-gradient(115deg, transparent 0 66%, color-mix(in srgb, var(--rg-tint-mid) 24%, transparent) 66% 78%, rgba(201, 138, 28, 0.18) 78% 89%, rgba(47, 95, 168, 0.15) 89%),
-    var(--rg-frost), color-mix(in srgb, var(--rg-tint-mid) 14%, transparent);
-  box-shadow: inset 0 1px 0 var(--rg-highlight), inset 0 -1px 0 color-mix(in srgb, var(--rg-tint-deep) 14%, transparent), 0 8px 18px -14px var(--rg-tint-deep);
+  background: var(--slg-jewel-bg);
+  backdrop-filter: blur(8px) saturate(135%);
+  -webkit-backdrop-filter: blur(8px) saturate(135%);
+  box-shadow: var(--slg-jewel-shadow);
 }
 
-:focus-visible { outline: 3px solid #c2492f; outline-offset: 2px; }
-[data-theme="night"] :focus-visible { outline-color: #f0a68f; }
+:focus-visible { outline: 2.5px solid var(--rg-tint-mid); outline-offset: 2px; }
+[data-theme="night"] :focus-visible { outline-color: var(--rg-tint-light); }
 
 .rg-field {
   width: 100%;
@@ -210,14 +254,15 @@ body.rg {
   font-size: 16px;
   color: var(--rg-ink);
   background-color: var(--rg-pane);
-  border: 1px solid var(--rg-edge);
+  border: 0;
   border-radius: var(--rg-round);
-  padding: 9px 12px;
-  box-shadow: inset 0 2px 5px -3px rgba(40, 20, 8, 0.5);
+  padding: 9px 14px;
+  box-shadow: inset 0 2px 4px rgba(29, 22, 17, 0.1), inset 0 -1.5px 2px rgba(255, 255, 255, 0.5), 0 1px 0 rgba(255, 255, 255, 0.4);
 }
+:root[data-theme="night"] .rg-field { box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.35), 0 1px 0 rgba(255, 240, 210, 0.06); }
 .rg-field::placeholder { color: var(--rg-ink-muted); opacity: 1; }
 select.rg-field { appearance: none; padding-right: 32px; cursor: pointer; text-overflow: ellipsis;
-  background-image: linear-gradient(45deg, transparent 50%, var(--rg-accent) 50%), linear-gradient(135deg, var(--rg-accent) 50%, transparent 50%);
+  background-image: linear-gradient(45deg, transparent 50%, var(--rg-ink-muted) 50%), linear-gradient(135deg, var(--rg-ink-muted) 50%, transparent 50%);
   background-position: calc(100% - 17px) 50%, calc(100% - 12px) 50%; background-size: 5px 5px; background-repeat: no-repeat; }
 select.rg-field option { color: #1d1611; background: #fbf6e9; }
 
@@ -226,15 +271,16 @@ select.rg-field option { color: #1d1611; background: #fbf6e9; }
   align-items: center;
   gap: 12px;
   min-height: 42px;
-  padding: 0 12px;
+  padding: 0 14px;
   cursor: pointer;
   color: var(--rg-ink);
-  background: var(--rg-pane);
-  border: 1px solid var(--rg-edge);
-  border-radius: var(--rg-round);
-  font: 700 16px/1 var(--rg-font-ui);
+  background: var(--slg-clear-bg);
+  border: 0;
+  border-radius: 999px;
+  box-shadow: var(--slg-clear-shadow);
+  font: 600 16px/1 var(--rg-font-ui);
 }
-.rg-toggle-track { position: relative; width: 44px; height: 20px; border-radius: 10px; background: linear-gradient(90deg, #ecdcbc, #c9b48b); }
+.rg-toggle-track { position: relative; width: 44px; height: 20px; border-radius: 10px; background: var(--slg-vessel); box-shadow: inset 0 2px 4px rgba(29, 22, 17, 0.16); }
 .rg-toggle-track::after {
   content: "";
   position: absolute;
@@ -243,15 +289,17 @@ select.rg-field option { color: #1d1611; background: #fbf6e9; }
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #c2402f, #7b1e1a);
+  background: radial-gradient(circle at 35% 30%, var(--rg-tint-light), var(--rg-tint-deep));
   transition: transform var(--rg-slow);
 }
-:root[data-theme="night"] .rg-toggle-track { background: linear-gradient(90deg, #46302a, #2a231f); }
 :root[data-theme="night"] .rg-toggle-track::after { transform: translateX(24px); }
 
-/* Counts are set in glass tiles, like a mosaic. */
-.rg-bar { height: 10px; background: var(--rg-edge-soft); -webkit-mask: repeating-linear-gradient(90deg, #000 0 9px, transparent 9px 12px); mask: repeating-linear-gradient(90deg, #000 0 9px, transparent 9px 12px); }
-.rg-bar > span { display: block; height: 100%; background: linear-gradient(180deg, rgba(255, 255, 255, 0.28), transparent 60%), linear-gradient(90deg, #7b1e1a, #b4503f); }
+/* How much: a hollow glass vessel, filled with liquid in the tint, bright where the liquid stops. */
+.rg-bar { position: relative; height: 10px; overflow: hidden; border-radius: 999px; background: var(--slg-vessel); box-shadow: inset 0 2px 4px rgba(29, 22, 17, 0.14), inset 0 -1.5px 2px rgba(255, 255, 255, 0.58); }
+.rg-bar > span { position: relative; display: block; height: 100%; border-radius: 999px; background: var(--slg-liquid); box-shadow: inset 0 1px 1.5px rgba(255, 255, 255, 0.7); }
+.rg-bar > span::after { content: ""; position: absolute; right: -1px; top: 0; bottom: 0; width: 8px; border-radius: 50%; background: radial-gradient(ellipse at 60% 50%, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.3) 55%, transparent); }
+.rg-bar > span[style*="width: 0"]::after, .rg-bar > span[style*="width:0"]::after { display: none; }
+.rg-bar.rg-urgent > span { background: linear-gradient(180deg, rgba(255, 186, 200, 0.5), rgba(162, 42, 68, 0.88) 42%, rgba(92, 18, 36, 0.96)); }
 
 /* Who: an arch of the agent's own stained glass (faces.js), half see-through, with no frame and no shine.
    It glows while the agent is here and dims while it is away. */
@@ -273,11 +321,11 @@ select.rg-field option { color: #1d1611; background: #fbf6e9; }
   display: inline-block;
   font-size: 14px;
   line-height: 1.3;
-  padding: 2px 8px;
-  border-radius: 3px;
-  border: 1px solid var(--rg-edge-soft);
+  padding: 2px 10px;
+  border-radius: 999px;
   color: var(--rg-ink-muted);
-  background: var(--rg-pane);
+  background: var(--slg-clear-bg);
+  box-shadow: 0 4px 10px -6px rgba(29, 22, 17, 0.22), inset 0 1px 1px rgba(255, 255, 255, 0.72);
   white-space: nowrap;
 }
 
@@ -295,10 +343,9 @@ select.rg-field option { color: #1d1611; background: #fbf6e9; }
 
 /* Glass needs what is behind it. Asked for less, every pane turns solid. */
 @media (prefers-reduced-transparency: reduce) {
-  .rg-glass { backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--rg-ground); }
+  .rg-glass, .rg-button, .rg-toggle, .rg-chip { backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--rg-glass-strong); }
   .rg-face path { fill-opacity: 1; }
-  .rg-button { backdrop-filter: none; -webkit-backdrop-filter: none; }
-  .rg-chosen, .rg-button.rg-primary { background: color-mix(in srgb, var(--rg-tint-mid) 16%, var(--rg-ground)); }
+  .rg-chosen, .rg-jewel, .rg-button.rg-primary { backdrop-filter: none; -webkit-backdrop-filter: none; background: color-mix(in srgb, var(--rg-tint-light) 70%, var(--rg-ground)); }
   .rg-vista { display: none; }
 }
 
