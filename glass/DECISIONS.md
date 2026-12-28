@@ -25,6 +25,8 @@
 
 ## Decided (owner, Dec 28 2026, after a day of use: NULY-12)
 - "The white glass should maybe be a little more opaque, just slightly, and maybe golden": clear glass by day goes from about a quarter to under half opaque, in honey rather than white, with a gold glow along its foot. Night's glass was already warm and stays.
+- The phone layout is tidied on the website and the desk. The rules it left are in README.md, under Layout.
+- Seen and approved by the owner before release. The choices within it were made while building: the Menu button, what leaves the desk's header, and the four tabs that stay.
 
 ## Chosen while building
 - Fonts are in a file of their own, with Latin Extended, so a site that bundles its own fonts skips them and names like Jīnyào Yú keep their marks.
@@ -38,6 +40,8 @@
 - On a phone the hills are seen from further right, past the houses: behind text their blurred roofs looked like a stain.
 
 ## Not taken, and why
+- Header links that slide sideways on a phone: the last ones were out of sight, with nothing to say so.
+- Smaller type to keep a phone's header or a sprint in one row: it stays readable, and wraps.
 - Shine on faces (a sheen band, a glint, light behind, bright edge lines): the owner didn't like the shine and wants the glass about half transparent.
 - A stone frame around each face: at small sizes it swallowed the glass and looked messy.
 - Seal glass (solid red) for the button that acts: the owner chose clear frosted glass.

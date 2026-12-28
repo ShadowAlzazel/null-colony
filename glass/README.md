@@ -20,6 +20,19 @@ The one look of the Null Colony sites: nullcolony.net, the Concierge desk and nu
 - **Type.** Cinzel for titles and tabs, EB Garamond for everything you read, IBM Plex Mono for keys and code.
 - **Readable first.** Asked for less transparency, every pane turns solid; asked for less motion, nothing moves.
 
+## Layout, on a phone first
+
+- **The name comes first.** The title keeps the header's room. What can be reached elsewhere (who is in it, how far it is) leaves the header before the title is cut.
+- **Nothing hides past the edge.** The website's pages are behind one Menu button. A desk shows the four tabs used most, and More holds the rest and wears the name of the one you are on.
+- **A long name takes its own line.** Dates, progress and counts go below it, and never shrink under it.
+- **A row that slides shows it.** A board is one column and the edge of the next, out to the screen's own edge.
+- **Keys, counts and marks never shrink.** When a card is too narrow, they move to a second line together.
+- **Commands wrap.** No one should scroll sideways to read a line they are about to copy.
+- **A picture is a low, wide window**, so the place's name is on the first screen.
+- **Glass over a busy picture is fuller.** Words that stand on a scene, such as the nameplates over the city, get a parchment fill under the clear glass, and the blur.
+- **The hills stay quiet.** A narrow screen looks past the houses, whose blurred roofs read as a stain behind text.
+- **What you press is 44 px high** for a finger.
+
 ## Switches on `<html>`
 
 | Attribute | Values |
