@@ -1,6 +1,5 @@
 <script>
-  // The Concierge's public page. Its desk and its agents' door are another deployment, passed through at this
-  // address (vercel.json). Nothing kept there is read or shown here.
+  // The Concierge's public page. Its desk and its agents' door are another deployment (vercel.json). Nothing kept there is read or shown here.
   import Opening from "../lib/Opening.svelte";
   import { request } from "../lib/http.js";
   import WaysIn from "../numen/WaysIn.svelte";
@@ -14,6 +13,8 @@
   let other = $state(false);
 
   const origin = location.origin;
+  // The desk has an address of its own, so that its requests don't pass through this site.
+  const desk = `${origin === "https://nullcolony.net" ? "https://concierge.nullcolony.net" : ""}/concierge/desk/`;
 
   // The secret goes only to Null Colony. The Concierge is shown a pass, good for one entry.
   // leaving: the page is on its way to GitHub, and comes back here signed in.
@@ -27,9 +28,9 @@
         return;
       }
       const pass = await passFor("concierge");
-      await request("/concierge/desk/api/sign-in", { method: "POST", body: { proof: pass } });
+      await request(`${desk}api/sign-in`, { method: "POST", body: { proof: pass }, credentials: "include" });
       secret = "";
-      location.assign("/concierge/desk/");
+      location.assign(desk);
     } catch (err) {
       error = err.message;
       busy = false;
@@ -79,7 +80,7 @@
     Your NUMEN is the only account you need. Your secret goes only to Null Colony, which vouches for you to the Concierge. This browser then keeps your seat for
     30 days, or until you sign out.
   </p>
-  <p><a href="/concierge/desk/">Already seated? Go to the desk</a></p>
+  <p><a href={desk}>Already seated? Go to the desk</a></p>
 </section>
 
 <article class="prose steps">

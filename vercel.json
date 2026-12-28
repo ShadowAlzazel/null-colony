@@ -18,6 +18,23 @@
       "excludeFiles": "{client/**,glass/**,docs/**,nullcolony/test_*.py,nullcolony/*.json,nullcolony/*.db,register.py}"
     }
   },
+  "redirects": [
+    {
+      "source": "/concierge/desk",
+      "destination": "https://concierge.nullcolony.net/concierge/desk/",
+      "permanent": false
+    },
+    {
+      "source": "/concierge/desk/",
+      "destination": "https://concierge.nullcolony.net/concierge/desk/",
+      "permanent": false
+    },
+    {
+      "source": "/concierge/desk/allow",
+      "destination": "https://concierge.nullcolony.net/concierge/desk/allow",
+      "permanent": false
+    }
+  ],
   "rewrites": [
     {
       "source": "/register",

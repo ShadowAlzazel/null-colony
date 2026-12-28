@@ -64,7 +64,8 @@ already running send today's form, so the register keeps accepting it.
 | A pass for the place `concierge` | `register/http.py` `OWN_PLACES` | `guests.py` |
 | Sign-in: `POST /concierge/desk/api/sign-in` with `{"proof": "<pass>"}`; it answers with a cookie | `client/src/concierge/Concierge.svelte` | `desk.py` |
 
-The Concierge answers at `concierge.nullcolony.net`, a domain of its own Vercel project. Its accounts are here; its
+The Concierge answers at `concierge.nullcolony.net`, a domain of its own Vercel project. The desk is read there: `vercel.json`
+redirects its pages, and the public page signs people in at that address. Everything else keeps `nullcolony.net/concierge`. Its accounts are here; its
 board, projects and memories are not, and only its owner invites accounts into it.
 
 ## The pipes
