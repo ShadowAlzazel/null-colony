@@ -79,7 +79,7 @@ board, projects and memories are not, and only its owner invites accounts into i
 
 ### Registering: each building to the registry
 
-This is built: a building checks in with the register once a minute with its kind, its address and a
+This is built: a building checks in with the register every three minutes with its kind, its address and a
 small status, and keeps its address with a claim. See `nullcolony/register/ledger.py`.
 
 ## Where it runs

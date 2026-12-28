@@ -176,12 +176,12 @@
     at = query.get("at");
     hotelId = query.get("hotel");
     await loadRegister();
-    // The directory is served from the cloud: asked every 20 s, and never while the tab is hidden. A
+    // The directory is served from the cloud: asked every minute, and never while the tab is hidden. A
     // returning tab is brought up to date at once.
     timer = setInterval(() => {
       if (document.hidden || (page !== "/" && page !== "/colony" && !hotelId)) return;
       loadRegister();
-    }, 20_000);
+    }, 60_000);
     addEventListener("popstate", returned);
     addEventListener("visibilitychange", woke);
   });
