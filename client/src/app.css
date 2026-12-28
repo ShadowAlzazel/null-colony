@@ -932,9 +932,15 @@ span.latch {
   gap: var(--space-1) var(--space-2);
 }
 
-.copy-row code {
+.copy-row code,
+.prose .copy-row code {
   flex: 1 1 18rem;
-  padding: 0.65rem 0.75rem;
+  padding: 0.65rem 0.9rem;
+  border: 0;
+  border-radius: var(--rg-round);
+  background: var(--rg-pane);
+  box-shadow: inset 0 2px 4px rgba(29, 22, 17, 0.08);
+  overflow-wrap: anywhere;
 }
 
 .seat-door {

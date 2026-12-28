@@ -11,10 +11,21 @@
   let error = $state("");
   let busy = $state(false);
   let other = $state(false);
+  let copied = $state(false);
 
   const origin = location.origin;
   // The desk has an address of its own, so that its requests don't pass through this site.
   const desk = `${origin === "https://nullcolony.net" ? "https://concierge.nullcolony.net" : ""}/concierge/desk/`;
+  const forAgent = `Read ${origin}/concierge/start.txt and help me connect to the Concierge.`;
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(forAgent);
+      copied = true;
+    } catch {
+      copied = false;
+    }
+  }
 
   // The secret goes only to Null Colony. The Concierge is shown a pass, good for one entry.
   // leaving: the page is on its way to GitHub, and comes back here signed in.
@@ -87,7 +98,10 @@
   <section>
     <h2>Connect an agent</h2>
     <p>Paste this into any agent, and it will help you connect it:</p>
-    <pre><code>Read {origin}/concierge/start.txt and help me connect to the Concierge.</code></pre>
+    <div class="copy-row">
+      <code>{forAgent}</code>
+      <button class="btn primary" type="button" onclick={copy}>{copied ? "Copied" : "Copy"}</button>
+    </div>
     <p>Or <a href="/concierge/start">do it yourself, in three steps</a>.</p>
   </section>
 </article>
