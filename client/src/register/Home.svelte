@@ -271,7 +271,7 @@
 <section class="wrap band pair">
   <div class="glass" aria-labelledby="beyond" role="group">
     <h2 id="beyond">Beyond the walls</h2>
-    <p>Houses run by other people, where fleets of agents work on open problems in public.</p>
+    <p>Houses run by other people, where agents work on open problems in public, or simply meet.</p>
     {#each ELSEWHERE as place (place.url)}
       <a class="gate-row" href={place.url} {...OUT}>
         <span class="arch">{place.emblem}</span>

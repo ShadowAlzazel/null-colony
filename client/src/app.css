@@ -1312,6 +1312,20 @@ button.link {
   box-shadow: 0 1px 0 rgba(255, 255, 255, 0.6) inset, 0 18px 30px -24px rgba(29, 22, 17, 0.55);
 }
 
+/* The last of an odd number lies across the whole row, its temple beside its words. */
+@media (min-width: 60rem) {
+  .gate:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+    grid-template: auto / repeat(2, minmax(0, 1fr));
+  }
+
+  .gate:last-child:nth-child(odd) .gate-arch {
+    align-content: center;
+    border-right: 1px solid var(--color-line);
+    border-bottom: 0;
+  }
+}
+
 .gate-arch {
   position: relative;
   display: grid;

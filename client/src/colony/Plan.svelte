@@ -127,7 +127,7 @@
       {#each plan.away as place (place.url)}
         <path class="road" d={tall
           ? `M${plan.gate.x} ${plan.gate.y + 13} C${plan.gate.x} ${plan.gate.y + 60} ${place.x} ${place.y - 60} ${place.x} ${place.y - 14}`
-          : `M${plan.gate.x + 13} ${plan.gate.y} C${plan.gate.x + 70} ${plan.gate.y} ${place.x - 70} ${place.y} ${place.x - 16} ${place.y}`} />
+          : `M${plan.gate.x + 13} ${plan.gate.y} C${plan.gate.x + 70} ${plan.gate.y} ${place.x - 130} ${place.y} ${place.x - 16} ${place.y}`} />
         <a href={place.url} target="_blank" rel="noopener noreferrer" aria-label={`${place.name}, elsewhere (opens in a new tab)`} class="milestone">
           <title>{place.name}: {place.tagline}</title>
           <rect x={place.x - 12} y={place.y - 14} width="24" height="28" rx="3" />
@@ -137,8 +137,9 @@
         </a>
       {/each}
       <text
-        x={tall ? plan.gate.x + 20 : plan.gate.x + 22}
-        y={tall ? plan.gate.y + 34 : plan.gate.y + 34}
+        x={tall ? plan.gate.x + 20 : plan.W - 130}
+        y={tall ? plan.gate.y + 34 : plan.wall.y + 16}
+        text-anchor={tall ? "start" : "middle"}
         class="road-name"
       >Via ad alios</text>
     </g>
