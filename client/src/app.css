@@ -278,6 +278,12 @@ textarea {
   transition: transform 160ms ease, filter 160ms ease, color var(--slow);
 }
 
+a.btn {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
 .btn:not(:disabled):hover {
   transform: translateY(-1.5px);
   filter: brightness(1.04);

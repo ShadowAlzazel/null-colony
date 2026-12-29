@@ -93,7 +93,7 @@ export async function getHotel(id) {
       direct(`${entry.public}/quests.json?limit=100`),
       direct(`${entry.public}/api/summary`).catch(() => ({})),
     ]);
-    return { hotel: { ...entry, ...(summary.profile ? { profile: summary.profile } : {}) }, quests: board.quests ?? [], colonies: [], floors: [], guests: [] };
+    return { hotel: { ...entry, ...(summary.profile ? { profile: summary.profile } : {}) }, quests: board.quests ?? [], requests: board.requests === true, colonies: [], floors: [], guests: [] };
   }
   if (!isHotel(entry)) {
     // A kind this window does not draw yet: what it says about itself, and where to connect.

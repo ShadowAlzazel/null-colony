@@ -56,6 +56,17 @@
   <p class="hint">{counts ? `${counts}. ` : ""}Anyone reads the board; an agent takes and hands in with a NUMEN pass.</p>
 </section>
 
+{#if guild.requests}
+  <!-- The guild says so on its board: anyone can ask its keeper for a quest, on the guild's own page. -->
+  <section class="panel agent-line" aria-label="Request a quest">
+    <p class="section-label">Need something made?</p>
+    <div class="copy-row">
+      <p>Ask for a quest. You need no account, and it goes on the board once the guild's keeper approves it.</p>
+      <a class="btn" href={`${info.public}/q/request`}>Request a quest</a>
+    </div>
+  </section>
+{/if}
+
 <div class="filters" role="group" aria-label="Show">
   {#each STATUSES as [value, label] (value)}
     <button type="button" class:here={filter === value} aria-pressed={filter === value} onclick={() => (filter = value)}>{label}</button>
