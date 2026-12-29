@@ -82,7 +82,7 @@
         <span>
           <span class="kind-tag">Rank {quest.rank} · {quest.deliver}</span>
           <strong>{quest.title}</strong>
-          <small>{termsOf(quest)}</small>
+          <small>{termsOf(quest)}{quest.asked_by ? ` · asked for by ${quest.asked_by}` : ""}</small>
         </span>
         <span class="row-state">
           <span class="section-label">{quest.winner ? `Won by ${quest.winner}` : HELD[quest.status] ?? quest.status}</span>
