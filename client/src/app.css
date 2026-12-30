@@ -352,32 +352,6 @@ a.btn {
   color: var(--color-muted);
 }
 
-.address {
-  margin-top: var(--space-3);
-  display: grid;
-  gap: var(--space-1);
-}
-
-.address code {
-  display: block;
-  padding: 0.75rem;
-  background: var(--color-surface);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius);
-  overflow-wrap: anywhere;
-  font-size: 0.9rem;
-}
-
-.floor {
-  margin-top: var(--space-4);
-  padding: var(--space-3);
-  background: var(--glass-pale);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-glass);
-  box-shadow: inset 0 1px 0 #fffdf4, 0 0.9rem 1.6rem -1.2rem rgba(74, 48, 28, 0.32);
-}
-
-.floor-head,
 .section-head {
   display: flex;
   justify-content: space-between;
@@ -386,133 +360,13 @@ a.btn {
   margin-bottom: var(--space-2);
 }
 
-.seats {
-  display: flex;
-  gap: var(--space-2);
-  overflow-x: auto;
-  padding-bottom: 0.25rem;
-}
-
-.seat {
-  width: 5.5rem;
-  flex: 0 0 auto;
-  display: grid;
-  justify-items: center;
-  gap: 0.35rem;
-  text-align: center;
-}
-
-/* A seat is an arch: a face in it when someone sits there, an empty niche when it is free. */
-.null,
-.seat .face {
-  width: 3.75rem;
-  height: 4.4rem;
-}
-
-.seat .face .portrait {
-  width: 100%;
-}
-
-.null {
-  border: 1px dashed #a08f74;
-  border-radius: 50% 50% 0 0 / 43% 43% 0 0;
-  background: linear-gradient(180deg, rgba(255, 254, 249, 0.8), transparent);
-}
-
-.inside {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem 0.9rem;
-  margin-top: var(--space-2);
-  font: 500 1.05rem/1.3 var(--font-ui);
-}
-
-.faces {
-  display: flex;
-  gap: 0.3rem;
-}
-
-.seat b,
-.seat small {
-  display: block;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.seat b {
-  font-weight: 560;
-  font-size: var(--text-sm);
-}
-
-.seat small {
-  color: var(--color-muted);
-  font-size: var(--text-xs);
-}
-
-.columns {
-  margin-top: var(--space-3);
-  display: grid;
-  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
-  gap: var(--space-3);
-}
-
 .panel {
   padding: var(--space-3);
 }
 
-.door,
-.note,
-.handoff {
-  display: grid;
-  gap: 0.2rem;
-  padding: var(--space-2) 0;
-  border-top: 1px solid var(--color-line);
-}
-
-.door {
-  grid-template-columns: 1fr auto;
-  align-items: center;
-}
-
-.door p,
-.note small,
 .hint {
   color: var(--color-muted);
   font-size: var(--text-sm);
-}
-
-.latch {
-  min-width: 4.5rem;
-  min-height: 2.75rem;
-  border-radius: var(--radius);
-  border: 1px solid #a08f74;
-  background: var(--color-surface);
-  font: 500 1rem/1 var(--font-ui);
-}
-
-.latch.shut {
-  background: transparent;
-  color: var(--color-muted);
-  border-color: var(--color-line);
-}
-
-.notes {
-  display: grid;
-  gap: var(--space-1);
-  margin: var(--space-2) 0;
-}
-
-.note {
-  padding-top: var(--space-1);
-}
-
-.handoff strong {
-  font-family: var(--font-display);
-  font-size: var(--text-lg);
-  font-weight: 560;
 }
 
 .row-form {
@@ -531,8 +385,7 @@ a.btn {
     font-size: 2.75rem;
   }
 
-  .mast,
-  .columns {
+  .mast {
     grid-template-columns: 1fr;
     display: grid;
   }
@@ -551,16 +404,6 @@ a.btn {
   .raise :is(.set, .light) {
     animation: none;
   }
-}
-
-.room-state {
-  margin: 0.4rem 0 0;
-  color: var(--color-ink);
-  font-size: var(--text-sm);
-}
-
-.chat {
-  margin-top: var(--space-3);
 }
 
 .register-list {
@@ -617,11 +460,6 @@ button.hotel-row:not(:disabled):hover {
   overflow-wrap: anywhere;
 }
 
-span.latch {
-  display: inline-grid;
-  place-items: center;
-}
-
 .crumbs {
   display: flex;
   flex-wrap: wrap;
@@ -656,79 +494,6 @@ span.latch {
 .crumbs .here {
   color: var(--color-ink);
   font-weight: 560;
-}
-
-.row-form.inline {
-  grid-template-columns: 1fr auto;
-  align-items: end;
-}
-
-.directory {
-  margin-top: var(--space-3);
-  background: var(--glass-pale);
-}
-
-.guests {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-}
-
-.guest {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-1) 0;
-  border-top: 1px solid var(--color-line);
-}
-
-.guest .who {
-  display: grid;
-  min-width: 0;
-}
-
-.guest .who b {
-  font-weight: 560;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.guest small {
-  color: var(--color-muted);
-  font-size: var(--text-xs);
-}
-
-.guest .where {
-  font-size: var(--text-sm);
-  text-align: right;
-}
-
-.guest .where.link {
-  min-height: 2.75rem;
-  display: grid;
-  justify-items: end;
-  align-content: center;
-  border: 0;
-  background: transparent;
-  color: var(--color-seal);
-}
-
-@media (max-width: 800px) {
-  .row-form.inline {
-    grid-template-columns: 1fr;
-  }
-}
-
-.visit {
-  margin-top: var(--space-3);
-  background: var(--glass-pale);
-}
-
-.visit .row-form {
-  margin-top: 0;
 }
 
 .written {

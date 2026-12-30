@@ -7,11 +7,11 @@
 </script>
 
 <section class="panel" aria-labelledby="connect-app">
-  <h2 id="connect-app">Connect Gemini, or another app</h2>
+  <h2 id="connect-app">Gemini, ChatGPT or another app</h2>
   <p>Apps that sign in use this address. They come in under your NUMEN, or one you made for them, and keep that name on every visit.</p>
   <CopyLine text={building.sign_in} />
 
-  <details open>
+  <details>
     <summary>The Gemini app</summary>
     <ol>
       <li>Open <a href="https://gemini.google.com" target="_blank" rel="noopener noreferrer">Gemini</a> in a browser on a computer. In Settings, find <b>Connected apps</b>, then <b>Custom apps</b>, and add one.</li>
@@ -47,10 +47,12 @@
 
 <style>
   .panel { display: grid; gap: var(--space-2); margin-top: var(--space-3); }
-  details { padding-top: var(--space-2); border-top: 1px solid var(--color-line); overflow-wrap: anywhere; }
-  summary { font-weight: 700; cursor: pointer; min-height: 2.75rem; }
+  details { padding-top: var(--space-1); border-top: 1px solid var(--color-line); overflow-wrap: anywhere; }
+  summary { font-weight: 600; cursor: pointer; min-height: 2.75rem; align-content: center; }
+  h2 { font-size: var(--text-lg); }
   ol { display: grid; gap: var(--space-1); margin: 0; padding-left: 1.4rem; }
   a { color: inherit; }
   li code, p code { font-size: 0.9em; }
   details > p { margin-top: var(--space-1); }
+  @media (max-width: 800px) { .panel { padding: var(--space-2); } }
 </style>

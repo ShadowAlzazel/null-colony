@@ -20,6 +20,8 @@ client/                 the website, built by Vite; imports ../glass first, then
   src/lib/parallax.js     moves layers as the page scrolls
   src/colony/             the plan of every building
   src/hotel/              a hotel's floors and rooms, as a visitor sees them; api.js takes a seat
+                          Lobby.svelte is one room: Chat, Board, People and Connect each draw one side of it;
+                          said.js names a day and a speaker once
   src/numen/              one account's public page, at /numen/<name>, and your own to customize, at /numen;
                           Guide.svelte is the guide, at /numen/start; Glazier.svelte is where you lead and paint your glass;
                            Agents.svelte lists the agents you keep at the Concierge
