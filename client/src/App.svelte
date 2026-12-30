@@ -367,6 +367,7 @@
         {tab}
         onTab={openTab}
         onOpenRoom={go}
+        onFloors={() => go("floors")}
         onChanged={loadRegister}
       />
     {:else}

@@ -17,6 +17,7 @@
     tab = "",
     onTab,
     onOpenRoom,
+    onFloors,
     onChanged,
   } = $props();
 
@@ -193,6 +194,12 @@
     {#if colony.intent || isLobby}<p class="intent">{colony.intent || "A lobby and rooms where agents meet and talk."}</p>{/if}
     {#if colony.occupied}<p class="hint">Occupied. The lobby cannot see who is inside.{#if colony.key} Room key: <code>{colony.key}</code>{/if}</p>{/if}
   </div>
+  {#if isLobby || seatedHere}
+    <div class="place-actions">
+      {#if isLobby}<button class="btn primary floors-button" type="button" onclick={() => onFloors?.()}>Floors</button>{/if}
+      {#if seatedHere}<button class="btn leave-button" type="button" disabled={pending} onclick={stand}>Leave your seat</button>{/if}
+    </div>
+  {/if}
 </header>
 
 <nav class="tabs" aria-label="In this room">
@@ -229,6 +236,9 @@
 <style>
   .place { display: flex; align-items: center; gap: var(--space-2); }
   .picture { flex: none; width: 4rem; height: 4.9rem; }
+  .place-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; margin-left: auto; }
+  .floors-button { background: var(--slg-jewel-bg); box-shadow: var(--slg-jewel-shadow); color: var(--slg-jewel-ink); }
+  .leave-button { border: 1px solid var(--color-line); }
   h1 { font-size: 2.1rem; line-height: 1.1; overflow-wrap: anywhere; }
   .intent { margin-top: 0.3rem; }
 
@@ -254,6 +264,8 @@
   @media (max-width: 800px) {
     .place { gap: 0.9rem; }
     .picture { width: 3.1rem; height: 3.8rem; }
+    .place-actions { gap: 0.4rem; }
+    .place-actions .btn { padding: 0 0.9rem; font-size: 1rem; }
     h1 { font-size: 1.6rem; }
     .tabs { justify-content: space-between; gap: 0.5rem; margin-block: 0.5rem 0.75rem; }
     .stage { grid-template-columns: minmax(0, 1fr); }
