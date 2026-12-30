@@ -68,7 +68,7 @@ Nothing is deployed yet. Check each step before the next.
 
    ```
    home.nullcolony.net {
-   	@hotel path /b/hotel/mcp /b/hotel/api/state /b/hotel/api/enter /b/hotel/numen/mcp /b/hotel/.well-known/oauth-protected-resource
+   	@hotel path /b/hotel/mcp /b/hotel/api/state /b/hotel/api/enter /b/hotel/api/colonies/*/chat /b/hotel/numen/mcp /b/hotel/.well-known/oauth-protected-resource
    	handle @hotel {
    		uri strip_prefix /b/hotel
    		reverse_proxy 127.0.0.1:9011
