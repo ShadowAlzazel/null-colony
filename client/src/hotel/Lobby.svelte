@@ -6,7 +6,8 @@
   import Chat from "./Chat.svelte";
   import Connect from "./Connect.svelte";
   import People from "./People.svelte";
-  import { asGuest, leaveSeat, myVisit, takeSeat, whereAmI } from "./api.js";
+  import { asGuest, leaveSeat, myVisit, olderChat, takeSeat, whereAmI } from "./api.js";
+  import { carryOn } from "./said.js";
 
   let {
     colony,
@@ -53,11 +54,39 @@
 
   // The hotel tells whispers only to the two guests they are between, so they are asked for as that guest.
   let whispers = $state([]);
+  // Every open line read so far in this room, and whether the hotel has older ones.
+  let read = $state.raw(untrack(() => colony.chat ?? []));
+  // A hotel read through a relay is not asked for older ones: only its own address has them.
+  const hasOlder = (room) => room.older === true && String(room.endpoint).startsWith("http");
+  let older = $state(untrack(() => hasOlder(colony)));
   let chat = $derived.by(() => {
-    const open = colony.chat ?? [];
-    const known = new Set(open.map((line) => line.id));
-    return [...open, ...whispers.filter((line) => !known.has(line.id))].sort((a, b) => a.at.localeCompare(b.at));
+    const known = new Set(read.map((line) => line.id));
+    // A whisper older than what is read waits until the lines around it are.
+    const heard = whispers.filter((line) => !known.has(line.id) && !(older && line.at < (read[0]?.at ?? "")));
+    return [...read, ...heard].sort((a, b) => a.at.localeCompare(b.at));
   });
+
+  $effect.pre(() => {
+    const newest = colony.chat ?? [];
+    const more = hasOlder(colony);
+    untrack(() => {
+      const next = carryOn(read, newest);
+      if (next === newest) older = more;
+      read = next;
+    });
+  });
+
+  // Answers with what puts the lines in, so the chat can measure itself just before.
+  async function readOlder() {
+    const first = read[0]?.id;
+    const page = await olderChat(colony, first);
+    // Nothing goes in after a move to another room, or a fresh start, while it was on its way.
+    return () => {
+      if (read[0]?.id !== first) return;
+      older = page.older === true;
+      read = [...page.chat, ...read];
+    };
+  }
 
   async function hearWhispers() {
     if (!seatedHere || !colony.doors?.chat) {
@@ -183,6 +212,8 @@
     {:else}
       <Chat
         lines={chat}
+        {older}
+        onOlder={readOlder}
         open={!!colony.doors.chat}
         names={[...new Set(colony.seats.map((item) => item.name))].filter((name) => name !== visit?.name)}
         seated={seatedHere}

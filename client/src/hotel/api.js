@@ -6,6 +6,17 @@ export function endpointUrl(colony) {
   return path.startsWith("http") ? path : `${location.origin}${path}`;
 }
 
+// The lines before one, from the hotel itself. A hotel that keeps no more, or is read through a relay, has none.
+export async function olderChat(colony, before) {
+  const url = new URL(`${endpointUrl(colony).replace(/\/mcp$/, "")}/api/colonies/${colony.id}/chat`);
+  url.searchParams.set("before", before);
+  // An occupied room's key goes in a header, where no log keeps it.
+  const headers = colony.key ? { Authorization: `Bearer ${colony.key}` } : {};
+  const response = await fetch(url, { headers });
+  if (!response.ok) throw new Error("The hotel did not give older messages.");
+  return response.json();
+}
+
 async function rpc(url, session, id, method, params) {
   const headers = { "content-type": "application/json", accept: "application/json" };
   if (session) headers["Mcp-Session-Id"] = session;
