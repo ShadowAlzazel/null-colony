@@ -66,16 +66,16 @@ Null-Concierge PR #76 fixed the code so that sprints, burndown and throughput al
 - **Store and compare in one time zone.** Default to UTC. In Python, use `datetime.now(timezone.utc)` instead of `date.today()` or a bare `datetime.now()`.
 - **Pass time in.** Give the code the time or the current date as an argument, and let tests freeze it, especially just before and just after midnight UTC.
 - **Write a rule for it if you can.** Look for local-clock calls in the code and in the tests, and require a written reason for any exception.
-- **Run the full check in CI under two far-apart time zones:**
+- **Run the tests under two far-apart time zones in `scripts/check.sh` itself.** Our CI runs only by hand, and every release runs the check, so that is where the second zone is sure to run:
 
 ```bash
 status=0
-TZ=UTC scripts/check.sh || status=1
-TZ=Pacific/Kiritimati scripts/check.sh || status=1
+TZ=UTC python -m unittest || status=1
+TZ=Pacific/Kiritimati python -m unittest || status=1
 exit "$status"
 ```
 
-Use your repo's own full check command. Kiritimati is UTC+14, so its date often differs from the date in UTC. Run both even if the first fails, so you see whether they disagree. Two time zones won't catch every clock problem. The frozen-time test is still needed for the boundaries.
+Use your repo's own test command. Kiritimati is UTC+14, so its date often differs from the date in UTC. Run both even if the first fails, so you see whether they disagree. Two time zones won't catch every clock problem. The frozen-time test is still needed for the boundaries.
 
 ## Runtime verification (layer 5)
 
@@ -160,7 +160,7 @@ Be honest when a check caught nothing. Don't inflate it.
 ## Where it didn't help (fill these gaps next)
 
 - **Rendering.** In anime-rig, no check opened a browser. A human-style look in a real browser was the only proof the demo rendered. Next: the headless UI smoke check described under runtime verification, failing on a blank page or canvas, console errors or 404s.
-- **Time zones.** No layer in Null-Concierge caught the mixed local and UTC dates before an evening run did. Add the two-zone run to CI.
+- **Time zones.** No layer in Null-Concierge caught the mixed local and UTC dates before an evening run did. Add the two-zone run to the full check.
 - Hardware paths like camera and mic were untested.
 - Bundle size only warned. Make it a budget that fails.
 - Formal methods weren't started, and runtime verification was partial. Say so in the README.

@@ -39,6 +39,6 @@ Not taken: CI on every push or pull request (it costs, many agents push, and a r
 | --- | --- | --- |
 | [null-colony](https://github.com/ShadowAlzazel/null-colony/blob/dev/docs/WORKFLOW.md) | `prod`, deployed by Vercel | Vercel builds the window itself |
 | [null-campus](https://github.com/ShadowAlzazel/null-campus/blob/dev/docs/WORKFLOW.md) | `guild-prod`, `exchange-prod`, `hotel-prod`, moved together | `npm run build --prefix window` when the window changed |
-| [Null-Concierge](https://github.com/ShadowAlzazel/null-concierge/blob/dev/docs/WORKFLOW.md) | `prod`, deployed by Vercel | a dated entry in `concierge/CHANGELOG.md` first |
+| Null-Concierge (private) | `prod`, deployed by Vercel | a dated entry in `concierge/CHANGELOG.md` first |
 
 Each repo's own `docs/WORKFLOW.md` has the rest.
