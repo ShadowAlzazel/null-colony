@@ -27,6 +27,8 @@ client/                 the website, built by Vite; imports ../glass first, then
   src/exchange/           an exchange's items and credits
   src/guild/              a guild's public quest board, read from its own quests.json
   src/concierge/          the Concierge's public page and sign-in
+  src/workshop/           the Workshop dropdown's pages: every docs/workshop/*.md, in number order, at /workshop/<name>;
+                          markdown.js is the small Markdown they use
 api/index.py            the register on Vercel
 register.py             the register on a machine; also `numen` and `pad`
 nullcolony/
@@ -37,6 +39,7 @@ nullcolony/
   pnp.py                  the P = NP switch: one-time pads
   listen.py               the HTTP server under the register
   config.py  data.py      colony.toml, and where kept files live
+docs/workshop/          how we work: the workshop, the shared workflow, the factory guide and rollout. Each file is a page
 scripts/                check.sh and release.py ([WORKFLOW.md](WORKFLOW.md)), the branch tracker, when Vercel may skip a build, and the watch ([WATCH.md](WATCH.md))
 ```
 

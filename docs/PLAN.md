@@ -6,6 +6,7 @@ Each step is one pull request, or a few. Tick a box when it is merged.
 
 ## Decisions so far
 
+- **How we work lives here (Dec 29).** `docs/workshop/` holds the workshop, the workflow all three repos share, the software factory guide and its rollout, and nullcolony.net shows each file as a page behind a Workshop dropdown. A new file there is a new page, so guides from elsewhere join by adding a file. The site renders them itself with a small Markdown reader. Not taken: a Markdown package, because the docs use only a few forms; pages copied by hand, because they drift.
 - **Releases run locally (Dec 28).** `scripts/release.py` runs `scripts/check.sh`, then moves main and prod together. CI runs only by hand. Not taken: waiting on GitHub's checks, because a release sat an hour after they passed.
 - **The website runs beside its database (Dec 28).** `regions` in `vercel.json` is `pdx1`, Portland, because the database is in `aws-us-west-2` and each answer crossed the country once per query from Washington. Not taken: moving the database, because that is a copy and a switch, and the Concierge runs in Portland too.
 - **A check-in is one trip and one written row (Dec 28).** For a building that is where it was, the claim is checked and the check-in written in one request; anything else takes the longer way as before. The index on when a building was seen is gone, because every check-in rewrote it, and the table holds only the last day's buildings.

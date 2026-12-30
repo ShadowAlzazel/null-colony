@@ -20,6 +20,7 @@
   import Colophon from "./register/Colophon.svelte";
   import SiteNav from "./register/SiteNav.svelte";
   import Start from "./register/Start.svelte";
+  import Workshop from "./workshop/Workshop.svelte";
   import { parallax } from "./lib/parallax.js";
   import { enterHotelRoom, getHotel, getHotels, getLive, heldKeys, onFallback } from "./register/api.js";
 
@@ -236,6 +237,8 @@
     <Elsewhere />
   {:else if page === "/concierge"}
     <Concierge onNavigate={navigate} />
+  {:else if page === "/workshop" || page.startsWith("/workshop/")}
+    <Workshop {page} onNavigate={navigate} />
   {:else if page === "/numen/start"}
     <Guide onNavigate={navigate} />
   {:else if page.startsWith("/numen/allow/")}

@@ -13,10 +13,10 @@ base="${VERCEL_GIT_PREVIOUS_SHA:-}"
 [ -n "$base" ] || exit 1
 git cat-file -e "$base^{commit}" 2>/dev/null || exit 1
 
-# What the deployment is made of: the website, the register and everything it imports, and the
-# deployment's own settings.
+# What the deployment is made of: the website and the workshop docs it renders, the register and
+# everything it imports, and the deployment's own settings.
 if git diff --quiet "$base" HEAD -- \
-    client glass api vercel.json .vercelignore requirements.txt scripts/vercel-ignore.sh \
+    client glass docs/workshop api vercel.json .vercelignore requirements.txt scripts/vercel-ignore.sh \
     nullcolony/__init__.py nullcolony/data.py nullcolony/listen.py nullcolony/pnp.py nullcolony/relay.py \
     nullcolony/register nullcolony/numen; then
   echo "Nothing the website or the register is made of changed since $base. Skipping the build."
