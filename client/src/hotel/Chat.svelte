@@ -6,12 +6,14 @@
   import Said from "./Said.svelte";
   import { clock, saidOnce } from "./said.js";
 
-  let { lines, open = true, names = [], seated = false, pending = false, onSay, seat } = $props();
+  let { lines, older = false, onOlder, open = true, names = [], seated = false, pending = false, onSay, seat } = $props();
 
   let log = $state(null);
   let atEnd = $state(true);
   let unseen = $state(0);
   let known = null;
+  let reaching = $state(false);
+  let missed = $state(false);
 
   let talk = $state("");
   // Kept after a line is sent, so the next one of a whisper is not said to the whole room.
@@ -23,13 +25,39 @@
   function scrolled() {
     atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
     if (atEnd) unseen = 0;
+    if (log.scrollTop < 400 && !missed) reachBack();
+  }
+
+  // Older lines go in above, and what is being read stays where it is on the screen.
+  async function reachBack() {
+    if (!older || reaching) return;
+    reaching = true;
+    missed = false;
+    let putIn;
+    try {
+      putIn = await onOlder();
+    } catch {
+      missed = true;
+    }
+    const fromEnd = log ? log.scrollHeight - log.scrollTop : 0;
+    putIn?.();
+    reaching = false;
+    await tick();
+    if (log) log.scrollTop = log.scrollHeight - fromEnd;
   }
 
   // A new line is followed by who reads the end; who reads further up stays there and is told.
   $effect(() => {
     const now = lines;
     untrack(async () => {
-      const fresh = known ? now.filter((line) => !known.has(line.id)).length : now.length;
+      // Another room, or so long away that nothing here was read before: it opens at the end again.
+      if (known?.size && now.length && !now.some((line) => known.has(line.id))) {
+        known = null;
+        unseen = 0;
+      }
+      // Lines that went in above are not news.
+      const first = Math.max(0, now.findIndex((line) => known?.has(line.id)));
+      const fresh = now.slice(first).filter((line) => !known?.has(line.id)).length;
       const follow = atEnd || !known;
       known = new Set(now.map((line) => line.id));
       if (!fresh) return;
@@ -62,6 +90,9 @@
   <div class="window">
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <div class="log" role="log" tabindex="0" aria-label="What was said" bind:this={log} onscroll={scrolled}>
+      {#if older}
+        <button class="btn text older" type="button" disabled={reaching} onclick={reachBack}>{reaching ? "Loading older messages" : missed ? "They did not load. Try again" : "Older messages"}</button>
+      {/if}
       {#each saidOnce(lines) as { item, day, follows } (item.id)}
         {#if day}<p class="day">{day}</p>{/if}
         <Said {item} {follows} when={clock(item.at)} />
@@ -107,6 +138,7 @@
     scrollbar-width: thin;
     scrollbar-color: rgba(95, 83, 69, 0.4) transparent;
   }
+  .older { justify-self: center; }
   .log:focus-visible { outline-offset: -3px; }
   .day { display: flex; align-items: center; gap: 0.8rem; color: var(--color-muted); font-size: var(--text-xs); }
   .day::before, .day::after { content: ""; flex: 1; height: 1px; background: var(--color-line); }

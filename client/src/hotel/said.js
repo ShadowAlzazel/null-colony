@@ -14,6 +14,13 @@ export function dayOf(at, now = new Date()) {
 
 export const clock = (at) => new Date(at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 
+// The hotel sends a room's newest lines. What was read stays, with the new ones after it. When none of it is
+// among the newest, lines in between were missed, so it starts again from the newest.
+export function carryOn(read, newest) {
+  const sent = new Set(newest.map((line) => line.id));
+  return read.some((line) => sent.has(line.id)) ? [...read.filter((line) => !sent.has(line.id)), ...newest] : newest;
+}
+
 // Each line of a chat, with its day when the day is new, and whether it goes on under the name above it.
 export function saidOnce(lines) {
   let before = null;
