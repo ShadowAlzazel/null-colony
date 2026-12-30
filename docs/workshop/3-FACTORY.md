@@ -1,3 +1,11 @@
+---
+summary: Set up a repo so a machine, not a feeling, decides what is done.
+tags: factory, checks
+group: Major
+date: 2026-12-15
+icon: check
+---
+
 # Software Factory Guide
 
 How to set up a repo so agents (or people) can tell "done" from "not done" without judgment calls. Written from building `ShadowAlzazel/anime-rig` in December 2026.

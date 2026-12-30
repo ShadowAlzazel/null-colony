@@ -1,7 +1,6 @@
 <script>
   import Icon from "../lib/Icon.svelte";
   import { session } from "../numen/session.svelte.js";
-  import { docs } from "../workshop/docs.js";
   import { REPO } from "./site.js";
 
   let { page = "/", onNavigate } = $props();
@@ -17,9 +16,14 @@
 
   // On a phone the links open under the header, from one button.
   let open = $state(false);
-  // The workshop's docs sit behind one more button, so the main links stay few.
+  // Pages to read sit behind one more button, so the main links stay few. A path the window draws itself opens in place.
+  const more = [
+    ["/workshop", "Workshop"],
+    ["/numen/start", "NUMEN guide"],
+    ["/concierge/start", "Concierge guide", true],
+  ];
   let drop = $state(false);
-  let inWorkshop = $derived(page === "/workshop" || page.startsWith("/workshop/"));
+  let inMore = $derived(more.some(([path]) => page === path || page.startsWith(`${path}/`)));
 
   function go(event, path) {
     event.preventDefault();
@@ -43,11 +47,12 @@
         <a href={path} class:here={page === path} aria-current={page === path ? "page" : undefined} onclick={(event) => go(event, path)}>{label}</a>
       {/each}
       <span class="nav-drop">
-        <button type="button" class:here={inWorkshop} aria-expanded={drop} aria-controls="workshop-links" onclick={() => (drop = !drop)}>Workshop <span aria-hidden="true">▾</span></button>
+        <button type="button" class:here={inMore} aria-expanded={drop} aria-controls="more-links" onclick={() => (drop = !drop)}>More <span aria-hidden="true">▾</span></button>
         {#if drop}
-          <span class="drop-links" id="workshop-links">
-            {#each docs as doc (doc.path)}
-              <a href={doc.path} class:here={page === doc.path} aria-current={page === doc.path ? "page" : undefined} onclick={(event) => go(event, doc.path)}>{doc.title}</a>
+          <span class="drop-links" id="more-links">
+            {#each more as [path, label, away] (path)}
+              {@const here = page === path || page.startsWith(`${path}/`)}
+              <a href={path} class:here aria-current={here ? "page" : undefined} onclick={away ? undefined : (event) => go(event, path)}>{label}</a>
             {/each}
           </span>
         {/if}

@@ -20,6 +20,7 @@
   import Colophon from "./register/Colophon.svelte";
   import SiteNav from "./register/SiteNav.svelte";
   import Start from "./register/Start.svelte";
+  import WorkshopGuide from "./workshop/Guide.svelte";
   import Workshop from "./workshop/Workshop.svelte";
   import { parallax } from "./lib/parallax.js";
   import { enterHotelRoom, getHotel, getHotels, getLive, heldKeys, onFallback } from "./register/api.js";
@@ -207,7 +208,7 @@
   }
 </script>
 
-<div class="outdoors" class:front use:parallax={{ from: "top" }}><div data-depth="-0.02"><Vista /></div></div>
+<div class="outdoors" class:front class:flat={page.startsWith("/workshop")} use:parallax={{ from: "top" }}><div data-depth="-0.02"><Vista /></div></div>
 {#if loaded}
   <SiteNav {page} onNavigate={navigate} />
 {/if}
@@ -237,8 +238,10 @@
     <Elsewhere />
   {:else if page === "/concierge"}
     <Concierge onNavigate={navigate} />
-  {:else if page === "/workshop" || page.startsWith("/workshop/")}
-    <Workshop {page} onNavigate={navigate} />
+  {:else if page === "/workshop"}
+    <Workshop onNavigate={navigate} />
+  {:else if page.startsWith("/workshop/")}
+    <WorkshopGuide {page} onNavigate={navigate} />
   {:else if page === "/numen/start"}
     <Guide onNavigate={navigate} />
   {:else if page.startsWith("/numen/allow/")}

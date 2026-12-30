@@ -1,4 +1,12 @@
-# The workshop
+---
+summary: Small workshops, each with a lead who spawns its own helpers, under the owner's big goals.
+tags: workshop, people
+group: Major
+date: 2026-12-29
+icon: workshop
+---
+
+# How we work
 
 How we work, in the owner's words:
 

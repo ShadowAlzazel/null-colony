@@ -1,3 +1,11 @@
+---
+summary: From dev to main to prod: one check, one release command, and the Keeper's word.
+tags: workflow, release
+group: Major
+date: 2026-12-28
+icon: road
+---
+
 # Workflow
 
 The Keeper releases it from main.
