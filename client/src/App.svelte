@@ -45,6 +45,8 @@
   // Where you stand in the hotel: null is the lobby, "floors" is all floors,
   // a floor id is that hallway, a room id is that room.
   let at = $state(null);
+  // Which side of a hotel's room is open: its chat when empty, else its board, guests or connect.
+  let tab = $state("");
 
   let hotels = $state([]);
   let live = $state(null);
@@ -77,24 +79,31 @@
 
   // The address bar is the one record of where you are: the page, the building, and the place inside it.
   // Every move writes it, as a step Back can return to; Back and Forward read it.
-  function addressOf(path, building, place) {
+  function addressOf(path, building, place, side) {
     const query = new URLSearchParams();
     if (building) query.set("hotel", building);
     if (place) query.set("at", place);
+    if (building && side) query.set("tab", side);
     const search = query.toString();
     return `${path}${search ? `?${search}` : ""}`;
   }
 
   function record() {
-    const next = addressOf(page, hotelId, at);
+    const next = addressOf(page, hotelId, at, tab);
     if (next !== `${location.pathname}${location.search}`) history.pushState({}, "", next);
   }
 
   function go(next) {
     at = next;
+    tab = "";
     error = "";
     record();
     scrollTo({ top: 0 });
+  }
+
+  function openTab(next) {
+    tab = next;
+    record();
   }
 
   function openBuilding(address, item = null) {
@@ -114,6 +123,7 @@
     hotelId = null;
     hotelView = null;
     at = null;
+    tab = "";
     error = "";
     record();
     scrollTo({ top: 0 });
@@ -125,6 +135,7 @@
     const query = new URLSearchParams(location.search);
     page = pathOf();
     at = query.get("at");
+    tab = query.get("tab") ?? "";
     const building = query.get("hotel");
     if (building !== hotelId) hotelView = null;
     hotelId = building;
@@ -176,6 +187,7 @@
   onMount(async () => {
     const query = new URLSearchParams(location.search);
     at = query.get("at");
+    tab = query.get("tab") ?? "";
     hotelId = query.get("hotel");
     await loadRegister();
     // The directory is served from the cloud: asked every minute, and never while the tab is hidden. A
@@ -342,7 +354,8 @@
     {:else if view === "room"}
       <Lobby
         colony={roomAt}
-        floorName={roomFloor?.name ?? ""}
+        {tab}
+        onTab={openTab}
         onChanged={loadRegister}
       />
     {:else if lobby}
@@ -351,6 +364,8 @@
         isLobby
         building={hotelView.hotel}
         guests={hotel.guests}
+        {tab}
+        onTab={openTab}
         onOpenRoom={go}
         onChanged={loadRegister}
       />
