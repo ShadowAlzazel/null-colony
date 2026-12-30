@@ -20,12 +20,12 @@
 <div class="guide" onclick={follow}>
   <a class="back" href="/workshop"><span aria-hidden="true">←</span> All guides</a>
   {#if doc}
-    <p class="meta">{[dated(doc.date), doc.tags.join(", ")].filter(Boolean).join(" · ")}</p>
-    <h1>{doc.title}</h1>
+    <p class="eyebrow meta">{[dated(doc.date), doc.tags.join(", ")].filter(Boolean).join(" · ")}</p>
+    <h1 class="display">{doc.title}</h1>
     <article class="words">{@html html}</article>
     <p class="meta source"><a href={doc.source} target="_blank" rel="noopener noreferrer">This guide on GitHub</a></p>
   {:else}
-    <h1>No such guide</h1>
+    <h1 class="display">No such guide</h1>
     <p class="words">Nothing is written at this address.</p>
   {/if}
 </div>
@@ -34,12 +34,12 @@
   .guide { max-width: 44rem; margin-top: var(--space-4); }
   .back { display: inline-flex; gap: 0.5rem; font-style: italic; color: var(--rg-ink-muted); text-decoration: none; }
   .back:hover { color: var(--color-seal); }
-  .meta { margin: var(--space-5) 0 0; color: var(--rg-ink-muted); font-size: 0.98rem; }
-  h1 { margin: 0.4rem 0 var(--space-4); font: 500 3rem/1.1 var(--font-body); text-wrap: balance; }
+  .meta { margin: var(--space-4) 0 0; color: var(--rg-ink-muted); }
+  h1 { margin: 0 0 var(--space-4); }
 
   .words { display: grid; gap: 1.1rem; font-size: 1.18rem; line-height: 1.65; }
   .words :global(:is(p, ul, ol, pre, blockquote)) { margin: 0; }
-  .words :global(h2) { margin: var(--space-3) 0 0; font: 500 1.75rem/1.2 var(--font-body); }
+  .words :global(h2) { margin: var(--space-3) 0 0; font-size: var(--text-xl); line-height: 1.15; }
   .words :global(h3) { margin: var(--space-2) 0 0; font: 600 1.3rem/1.25 var(--font-body); }
   .words :global(a) { color: var(--color-seal); text-underline-offset: 0.18em; }
   .words :global(:is(ul, ol)) { display: grid; gap: 0.4rem; padding-left: 1.4rem; }
@@ -73,8 +73,8 @@
   .words :global(table) { width: 100%; border-collapse: collapse; font-size: 1rem; line-height: 1.45; }
   .words :global(:is(th, td)) { padding: 0.5rem 0.6rem 0.5rem 0; border-bottom: 1px solid color-mix(in srgb, var(--rg-ink) 14%, transparent); text-align: left; vertical-align: top; }
   .words :global(th) { font-weight: 600; }
-  .source { margin-top: var(--space-5); }
+  .source { margin-top: var(--space-5); font-weight: 400; }
   .source a { color: inherit; }
 
-  @media (max-width: 800px) { h1 { font-size: 2.3rem; } }
+  @media (max-width: 800px) { h1 { font-size: min(2.75rem, 10.5vw); } }
 </style>

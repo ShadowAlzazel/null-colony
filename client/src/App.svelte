@@ -208,7 +208,7 @@
   }
 </script>
 
-<div class="outdoors" class:front class:flat={page.startsWith("/workshop")} use:parallax={{ from: "top" }}><div data-depth="-0.02"><Vista /></div></div>
+<div class="outdoors" class:front use:parallax={{ from: "top" }}><div data-depth="-0.02"><Vista /></div></div>
 {#if loaded}
   <SiteNav {page} onNavigate={navigate} />
 {/if}

@@ -20,11 +20,15 @@
   }
 </script>
 
+<header class="mast">
+  <div>
+    <p class="eyebrow">Guides</p>
+    <h1 class="display">Workshop</h1>
+    <p class="lede">How Null Colony is built: the way we work, how a change reaches the site, and the software factory behind it.</p>
+  </div>
+</header>
+
 <div class="workshop">
-  <header class="head">
-    <h1>Workshop</h1>
-    <p>How Null Colony is built: the way we work, how a change reaches the site, and the software factory behind it.</p>
-  </header>
 
   <nav class="tags" aria-label="Guides by tag">
     <button type="button" class:here={!tag} aria-pressed={!tag} onclick={() => (tag = "")}>all</button>
@@ -55,11 +59,9 @@
 </div>
 
 <style>
-  .workshop { max-width: 68rem; margin-top: var(--space-4); }
-  .head h1 { margin: 0; font: 500 2.6rem/1.1 var(--font-body); }
-  .head p { max-width: 40rem; margin: var(--space-1) 0 0; color: var(--rg-ink-muted); font-size: 1.15rem; }
+  .workshop { max-width: 68rem; }
 
-  .tags { display: flex; flex-wrap: wrap; gap: 0.25rem 1.4rem; margin: var(--space-5) 0 var(--space-4); }
+  .tags { display: flex; flex-wrap: wrap; gap: 0.25rem 1.4rem; margin: var(--space-4) 0; }
   .tags button {
     position: relative;
     padding: 0.2rem 0;
@@ -96,7 +98,7 @@
     text-decoration: none;
   }
   .card:first-child, .card:nth-child(2) { margin-top: var(--space-2); }
-  .title { display: flex; align-items: center; gap: 0.7rem; font: 500 1.75rem/1.15 var(--font-body); }
+  .title { display: flex; align-items: center; gap: 0.7rem; font: 600 1.45rem/1.2 var(--font-display); }
   .title :global(.icon) { flex: none; color: var(--rg-ink-muted); }
   .go { margin-left: auto; font-size: 1rem; color: var(--rg-ink-muted); transition: transform var(--slow), color var(--slow); }
   .card:hover .go, .card:focus-visible .go { color: var(--color-seal); transform: translate(2px, -2px); }
@@ -109,6 +111,5 @@
   @media (max-width: 800px) {
     .cards { grid-template-columns: 1fr; }
     .card:nth-child(2) { margin-top: 0; }
-    .head h1 { font-size: 2.2rem; }
   }
 </style>

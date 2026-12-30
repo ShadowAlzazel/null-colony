@@ -968,15 +968,6 @@ span.latch {
   background: linear-gradient(180deg, rgba(251, 245, 232, 0.8), rgba(247, 238, 220, 0.55));
 }
 
-/* Pages to read, like the workshop, rest on plain parchment with no hills. */
-.outdoors.flat > div {
-  display: none;
-}
-
-.outdoors.flat::after {
-  background: var(--rg-ground);
-}
-
 .outdoors.front::after {
   background: linear-gradient(180deg, rgba(251, 245, 232, 0.62), rgba(247, 238, 220, 0.3));
 }
