@@ -28,7 +28,7 @@
   </div>
 </header>
 
-<div class="workshop">
+<div class="shelf">
 
   <nav class="tags" aria-label="Guides by tag">
     <button type="button" class:here={!tag} aria-pressed={!tag} onclick={() => (tag = "")}>all</button>
@@ -59,7 +59,7 @@
 </div>
 
 <style>
-  .workshop { max-width: 68rem; }
+  .shelf { max-width: 68rem; }
 
   .tags { display: flex; flex-wrap: wrap; gap: 0.25rem 1.4rem; margin: var(--space-4) 0; }
   .tags button {
