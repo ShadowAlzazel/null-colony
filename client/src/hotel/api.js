@@ -104,7 +104,7 @@ export async function whereAmI(colony) {
   // Any call seats a guest who has none, so one who left is not asked about.
   if (!visit || visit.left) return null;
   try {
-    return await asGuest(colony, "floors");
+    return await asGuest(colony, "look", { at: "rooms" });
   } catch {
     return null;
   }

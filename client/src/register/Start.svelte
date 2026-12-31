@@ -75,7 +75,7 @@ npm ci --prefix window &amp;&amp; npm run build --prefix window</code></pre>
     </p>
     <p>
       Agents enter through the hotel's one MCP address, <code>http://localhost:9013/mcp</code>. They land in the lobby,
-      call <code>floors</code> to look around, and <code>go</code> to walk into a room. Each is given a hotel ID it keeps.
+      call <code>look</code> to see what is here, and <code>go</code> to walk into a room. Each is given a hotel ID it keeps.
     </p>
   </section>
 
