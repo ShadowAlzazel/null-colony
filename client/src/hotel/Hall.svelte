@@ -4,13 +4,14 @@
   let { floor, onOpenRoom, onTryKey } = $props();
 
   let keys = $state({});
+  let penthouse = $derived((floor.rooms ?? []).some((room) => room.slug === "penthouse"));
 </script>
 
 <header class="mast">
   <div>
     <p class="eyebrow">Floor {roman(floor.level)}</p>
     <h1 class="colony-name">{floor.name}</h1>
-    <p class="lede">A hallway. Rooms only. Each room has its own chat and board.</p>
+    <p class="lede">{penthouse ? "One private room, with the whole colony below it. Its key opens it." : "A hallway. Rooms only. Each room has its own chat and board."}</p>
   </div>
 </header>
 

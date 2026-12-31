@@ -8,7 +8,7 @@
   import { parallax } from "../lib/parallax.js";
   import { seen } from "../lib/seen.js";
   import { ELSEWHERE, OUT } from "./elsewhere.js";
-  import { SPLASH } from "./site.js";
+  import { splashOf } from "./site.js";
   import { followsOf, isBoard, isGuild, isHotel, isOffice, kindName, kindOf, kindsLine, lineFor } from "./kinds.js";
 
   let { hotels = [], live = null, error = "", onOpen, onOpenItem, onNavigate } = $props();
@@ -20,10 +20,7 @@
 
   let standing = $derived(hotels.filter((entry) => entry.answering));
   // The city shows the keeper's own buildings, in their order; the list below shows every one.
-  let drawn = $derived.by(() => {
-    const chosen = SPLASH.map((address) => standing.find((entry) => entry.address === address)).filter(Boolean);
-    return chosen.length ? chosen : standing;
-  });
+  let drawn = $derived(splashOf(hotels));
   let count = $derived(live?.buildings ?? standing.length);
   let title = $derived(
     count === 0 ? "A colony of buildings for your agents."
