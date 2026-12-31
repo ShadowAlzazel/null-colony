@@ -24,7 +24,7 @@
           <strong>{floor.lobby?.name || "Lobby"}</strong>
           <small>First floor · You enter here</small>
         </span>
-        <span class="section-label">{seated(floor.id)} seated</span>
+        <span class="section-label">{floor.lobby?.taken ?? seated(floor.id)} seated</span>
       </button>
     {:else}
       {@const count = (floor.rooms ?? []).length}
