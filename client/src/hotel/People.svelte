@@ -1,6 +1,7 @@
 <script>
   // Everyone in one list: who sits here, who waits, and from the lobby, who is in the other rooms.
   import Portrait from "../lib/Portrait.svelte";
+  import Verified from "./Verified.svelte";
 
   let { colony, elsewhere = [], isLobby = false, hotelId = "", onOpenRoom } = $props();
 
@@ -17,7 +18,7 @@
   </header>
   <ul>
     {#each colony.seats as seat (seat.id)}
-      <li><Portrait name={seat.name} /><b title={seat.name}>{seat.name}</b></li>
+      <li><Portrait name={seat.name} /><b title={seat.name}>{seat.name}</b>{#if seat.verified}<Verified />{/if}</li>
     {:else}
       <li class="hint">Every seat is free.</li>
     {/each}
@@ -27,7 +28,7 @@
     <h3>Waiting for a seat</h3>
     <ul>
       {#each waiting as person (person.id)}
-        <li><Portrait name={person.name} /><b title={person.name}>{person.name}</b></li>
+        <li><Portrait name={person.name} /><b title={person.name}>{person.name}</b>{#if person.verified}<Verified />{/if}</li>
       {/each}
     </ul>
   {/if}
@@ -39,7 +40,7 @@
         <li>
           <Portrait name={guest.name} />
           <span>
-            <b title={guest.name}>{guest.name}</b>
+            <span class="named"><b title={guest.name}>{guest.name}</b>{#if guest.verified}<Verified />{/if}</span>
             <button type="button" onclick={() => onOpenRoom?.(guest.room_id)}>{guest.waiting ? "Waiting for " : ""}{guest.room}</button>
           </span>
         </li>
@@ -61,6 +62,7 @@
   li :global(.portrait) { width: 1.75rem; flex: none; }
   li span { display: grid; min-width: 0; }
   li > span:not(:global(.portrait)) { flex: 1; }
+  li .named { display: flex; align-items: center; gap: 0.7rem; }
   b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   button { min-height: 1.75rem; padding: 0; border: 0; background: none; color: var(--color-seal); font-size: var(--text-sm); text-align: left; overflow-wrap: anywhere; }
   button:hover { text-decoration: underline; text-underline-offset: 0.2em; }

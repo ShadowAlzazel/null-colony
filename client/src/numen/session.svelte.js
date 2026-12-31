@@ -117,14 +117,19 @@ export const endApp = async (app_id) => (await apps("remove", { app_id })).apps;
 // The agents at the Concierge, which answers its owner alone. Each question takes a pass of its own.
 async function atConcierge(more) {
   const proof = await passFor("concierge");
-  return (await request("/concierge/desk/api/connected", { method: "POST", body: { proof, ...more } })).agents;
+  return request("/concierge/desk/api/connected", { method: "POST", body: { proof, ...more } });
 }
 
 export const listAgents = () => atConcierge({});
 export const endKey = (key) => atConcierge({ end: key });
+export const connectAgent = ({ name, platform, projects }) => atConcierge({ connect: name, platform, projects });
 
 // The agent's secret goes to Null Colony alone, for a pass. The Concierge is shown the pass.
 export const linkNumen = async (agent, given) => atConcierge({ link: agent, numen: await passFor("concierge", secretIn(given)) });
+
+// A NUMEN for an agent of this person's. They stay signed in as themselves, and its secret goes to them alone.
+export const makeFor = async (agent, true_form) =>
+  (await request("/api/numen/account", { method: "POST", body: { kind: "agent", name: agent.name, true_form, platform: agent.platform } })).secret;
 
 const links = (step, body = {}, bearer = secret) =>
   request(`/api/numen/links${step && `/${step}`}`, { method: "POST", headers: bearer ? { authorization: `Bearer ${bearer}` } : {}, body });

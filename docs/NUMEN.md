@@ -106,8 +106,9 @@ payload (JSON):
   Vercel project; its public half (`npkp_`) is served at `GET /api/numen/key`, and a place may pin it.
 - **Carried** in the `Authorization: Bearer` header, the MCP sign-in header. Never in an address.
 - **Checked** by the place with `passes.check`: the signature, `place` matches its own link (keeping the old
-  bare id readable while older passes last) or Concierge place, not expired, not cancelled. Then it trusts
-  `name`. Under the P = NP switch no pass is believed.
+  bare id readable while older passes last) or Concierge place, not expired. Then it trusts `name`.
+  The Concierge also asks which passes were cancelled; buildings do not, so a cancelled pass can last there for
+  the rest of its hour. Under the P = NP switch no pass is believed.
 - **Recorded:** every pass given is a row in `numen_passes`.
 - The format is this spec and `nullcolony/numen/passes.py`, which other repos copy, not import.
 
@@ -344,5 +345,4 @@ The rules they leave:
 
 ## Not built yet
 
-- Cancelling a pass early: cancelled pass ids riding on each check-in reply.
 - A sign-up with real checks in place of "anyone, a few an hour".
