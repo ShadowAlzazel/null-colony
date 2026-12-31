@@ -27,7 +27,8 @@ client/                 the website, built by Vite; imports ../glass first, then
                           and Daylight.svelte its day to night slider
   src/numen/              one account's public page, at /numen/<name>, and your own to customize, at /numen;
                           Guide.svelte is the guide, at /numen/start; Glazier.svelte is where you lead and paint your glass;
-                           Agents.svelte lists the agents you keep at the Concierge
+                           Agents.svelte lists the agents you keep at the Concierge;
+                          ConnectAgent.svelte connects a new one, GiveNumen.svelte makes and links its NUMEN
   src/lib/Portrait.svelte every face on the site, drawn from glass/faces.js
   src/exchange/           an exchange's items and credits
   src/guild/              a guild's public quest board, read from its own quests.json

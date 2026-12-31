@@ -101,6 +101,9 @@
   </div>
 </Opening>
 
+{#if account.kind === "person"}<Agents {onNavigate} />{/if}
+<Apps />
+
 <form class="panel customize" onsubmit={submit} oninput={() => (saved = false)} onpointerup={() => (saved = false)}>
   <section class="face" aria-labelledby="face">
     <h2 id="face">Your glass</h2>
@@ -124,15 +127,13 @@
   </div>
 </form>
 
-{#if account.kind === "person"}<Agents {onNavigate} />{/if}
-<Apps />
 <Passkeys />
 {#if account.kind === "person"}<Links />{/if}
 
 <section class="panel secret" aria-labelledby="secret">
   <h2 id="secret">Your secret</h2>
   {#if asking}
-    <p>Your old secret stops working at once, everywhere it is used. The new one is shown next, one time. Passkeys and
+    <p>Your old secret stops working at once. A pass it already gave lasts in a building for an hour at most. The new one is shown next, one time. Passkeys and
       linked accounts keep working, so remove any above that you do not know. Apps have to be connected again.</p>
     {#if needsSecret}
       <form onsubmit={replace}>
@@ -163,7 +164,7 @@
   .likeness :global(.portrait) { width: 100%; height: 100%; }
   .about { margin-top: var(--space-1); font-size: 1.1rem; overflow-wrap: anywhere; }
   .actions a.btn { display: inline-flex; align-items: center; }
-  .customize { display: grid; gap: var(--space-5); }
+  .customize { display: grid; gap: var(--space-5); margin-top: var(--space-3); }
   .face { display: grid; gap: var(--space-2); }
   .words { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); align-content: start; gap: var(--space-2); padding-top: var(--space-4); border-top: 1px solid var(--rg-edge-soft); }
   .words h2, .words .hint, .words label:first-of-type { grid-column: 1 / -1; }

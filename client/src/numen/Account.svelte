@@ -95,7 +95,7 @@
 
 {#if account || (!name && !session.fresh) || error}
   <section class="panel look-up" aria-label="Find an account">
-    <form class="row-form inline" onsubmit={find}>
+    <form class="row-form" onsubmit={find}>
       <label><span>Find an account by its name</span><input bind:value={asked} maxlength="64" placeholder="A name" /></label>
       <button class="btn primary" type="submit" disabled={!asked.trim()}>Find them</button>
     </form>
@@ -119,5 +119,6 @@
   .facts dt { color: var(--color-muted); }
   .facts dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
   .look-up { margin-top: var(--space-3); }
-  .look-up .row-form { margin-top: 0; }
+  .look-up form { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); margin-top: 0; }
+  .look-up label { flex: 1 1 14rem; }
 </style>
