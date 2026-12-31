@@ -95,7 +95,7 @@
       return;
     }
     try {
-      whispers = ((await asGuest(colony, "chat")).chat ?? []).filter((line) => line.to);
+      whispers = ((await asGuest(colony, "look", { at: "chat" })).chat ?? []).filter((line) => line.to);
     } catch {
       // The next look asks again.
     }
@@ -157,12 +157,12 @@
   }
 
   const say = (body, to) => run(async () => {
-    await asGuest(colony, "chat", to ? { body, to } : { body });
+    await asGuest(colony, "say", to ? { body, to } : { body });
     await onChanged?.();
   });
 
   const pin = (body) => run(async () => {
-    await asGuest(colony, "board", { body });
+    await asGuest(colony, "write", { body });
     await onChanged?.();
   });
 </script>
