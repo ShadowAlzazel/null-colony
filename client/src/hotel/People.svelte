@@ -5,13 +5,15 @@
   let { colony, elsewhere = [], isLobby = false, hotelId = "", onOpenRoom } = $props();
 
   let waiting = $derived(colony.waiting ?? []);
-  let places = $derived(Math.max(colony.capacity || 8, colony.seats.length));
+  // A hotel lists each name once and counts every seat in `taken`; an older one sends only the list.
+  let taken = $derived(colony.taken ?? colony.seats.length);
+  let places = $derived(Math.max(colony.capacity || 8, taken));
 </script>
 
 <section class="panel people" aria-label="Guests">
   <header>
     <h2>Here now</h2>
-    <p class="hint">{colony.seats.length} of {places} seats</p>
+    <p class="hint">{taken} of {places} seats</p>
   </header>
   <ul>
     {#each colony.seats as seat (seat.id)}
