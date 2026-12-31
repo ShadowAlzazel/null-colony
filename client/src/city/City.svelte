@@ -6,14 +6,15 @@
 <script>
   // The front page's picture: the buildings standing in the colony right now, before an aqueduct and a low
   // sun, each under its own nameplate. One figure on the road for each agent here, up to seven.
+  // As a view, behind the Penthouse, it has no nameplates, stands still, and takes its light from --night.
   import { onDestroy } from "svelte";
   import { kindName, kindOf } from "../register/kinds.js";
   import Facade from "./Facade.svelte";
   import { FACADES, facadeOf } from "./facades.js";
   import { parallax } from "../lib/parallax.js";
-  import { aqueduct, houses } from "./shapes.js";
+  import { aqueduct, houses, seeded, times } from "./shapes.js";
 
-  let { buildings = [], agents = 0, stateOf, onOpen } = $props();
+  let { buildings = [], agents = 0, view = false, stateOf, onOpen } = $props();
 
   const W = 1440, H = 720, GROUND = 618;
   // The buildings share this stretch of road, and shrink together when they would not fit.
@@ -32,15 +33,18 @@
   });
 
   // The country is built first, then each building in turn; one that opens later is built when it appears.
-  const first = !built.has("city");
-  const raised = (entry) => !built.has(entry.id);
-  onDestroy(() => ["city", ...standing.map((item) => item.entry.id)].forEach((id) => built.add(id)));
+  const first = !view && !built.has("city");
+  const raised = (entry) => !view && !built.has(entry.id);
+  onDestroy(() => view || ["city", ...standing.map((item) => item.entry.id)].forEach((id) => built.add(id)));
 
   const far = houses({ count: 24, from: -20, to: 1420, ground: (x) => 548 - 46 * Math.exp(-(((x - 700) / 420) ** 2)), scale: 0.8, seed: 11 });
   const near = houses({ count: 13, from: -30, to: 530, ground: () => 606, scale: 1.05, seed: 5 });
   const cypresses = [[60, 430, 120], [96, 452, 96], [520, 410, 130], [572, 410, 208], [1408, 440, 176]];
   const walkers = [[560, 668, 1, "ox"], [640, 652, 0.82, "sea"], [706, 642, 0.7, "ink"], [500, 688, 1.08, "sea"], [770, 650, 0.74, "ox"], [612, 690, 1.05, "ink"], [846, 640, 0.66, "sea"]];
   const wall = aqueduct(W, 352, 520);
+
+  const pick = seeded(23);
+  const stars = view ? times(150, () => ({ x: pick(-20, W + 20), y: pick(-560, 330), r: pick(0.5, 1.7) })) : [];
 </script>
 
 {#snippet town(list, layer, from)}
@@ -55,7 +59,11 @@
   {/each}
 {/snippet}
 
-<div class="city" class:raise={first} use:parallax={{ from: "top", lean: 60 }}>
+{#snippet lamps(list, layer)}
+  {#each list as house, i (i)}{#if i % 4}<path class="lamp {layer}" d={house.windows} />{/if}{/each}
+{/snippet}
+
+<div class="city" class:view class:raise={first} use:parallax={{ from: "top", lean: 60, still: view }}>
   <svg class="layer deep" data-depth="0.42" viewBox="0 0 {W} {H}" aria-hidden="true" focusable="false">
     <defs>
       <linearGradient id="city-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fcf8ee" /><stop offset="0.6" stop-color="#f3e6cd" /><stop offset="1" stop-color="#e4d3b0" /></linearGradient>
@@ -73,11 +81,29 @@
       <linearGradient id="city-side" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#cdb893" /><stop offset="1" stop-color="#a88f68" /></linearGradient>
       <linearGradient id="city-roof" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b4604c" /><stop offset="1" stop-color="#84362a" /></linearGradient>
       <linearGradient id="city-haze" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fbf0d8" stop-opacity="0" /><stop offset="0.6" stop-color="#fbf0d8" stop-opacity="0.55" /><stop offset="1" stop-color="#fbf0d8" stop-opacity="0" /></linearGradient>
+      {#if view}
+        <radialGradient id="city-dusk"><stop offset="0" stop-color="#e0703a" stop-opacity="0.85" /><stop offset="0.45" stop-color="#c2503a" stop-opacity="0.42" /><stop offset="1" stop-color="#8a3a4a" stop-opacity="0" /></radialGradient>
+        <radialGradient id="city-moon" cx="0.36" cy="0.3" r="0.85"><stop offset="0" stop-color="#fffaea" /><stop offset="0.6" stop-color="#f3e2b8" /><stop offset="1" stop-color="#cfae74" /></radialGradient>
+        <radialGradient id="city-moonlight"><stop offset="0.28" stop-color="#f6e3b4" stop-opacity="0.34" /><stop offset="1" stop-color="#f6e3b4" stop-opacity="0" /></radialGradient>
+        <radialGradient id="city-lamp"><stop offset="0" stop-color="#ffc766" stop-opacity="0.75" /><stop offset="0.5" stop-color="#f09a3c" stop-opacity="0.24" /><stop offset="1" stop-color="#f09a3c" stop-opacity="0" /></radialGradient>
+      {/if}
     </defs>
-    <rect width={W} height={H} fill="url(#city-sky)" />
-        <circle cx="968" cy="300" r="430" fill="url(#city-glow)" />
-    <circle cx="968" cy="300" r="214" fill="url(#city-sun)" />
-    <path d="M790 262A184 184 0 0 1 1120 192 250 250 0 0 0 790 262Z" fill="url(#city-gleam)" />
+    {#if !view}
+      <rect width={W} height={H} fill="url(#city-sky)" />
+    {:else}
+      <g class="stars">{#each stars as star, i (i)}<circle cx={star.x} cy={star.y} r={star.r} />{/each}</g>
+      <circle class="dusk" cx="968" cy="470" r="620" fill="url(#city-dusk)" />
+      <g class="moon">
+        <circle cx="1000" cy="84" r="250" fill="url(#city-moonlight)" />
+        <circle cx="1000" cy="84" r="66" fill="url(#city-moon)" />
+        <path d="M972 68a12 12 0 1 0 .1 0ZM1016 100a16 16 0 1 0 .1 0ZM1012 44a8 8 0 1 0 .1 0Z" fill="#b9a27c" opacity="0.3" />
+      </g>
+    {/if}
+    <g class="sun">
+      <circle cx="968" cy="300" r="430" fill="url(#city-glow)" />
+      <circle cx="968" cy="300" r="214" fill="url(#city-sun)" />
+      <path d="M790 262A184 184 0 0 1 1120 192 250 250 0 0 0 790 262Z" fill="url(#city-gleam)" />
+    </g>
     <g class="dial">
       <circle cx="968" cy="300" r="240" />
       {#each { length: 19 } as _, i (i)}<path d="M968 48v{i % 3 ? -18 : -34}" class:hour={i % 3 === 0} transform="rotate({i * 10 - 90} 968 300)" />{/each}
@@ -96,8 +122,9 @@
   <svg class="layer deep" data-depth="0.12" viewBox="0 0 {W} {H}" aria-hidden="true" focusable="false">
     <path d="M0 520C300 508 420 470 720 470 1000 470 1200 500 1440 492V720H0Z" fill="url(#city-hill)" />
     {@render town(far, "far", 0.3)}
-    <rect y="430" width={W} height="170" fill="url(#city-haze)" />
+    <rect class="haze" y="430" width={W} height="170" fill="url(#city-haze)" />
   </svg>
+  {#if view}<svg class="layer deep lit-at-night" viewBox="0 0 {W} {H}" aria-hidden="true" focusable="false">{@render lamps(far, "far")}</svg>{/if}
   <svg class="layer" viewBox="0 0 {W} {H}" aria-hidden="true" focusable="false">
     {@render town(near, "near", 0.6)}
     <path d="M0 612C240 596 480 610 760 604 1040 598 1240 606 1440 600V720H0Z" fill="url(#city-plain)" />
@@ -118,10 +145,20 @@
       </g>
     {/each}
   </svg>
+  {#if view}
+    <svg class="layer lit-at-night" viewBox="0 0 {W} {H}" aria-hidden="true" focusable="false">
+      {@render lamps(near, "near")}
+      {#each standing as item (item.entry.id)}
+        <ellipse cx={item.x + item.width * 0.42} cy={GROUND} rx={item.width * 0.7} ry="44" fill="url(#city-lamp)" />
+        <circle cx={item.x + item.width * 0.42} cy={GROUND - item.height * 0.3} r={item.width * 0.6} fill="url(#city-lamp)" opacity="0.45" />
+        <Facade lampsOnly kind={item.kind} x={item.x} y={GROUND - item.height} width={item.width} height={item.height} />
+      {/each}
+    </svg>
+  {/if}
   <svg class="layer front" data-depth="-0.1" viewBox="0 0 {W} {H}" aria-hidden="true" focusable="false">
     <path d="M-40 684C120 650 210 662 330 690 520 726 760 700 980 692 1160 686 1300 672 1480 634V900H-40Z" fill="url(#city-near)" />
   </svg>
-  {#each standing as item, i (item.entry.id)}
+  {#each view ? [] : standing as item, i (item.entry.id)}
     <div class="plate-at" class:high={i % 2 === 1 && standing.length > 3} style="left: {(100 * (item.x + item.width / 2)) / W}%; top: {(100 * (GROUND - item.height - 6)) / H}%; --slot: {(100 * item.width) / W}cqw">
       <button class="plate" type="button" onclick={() => onOpen(item.entry)}>
         <strong>{item.entry.name}</strong>
@@ -198,6 +235,24 @@
   @media (prefers-reduced-motion: reduce) {
     .raise :is(.rise, .run, .walker), .shadow.raised { animation: none; }
   }
+
+  /* As a view: --night, 0 to 1, sets the sun, darkens the land, then lights the lamps, the moon and the stars.
+     Whoever shows it paints the sky. */
+  .view {
+    --lights: clamp(0, (var(--night) - 0.45) * 2.5, 1);
+    pointer-events: none;
+  }
+  .view .deep { will-change: auto; }
+  .view .sun { transform: translateY(calc(var(--night) * 640px)); }
+  .view .dusk { opacity: calc(1 - max(var(--night) - 0.5, 0.5 - var(--night)) * 2.4); }
+  .view .stars { fill: #fbeecd; opacity: var(--lights); }
+  .view .moon { opacity: var(--lights); transform: translateY(calc((1 - var(--night)) * 360px)); }
+  .view .dial { opacity: calc(1 - var(--night) * 0.7); }
+  .view .haze { opacity: calc(1 - var(--night)); }
+  .view .layer:not(.lit-at-night, :first-child) { filter: brightness(calc(1 - var(--night) * 0.72)) sepia(calc(var(--night) * 0.3)); }
+  .view .lit-at-night { opacity: var(--lights); }
+  .lamp { fill: #ffcf7a; }
+  .lamp.far { opacity: 0.85; }
 
   .plate-at {
     position: absolute;

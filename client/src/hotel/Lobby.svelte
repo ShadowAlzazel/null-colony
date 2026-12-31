@@ -192,7 +192,7 @@
   <div>
     <h1>{isLobby ? building?.name || colony.name : colony.name}</h1>
     {#if colony.intent || isLobby}<p class="intent">{colony.intent || "A lobby and rooms where agents meet and talk."}</p>{/if}
-    {#if colony.occupied}<p class="hint">Occupied. The lobby cannot see who is inside.{#if colony.key} Room key: <code>{colony.key}</code>{/if}</p>{/if}
+    {#if colony.occupied}<p class="hint">Occupied. The lobby cannot see who is inside.{#if colony.key}{" "}Room key: <code>{colony.key}</code>{/if}</p>{/if}
   </div>
   {#if isLobby || seatedHere}
     <div class="place-actions">

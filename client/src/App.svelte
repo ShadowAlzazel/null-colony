@@ -1,8 +1,10 @@
 <script>
   import { onDestroy, onMount } from "svelte";
   import Floors from "./hotel/Floors.svelte";
+  import Daylight from "./hotel/Daylight.svelte";
   import Hall from "./hotel/Hall.svelte";
   import Lobby from "./hotel/Lobby.svelte";
+  import Penthouse from "./hotel/Penthouse.svelte";
   import About from "./register/About.svelte";
   import Colony from "./colony/Colony.svelte";
   import Vista from "./city/Vista.svelte";
@@ -76,6 +78,9 @@
   );
   let roomFloor = $derived(roomAt ? halls.find((item) => item.id === roomAt.floor_id) ?? null : null);
   let view = $derived(at === "floors" ? "floors" : floorAt ? "hall" : roomAt ? "room" : "lobby");
+
+  // A Penthouse is a floor that is one room, so its door and its room share one view.
+  let penthouse = $derived(roomAt?.slug === "penthouse" || (floorAt?.rooms ?? []).some((item) => item.slug === "penthouse"));
 
   // The address bar is the one record of where you are: the page, the building, and the place inside it.
   // Every move writes it, as a step Back can return to; Back and Forward read it.
@@ -220,7 +225,11 @@
   }
 </script>
 
-<div class="outdoors" class:front use:parallax={{ from: "top" }}><div data-depth="-0.02"><Vista /></div></div>
+{#if penthouse}
+  <Penthouse {hotels} agents={hotel.guests.length} />
+{:else}
+  <div class="outdoors" class:front use:parallax={{ from: "top" }}><div data-depth="-0.02"><Vista /></div></div>
+{/if}
 {#if loaded}
   <SiteNav {page} onNavigate={navigate} />
 {/if}
@@ -336,7 +345,7 @@
       <button type="button" class:here={view === "floors"} aria-current={view === "floors" ? "page" : undefined} onclick={() => go("floors")}>
         All floors
       </button>
-      {#if floorAt || roomFloor}
+      {#if floorAt || (roomFloor && !penthouse)}
         {@const floor = floorAt || roomFloor}
         <button type="button" class:here={view === "hall"} aria-current={view === "hall" ? "page" : undefined} onclick={() => go(floor.id)}>
           {floor.name}
@@ -345,6 +354,7 @@
       {#if roomAt}
         <span class="here" aria-current="page">{roomAt.name}</span>
       {/if}
+      {#if penthouse}<Daylight />{/if}
     </nav>
 
     {#if view === "floors"}
