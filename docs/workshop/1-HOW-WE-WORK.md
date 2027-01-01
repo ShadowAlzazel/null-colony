@@ -19,5 +19,6 @@ How we work, in the owner's words:
 - **Code:** simple over clever, few comments, and a `docs/ANATOMY.md` that says where everything is.
 - **Tests:** few and meaningful, never the same thing checked twice.
 - **Release:** [the workflow](2-WORKFLOW.md).
+- **Why it is small, and what we learned:** [the Lean Workshop](5-LEAN.md).
 
 Every page here is a file in this repository's `docs/workshop/`. A new file there becomes a new page.
