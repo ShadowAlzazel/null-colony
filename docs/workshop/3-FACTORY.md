@@ -199,7 +199,7 @@ Group tickets by the files and the area they touch before handing them out. Read
 
 Sharing cuts repeated setup, repeated reading and repeated full checks. It saves effort and usage. The cost is that the worker finishes its tickets one after another.
 
-**Branches.** Cut each branch from `dev` and open PRs against `dev`. A release keeper moves `dev` to `main` and releases it: [the workflow](2-WORKFLOW.md). Agents don't push to `dev` or `main`. If `dev` moves ahead, merge it into your branch:
+**Branches.** Cut each branch from `dev` and open PRs against `dev`. A release keeper moves `dev` to `main` and releases it: [the workflow](2-WORKFLOW.md). An agent merges its own PR into `dev` once the full check prints PASS, without asking: `dev` is never live, and the full check runs again on the way to `main`. Agents don't move `main` or prod; that waits for the owner's word. If `dev` moves ahead, merge it into your branch:
 
 ```bash
 git fetch origin
@@ -220,7 +220,7 @@ Never rebase, and never force-push. A merge keeps the commits other people and a
 
 ## Git and publishing notes from this run
 
-- Push from your own branch, open a PR against `dev`, and let the owner merge. Never rebase or force-push.
+- Push from your own branch, open a PR against `dev`, and merge it once the full check prints PASS. Never rebase or force-push.
 - Scan the full history for secrets before making a repo public.
 - Tokens without the `workflow` scope can't push `.github/workflows/*`. Plan for that when first publishing.
 - After publishing, clone fresh with no login and run install, check and build. That's the real test that a stranger can use it.
